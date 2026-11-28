@@ -10,6 +10,8 @@ The order bound is also a consequence of the primitive-divisor theorem of Bilu,
 Hanrot and Voutier (2001), DOI 10.1515/crll.2001.080. Here it follows directly
 from squarefreeness and elementary cyclotomic identities in Mathlib. The twenty-four
 exclusions use explicit prime certificates and unitary divisor-sum multiplicities.
+The 3-adic valuation five limits the total successor weight to five. The number of
+seed primes congruent to two modulo three is exactly one, three or five.
 -/
 
 namespace OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H1_R1_H3_R3
@@ -21,7 +23,9 @@ def H1 : Prop := ∃ B : ℕ, ∀ n t : ℕ,
     (∀ p, p.Prime ∧ p ≠ 2 ∧ p^2 ∣ n ↔ p=3) → n.factorization 3=5 →
     33≤t → padicValNat 2 n=2^t → Squarefree (2^(2^t)+1) →
     (∀ q : ℕ, q.Prime → q∣2^(2^t)+1 →
-      orderOf (2:ZMod q)=2^(t+1) ∧ 2^(t+1)∣q-1) → t≤B
+      orderOf (2:ZMod q)=2^(t+1) ∧ 2^(t+1)∣q-1) →
+    ((∑ q ∈ (2^(2^t)+1).primeFactors, padicValNat 3 (q+1)) ≤ 5) →
+    (((2^(2^t)+1).primeFactors.filter (fun q => q%3=2)).card ∈ ([1,3,5] : List ℕ)) → t≤B
 
 /-- For a nontrivial odd multiplier, bound it together with the power-of-two index
 on the surviving classes. Distinct cyclotomic orders and forced-square exclusions
@@ -34,6 +38,10 @@ def H2 : Prop := ∃ C : ℕ, ∀ n t u : ℕ,
     u.divisors.card ≤ (2^(2^t*u)+1).primeFactors.card →
     (∀ d ∈ u.divisors, ∃ q : ℕ, q.Prime ∧ q∣2^(2^t*u)+1 ∧
       orderOf (2:ZMod q)=(2^t*d)*2 ∧ (2^t*d)*2∣q-1) →
+    (∀ L : ℕ, (∃ q ∈ (2^(2^t*u)+1).primeFactors, orderOf (2:ZMod q)=L) ↔
+      ∃ d ∈ u.divisors, L=(2^t*d)*2) →
+    ((∑ q ∈ (2^(2^t*u)+1).primeFactors, padicValNat 3 (q+1)) ≤ 5) →
+    (((2^(2^t*u)+1).primeFactors.filter (fun q => q%3=2)).card ∈ ([1,3,5] : List ℕ)) → 
     (t=20 → ∀ d ∈ ([7,11,13,15,43,69,93,103] : List ℕ), ¬d∣u) →
     (t=24 → ∀ d ∈ ([5,11,13,17,59,87,97,107] : List ℕ), ¬d∣u) →
     (t=33 → ∀ d ∈ ([7,15,19,59,79,109,111,115] : List ℕ), ¬d∣u) →
@@ -2777,6 +2785,213 @@ theorem fermat_prime_order {t q : ℕ} (hq : q.Prime) (hd : q ∣ 2^(2^t)+1) :
   have order := eq.trans (congrArg (2^·) exact_k)
   exact ⟨order,order ▸ ZMod.orderOf_dvd_card_sub_one nonzero⟩
 
+
+/-- A prime of 2^a+1 has an order whose 2-part is exactly twice
+the 2-part of a and whose odd part divides the odd part of a. -/
+theorem order_of_seed_prime {q t u : ℕ} (hq : q.Prime) (odd : Odd u)
+    (div : q∣2^(2^t*u)+1) :
+    ∃ d ∈ u.divisors, orderOf (2:ZMod q)=(2^t*d)*2 := by
+  let a := 2^t*u
+  let m := orderOf (2:ZMod q)
+  let _ : Fact q.Prime := ⟨hq⟩
+  have apos : 0<a := Nat.mul_pos (by positivity) odd.pos
+  have nq : q≠2 := by
+    rintro rfl
+    have even : 2∣2^a := dvd_pow (dvd_refl 2) apos.ne'
+    change 2∣2^a+1 at div
+    omega
+  have nz : (2:ZMod q)≠0 := (ZMod.natCast_eq_zero_iff 2 q).not.mpr
+    (fun h => nq ((Nat.prime_dvd_prime_iff_eq hq Nat.prime_two).mp h))
+  have z := (ZMod.natCast_eq_zero_iff _ _).mpr div
+  push_cast at z
+  change (2:ZMod q)^a+1=0 at z
+  have flip := eq_neg_of_add_eq_zero_left z
+  have period : m∣a*2 := by
+    apply orderOf_dvd_of_pow_eq_one
+    rw [pow_mul,flip]
+    norm_num
+  have nohalf : ¬m∣a := by
+    intro dv
+    rw [show (2:ZMod q)^a=1 from orderOf_dvd_iff_pow_eq_one.mp dv] at z
+    exact nz (by simpa only [one_add_one_eq_two] using z)
+  have pos : 0 < m := Nat.pos_of_dvd_of_pos period (by positivity)
+  obtain ⟨k,d,od,eq⟩ := Nat.exists_eq_two_pow_mul_odd pos.ne'
+  have dbl : a*2=2^(t+1)*u := by dsimp [a];rw [pow_succ];ring
+  rw [eq,dbl] at period
+  have twopow := (dvd_mul_right (2^k) d).trans period
+  have upper : k≤t+1 := (Nat.pow_dvd_pow_iff_le_right (by decide : 1<2)).mp
+    (((Nat.coprime_two_left.mpr odd).pow_left k).dvd_of_dvd_mul_right twopow)
+  have ddiv := (dvd_mul_left d (2^k)).trans period
+  have du : d∣u := (((Nat.coprime_two_left.mpr od).symm).pow_right (t+1)).dvd_of_dvd_mul_left ddiv
+  have kexact : k=t+1 := by
+    by_contra ne
+    have smaller : k≤t := by omega
+    exact nohalf (eq ▸ Nat.mul_dvd_mul (pow_dvd_pow 2 smaller) du)
+  refine ⟨d,Nat.mem_divisors.mpr ⟨du,odd.pos.ne'⟩,?_⟩
+  change m=(2^t*d)*2
+  rw [eq,kexact,pow_succ]
+  ring
+
+/-- The distinct orders occurring in the squarefree seed are indexed exactly
+by the divisors of u. Multiple primes may have the same order. -/
+theorem exact_order_support {n t u : ℕ} (unit : Erdos1052.IsUnitaryPerfect n)
+    (rep : ∀ q, q.Prime ∧ q ≠ 2 ∧ q^2 ∣ n ↔ q=3) (ht : 20≤t)
+    (odd : Odd u) (shape : padicValNat 2 n=2^t*u) :
+    ∀ L : ℕ, (∃ q ∈ (2^(padicValNat 2 n)+1).primeFactors, orderOf (2:ZMod q)=L) ↔
+      ∃ d ∈ u.divisors, L=(2^t*d)*2 := by
+  intro L
+  constructor
+  · rintro ⟨q,qmem,eq⟩
+    subst L
+    obtain ⟨pq,qd,_⟩ := Nat.mem_primeFactors.mp qmem
+    rw [shape] at qd
+    exact order_of_seed_prime pq odd qd
+  · rintro ⟨d,mem,rfl⟩
+    obtain ⟨q,hq,dq,order,_⟩ := (tail_layer_orders unit rep ht odd shape).2 d mem
+    exact ⟨q,Nat.mem_primeFactors.mpr ⟨hq,dq,by positivity⟩,order⟩
+
+
+/-- The ordinary primes of a unitary-perfect number share one 3-adic budget.
+Every successor contributes its full valuation, including valuations above one. -/
+theorem three_weight_of_subset {n : ℕ} (unit : Erdos1052.IsUnitaryPerfect n)
+    (rep : ∀ q, q.Prime ∧ q ≠ 2 ∧ q^2 ∣ n ↔ q=3) (five : n.factorization 3=5)
+    (s : Finset ℕ) (supp : ∀ q ∈ s, q.Prime ∧ 3<q ∧ q∣n) :
+    ∑ q ∈ s, padicValNat 3 (q+1) ≤ 5 := by
+  have nz := (OMA.R_Erdos1052_erdos_1052_R1.sum_udiv_of_isUnitaryPerfect unit).1.ne'
+  have subset : s ⊆ n.primeFactors := fun q qm =>
+    Nat.mem_primeFactors.mpr ⟨(supp q qm).1,(supp q qm).2.2,nz⟩
+  have term : ∀ q ∈ s, 3^padicValNat 3 (q+1) ∣ 1+q^n.factorization q := by
+    intro q mem
+    obtain ⟨hp,large,dn⟩ := supp q mem
+    rw [(simple_prime unit rep hp large dn).2,pow_one,Nat.add_comm 1 q]
+    exact (padicValNat_dvd_iff_le (by omega : q+1≠0)).mpr (le_refl _)
+  have prod := Finset.prod_dvd_prod_of_dvd
+    (fun q => 3^padicValNat 3 (q+1)) (fun q => 1+q^n.factorization q) term
+  rw [Finset.prod_pow_eq_pow_sum] at prod
+  have div := prod.trans (Finset.prod_dvd_prod_of_subset s n.primeFactors
+    (fun q => 1+q^n.factorization q) subset)
+  rw [unit_product unit] at div
+  have dn := ((by decide : Nat.Coprime 3 2).pow_left _).dvd_of_dvd_mul_left div
+  rw [Nat.factorization_def n Nat.prime_three] at five
+  exact ((padicValNat_dvd_iff_le nz).mp dn).trans five.le
+
+/-- The weighted budget applies to the full seed. -/
+theorem seed_three_weight {n t u : ℕ} (unit : Erdos1052.IsUnitaryPerfect n)
+    (rep : ∀ q, q.Prime ∧ q ≠ 2 ∧ q^2 ∣ n ↔ q=3) (five : n.factorization 3=5)
+    (ht : 20≤t) (odd : Odd u) (shape : padicValNat 2 n=2^t*u) :
+    ∑ q ∈ (2^(padicValNat 2 n)+1).primeFactors, padicValNat 3 (q+1) ≤ 5 := by
+  apply three_weight_of_subset unit rep five
+  intro q qm
+  obtain ⟨hp,qd,_⟩ := Nat.mem_primeFactors.mp qm
+  have pos : 0<padicValNat 2 n := shape ▸ Nat.mul_pos (by positivity) odd.pos
+  have p2 : q ≠ 2 := by
+    rintro rfl
+    have := dvd_pow (dvd_refl 2) pos.ne'
+    omega
+  have p3 : q ≠ 3 := by
+    rintro rfl
+    have big : 1048576 ∣ padicValNat 2 n := by
+      rw [shape]
+      exact dvd_mul_of_dvd_left (pow_dvd_pow 2 ht : 2^20∣2^t) u
+    have ev := even_iff_two_dvd.mpr ((by decide : 2∣1048576).trans big)
+    have z := (ZMod.natCast_eq_zero_iff _ _).mpr qd
+    push_cast at z
+    rw [show (2:ZMod 3) = -1 by decide,ev.neg_one_pow] at z
+    exact (by decide : (1:ZMod 3)+1≠0) z
+  exact ⟨hp,by have := hp.two_le;omega,qd.trans (seed_dvd unit pos)⟩
+
+
+private theorem residue_sign (s : Finset ℕ) (safe : ∀ q ∈ s, q%3 ≠ 0) :
+    (∏ q ∈ s, (q:ZMod 3))=(-1 : ZMod 3)^(s.filter (fun q => q%3=2)).card := by
+  induction s using Finset.induction_on with
+  | empty => simp
+  | @insert a s fresh ih =>
+    have lower : ∀ q ∈ s, q%3≠0 := fun q h => safe q (Finset.mem_insert_of_mem h)
+    have nz := safe a (Finset.mem_insert_self a s)
+    rw [Finset.prod_insert fresh,ih lower,Finset.filter_insert]
+    by_cases two : a%3=2
+    · have z : (a:ZMod 3) = -1 := by
+        rw [←ZMod.natCast_mod a 3,two]
+        decide
+      have outside : a∉s.filter (fun q => q%3=2) := by simp [fresh]
+      simp [two,z,Finset.card_insert_of_notMem outside,pow_succ,mul_comm]
+    · have one : a%3=1 := by omega
+      have z : (a:ZMod 3) = 1 := by rw [←ZMod.natCast_mod a 3,one];decide
+      simp [two,z]
+
+/-- Exactly one, three or five distinct seed primes are 2 modulo 3 in
+the exponent-five branch. Each contributes a factor of 3 to the unitary sum. -/
+theorem three_budget {n t u : ℕ} (unit : Erdos1052.IsUnitaryPerfect n)
+    (rep : ∀ q, q.Prime ∧ q ≠ 2 ∧ q^2 ∣ n ↔ q=3) (five : n.factorization 3=5)
+    (ht : 20≤t) (odd : Odd u) (shape : padicValNat 2 n=2^t*u) :
+    let R := 2^(padicValNat 2 n)+1
+    let k := (R.primeFactors.filter (fun q => q%3=2)).card
+    k=1 ∨ k=3 ∨ k=5 := by
+  let a := padicValNat 2 n
+  let R := 2^a+1
+  let S := R.primeFactors.filter (fun q => q%3=2)
+  change S.card=1 ∨ S.card=3 ∨ S.card=5
+  have ha : 0<a := by
+    dsimp [a]
+    rw [shape]
+    exact Nat.mul_pos (by positivity) odd.pos
+  have big : 1048576 ∣ a := by
+    dsimp [a]
+    rw [shape]
+    exact dvd_mul_of_dvd_left (pow_dvd_pow 2 ht : 2^20∣2^t) u
+  have ev : Even a := even_iff_two_dvd.mpr ((by decide : 2∣1048576).trans big)
+  have sf : Squarefree R := squarefree_seed_of_unitary unit rep ha ev
+  have rd : R∣n := seed_dvd unit ha
+  have oddseed : ¬2∣R := by
+    dsimp [R]
+    have := dvd_pow (dvd_refl 2) ha.ne'
+    omega
+  have val : (R:ZMod 3) = -1 := by
+    dsimp [R]
+    push_cast
+    rw [show (2:ZMod 3) = -1 by decide, ev.neg_one_pow]
+    decide
+  have safe : ∀ q ∈ R.primeFactors, q%3≠0 := by
+    intro q mem bad
+    have dv := (Nat.dvd_of_mod_eq_zero bad).trans (Nat.dvd_of_mem_primeFactors mem)
+    have z := (ZMod.natCast_eq_zero_iff R 3).mpr dv
+    rw [val] at z
+    exact (by decide : (-1:ZMod 3)≠0) z
+  have signs := residue_sign _ safe
+  rw [←Nat.cast_prod,Nat.prod_primeFactors_of_squarefree sf,val] at signs
+  change (-1:ZMod 3)=(-1)^S.card at signs
+  have parity : Odd S.card := by
+    rcases Nat.even_or_odd S.card with he|ho
+    · rw [he.neg_one_pow] at signs
+      exact False.elim ((by decide : (-1:ZMod 3)≠1) signs)
+    · exact ho
+  have subset : S ⊆ n.primeFactors := by
+    intro q mem
+    exact Nat.mem_primeFactors.mpr ⟨Nat.prime_of_mem_primeFactors (Finset.mem_filter.mp mem).1,
+      (Nat.dvd_of_mem_primeFactors (Finset.mem_filter.mp mem).1).trans rd,
+      (OMA.R_Erdos1052_erdos_1052_R1.sum_udiv_of_isUnitaryPerfect unit).1.ne'⟩
+  have local_dvd : ∀ q ∈ S, 3 ∣ 1+q^n.factorization q := by
+    intro q qm
+    obtain ⟨rm,modq⟩ := Finset.mem_filter.mp qm
+    have hq := Nat.prime_of_mem_primeFactors rm
+    have qr := Nat.dvd_of_mem_primeFactors rm
+    have nq : q≠2 := fun eq => oddseed (eq ▸ qr)
+    have large : 3<q := by have := hq.two_le;omega
+    rw [(simple_prime unit rep hq large (qr.trans rd)).2,pow_one]
+    omega
+  have powers : (3^S.card)∣∏ q ∈ S, (1+q^n.factorization q) := by
+    simpa only [Finset.prod_const] using
+      (Finset.prod_dvd_prod_of_dvd (fun _ : ℕ => (3:ℕ)) (fun q => 1+q^n.factorization q) local_dvd)
+  have div := powers.trans (Finset.prod_dvd_prod_of_subset S n.primeFactors
+    (fun q => 1+q^n.factorization q) subset)
+  rw [unit_product unit] at div
+  have nz := (OMA.R_Erdos1052_erdos_1052_R1.sum_udiv_of_isUnitaryPerfect unit).1.ne'
+  have den := ((by decide : Nat.Coprime 3 2).pow_left S.card).dvd_of_dvd_mul_left div
+  have upper : S.card≤padicValNat 3 n := (padicValNat_dvd_iff_le nz).mp den
+  rw [Nat.factorization_def n Nat.prime_three] at five
+  obtain ⟨j,hj⟩ := parity
+  omega
+
 end OMA.SeedExponent
 
 namespace OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_R1_H1_R1_H3_R3
@@ -2794,21 +3009,26 @@ theorem main : H1 → H2 → OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H1_R1_H1_
   have high : 20≤t := (Nat.pow_dvd_pow_iff_le_right (by decide : 1<2)).mp
     (cop.dvd_of_dvd_mul_right dv)
   obtain ⟨sf,co⟩ := OMA.SeedExponent.tail_seed unit rep (Nat.pos_of_ne_zero zero) big
+  have wt := OMA.SeedExponent.seed_three_weight unit rep three high odd shape
+  have bud := OMA.SeedExponent.three_budget unit rep three high odd shape
+  have number : ((2^(padicValNat 2 n)+1).primeFactors.filter (fun q => q%3=2)).card ∈ ([1,3,5] : List ℕ) := by
+    simpa only [List.mem_cons,List.not_mem_nil,or_false] using bud
   by_cases one : u=1
   · subst u
     simp only [Nat.mul_one] at shape
-    rw [shape] at sf ⊢
+    rw [shape] at sf wt number ⊢
     have tb : t ≤ max 33 B := by
       by_cases large : 33≤t
       · exact (hB n t unit rep three large shape sf
-          (fun _ pq dq => OMA.SeedExponent.fermat_prime_order pq dq)).trans (le_max_right _ _)
+          (fun _ pq dq => OMA.SeedExponent.fermat_prime_order pq dq) wt number).trans (le_max_right _ _)
       · omega
     exact (Nat.pow_le_pow_right (by decide : 0<2) tb).trans (le_max_left _ _)
   · have nontrivial : 1<u := by have := odd.pos;omega
     obtain ⟨count,orders⟩ := OMA.SeedExponent.tail_layer_orders unit rep high odd shape
     obtain ⟨cut20,cut24,cut33⟩ := OMA.SeedExponent.forbidden_divisors unit rep odd shape
-    rw [shape] at sf co count orders ⊢
-    obtain ⟨ti,ui⟩ := hC n t u unit rep three high nontrivial odd shape sf co count orders
+    have support := OMA.SeedExponent.exact_order_support unit rep high odd shape
+    rw [shape] at sf co count orders support wt number ⊢
+    obtain ⟨ti,ui⟩ := hC n t u unit rep three high nontrivial odd shape sf co count orders support wt number
       cut20 cut24 cut33
     exact (Nat.mul_le_mul (Nat.pow_le_pow_right (by decide : 0<2) ti) ui).trans (le_max_right _ _)
 
