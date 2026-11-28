@@ -2,11 +2,17 @@ import Erdos1052ThickDyadicSupport
 import Mathlib.NumberTheory.ArithmeticFunction.Misc
 
 /-!
-# A seed bound by multiplicative order for Erdős 1052
+# Bounds for the exponent in Erdős 1052
 
 This extends `DyadicSupport.reciprocal_log_packing` from @CBaquero's
 [ThickDyadicSupport.lean](https://github.com/CBaquero/open-math-agents/blob/2b9cc5b5c5d542404006f6f29b0c0d367c2fe1a2/notes/ThickDyadicSupport.lean).
 Build that source as the module `Erdos1052ThickDyadicSupport`.
+
+Write `v₂(n) = 2^t * b` with `b` odd. A bound on the number of odd prime
+divisors of `n` outside `2 ^ v₂(n) + 1` and on the number of prime factors
+of `b` counted with multiplicity gives uniform bounds on `v₂(n)` and `n`.
+The proof enlarges a divisor of `b` by adjoining a bounded missing order
+class. Each enlargement consumes at least one prime factor of `b`.
 -/
 
 namespace Erdos1052SeedOrder
@@ -112,8 +118,8 @@ private theorem linearLeGeometric (t j : ℕ) :
       (t:ℚ) + ((j:ℚ) + 1) + 3 ≤ ((t:ℚ) + j + 3) * (4/3:ℚ) := by linarith
       _ ≤ _ := mul_le_mul_of_nonneg_right ih (by norm_num)
 
-private theorem logWeight {t d : ℕ} (hd : 0 < d) :
-    (((2 ^ t * d + 1).log2:ℚ) + 2) / d ≤ ((t:ℚ) + 3) * (2/3:ℚ) ^ Ω d := by
+private theorem logDecay {t d : ℕ} (hd : 0 < d) :
+    (((2 ^ t * d + 1).log2:ℚ) + 2) / d ≤ ((t:ℚ) + 3) * (2/3:ℚ) ^ d.log2 := by
   let j := d.log2
   have hcut : d + 1 ≤ 2 ^ (j + 1) := Nat.lt_log2_self
   have hj : 2 ^ j ≤ d := Nat.log2_self_le hd.ne'
@@ -128,7 +134,6 @@ private theorem logWeight {t d : ℕ} (hd : 0 < d) :
       _ < 2 ^ (t + j + 1 + 1) := by
         rw [← pow_add, ← Nat.add_assoc]
         exact pow_lt_pow_right₀ (by decide : 1 < (2:ℕ)) (Nat.lt_succ_self _)
-  have hΩ : Ω d ≤ j := (Nat.le_log2 hd.ne').mpr (twoPowOmega hd.ne')
   have hdq : (0:ℚ) < d := by exact_mod_cast hd
   have hjq : (2:ℚ) ^ j ≤ d := by exact_mod_cast hj
   calc
@@ -142,8 +147,12 @@ private theorem logWeight {t d : ℕ} (hd : 0 < d) :
     _ = ((t:ℚ) + 3) * (2/3:ℚ) ^ j := by
       rw [mul_div_assoc, ← div_pow]
       norm_num
-    _ ≤ _ := mul_le_mul_of_nonneg_left
-      (pow_le_pow_of_le_one (by norm_num) (by norm_num) hΩ) (by positivity)
+
+private theorem logWeight {t d : ℕ} (hd : 0 < d) :
+    (((2 ^ t * d + 1).log2:ℚ) + 2) / d ≤ ((t:ℚ) + 3) * (2/3:ℚ) ^ Ω d := by
+  have hΩ : Ω d ≤ d.log2 := (Nat.le_log2 hd.ne').mpr (twoPowOmega hd.ne')
+  exact (logDecay hd).trans (mul_le_mul_of_nonneg_left
+    (pow_le_pow_of_le_one (by norm_num) (by norm_num) hΩ) (by positivity))
 
 private def decay : ArithmeticFunction ℚ :=
   ⟨fun n => if n = 0 then 0 else (2/3:ℚ) ^ Ω n, by simp⟩
@@ -193,6 +202,29 @@ private theorem divisorDecay (b : ℕ) :
       hc.primeFactors_mul, Finset.card_union_of_disjoint hc.disjoint_primeFactors, pow_add]
     exact mul_le_mul ihm ihn (Finset.sum_nonneg (fun _ _ => by positivity)) (by positivity)
 
+private theorem seedClassReciprocal {Q : Finset ℕ} {t b d : ℕ} (hbpos : 0 < b)
+    (hQ : ∀ p ∈ Q, p.Prime ∧ p ≠ 2 ∧ p ∣ 2 ^ (2 ^ t * b) + 1) (hdpos : 0 < d) :
+    ∑ p ∈ Q with orderPart t p = d, (1:ℚ) / p ≤
+      ((((2 ^ t * d + 1).log2:ℚ) + 2) / d) / 2 ^ (t + 1) := by
+  classical
+  let Qd := Q.filter fun p => orderPart t p = d
+  have hdiv (p : ℕ) (hp : p ∈ Qd) :
+      p.Prime ∧ (2 ^ (t + 1) * d ∣ p - 1) ∧ p ∣ 2 ^ (2 ^ t * d) + 1 := by
+    obtain ⟨hpq, hporder⟩ := Finset.mem_filter.mp hp
+    have h := (seedOrder hbpos (hQ p hpq).1 (hQ p hpq).2.1 (hQ p hpq).2.2).2
+    rw [hporder] at h
+    exact ⟨(hQ p hpq).1, h⟩
+  have hcard : Qd.card ≤ 2 ^ t * d + 1 := seedCard (fun p hp =>
+    ⟨(hdiv p hp).1, (hdiv p hp).2.2⟩)
+  have hpack := DyadicSupport.reciprocal_log_packing
+    (Nat.mul_pos (Nat.two_pow_pos (t + 1)) hdpos)
+    (fun p hp => ⟨(hdiv p hp).1.one_lt, (hdiv p hp).2.1⟩) hcard
+  calc
+    ∑ p ∈ Qd, (1:ℚ) / p ≤ (((2 ^ t * d + 1).log2:ℚ) + 2) / (2 ^ (t + 1) * d:ℕ) := hpack
+    _ = ((((2 ^ t * d + 1).log2:ℚ) + 2) / d) / 2 ^ (t + 1) := by
+      push_cast
+      rw [div_div, mul_comm (d:ℚ)]
+
 /-- The reciprocal mass of the seed primes depends on the number of distinct
 prime factors of the odd cofactor, without its magnitude appearing in the bound. -/
 theorem seedReciprocal {Q : Finset ℕ} {t b : ℕ} (hb : Odd b)
@@ -207,25 +239,9 @@ theorem seedReciprocal {Q : Finset ℕ} {t b : ℕ} (hb : Odd b)
   have hfiber (d : ℕ) (hd : d ∈ b.divisors) :
       ∑ p ∈ Q with orderPart t p = d, (1:ℚ) / p ≤
         ((t:ℚ) + 3) * (2/3:ℚ) ^ Ω d / 2 ^ (t + 1) := by
-    let Qd := Q.filter fun p => orderPart t p = d
-    have hdpos : 0 < d := Nat.pos_of_mem_divisors hd
-    have hdiv (p : ℕ) (hp : p ∈ Qd) :
-        p.Prime ∧ (2 ^ (t + 1) * d ∣ p - 1) ∧ p ∣ 2 ^ (2 ^ t * d) + 1 := by
-      obtain ⟨hpq, hporder⟩ := Finset.mem_filter.mp hp
-      have h := (hseed p hpq).2
-      rw [hporder] at h
-      exact ⟨(hQ p hpq).1, h⟩
-    have hcard : Qd.card ≤ 2 ^ t * d + 1 := seedCard (fun p hp =>
-      ⟨(hdiv p hp).1, (hdiv p hp).2.2⟩)
-    have hpack := DyadicSupport.reciprocal_log_packing
-      (Nat.mul_pos (Nat.two_pow_pos (t + 1)) hdpos)
-      (fun p hp => ⟨(hdiv p hp).1.one_lt, (hdiv p hp).2.1⟩) hcard
-    calc
-      ∑ p ∈ Qd, (1:ℚ) / p ≤ (((2 ^ t * d + 1).log2:ℚ) + 2) / (2 ^ (t + 1) * d:ℕ) := hpack
-      _ = ((((2 ^ t * d + 1).log2:ℚ) + 2) / d) / 2 ^ (t + 1) := by
-        push_cast
-        rw [div_div, mul_comm (d:ℚ)]
-      _ ≤ _ := div_le_div_of_nonneg_right (logWeight hdpos) (by positivity)
+    have hdpos := Nat.pos_of_mem_divisors hd
+    exact (seedClassReciprocal hbpos hQ hdpos).trans
+      (div_le_div_of_nonneg_right (logWeight hdpos) (by positivity))
   rw [← Finset.sum_fiberwise_of_maps_to hmaps (fun p => (1:ℚ) / p)]
   calc
     (∑ d ∈ b.divisors, ∑ p ∈ Q with orderPart t p = d, (1:ℚ) / p) ≤
@@ -251,45 +267,34 @@ private theorem abundance {n : ℕ} (h : Erdos1052.IsUnitaryPerfect n) :
     prod_eq_two_mul h, prod_primeFactors_pow_self h.2.ne', Nat.cast_mul, Nat.cast_ofNat]
   field_simp [show (n:ℚ) ≠ 0 by exact_mod_cast h.2.ne']
 
-/-- For a unitary perfect number with bounded odd support outside the seed, the
-size of the dyadic part of the exponent is controlled by the odd cofactor's
-number of distinct prime divisors. -/
-theorem dyadicOfSupport {n t b k : ℕ} (h : Erdos1052.IsUnitaryPerfect n)
-    (ha : padicValNat 2 n = 2 ^ t * b) (hb : Odd b)
-    (hcount : (n.primeFactors.filter (fun p => p ≠ 2 ∧ ¬ p ∣ 2 ^ (2 ^ t * b) + 1)).card ≤ k) :
-    2 ^ t ≤ (8 * (k + 1)) ^ (2 ^ k) * (2 + (t + 3) * 3 ^ b.primeFactors.card) := by
+private def gapDenominator (k : ℕ) : ℕ := (8 * (k + 1)) ^ (2 ^ k)
+
+private theorem gapOutsideSum {n k : ℕ} (h : Erdos1052.IsUnitaryPerfect n)
+    (W : Finset ℕ) (Wsub : W ⊆ n.primeFactors)
+    (hT : (n.primeFactors \ W).Nonempty) (hcount : W.card ≤ k) :
+    (1:ℚ) / (gapDenominator k:ℕ) ≤
+      2 * ∑ p ∈ n.primeFactors \ W, (1:ℚ) / (p ^ n.factorization p:ℕ) := by
   obtain ⟨G, hG, hGle, gap⟩ := DyadicSupport.rational_product_gap k 1 (by decide)
-  let a := 2 ^ t * b
-  let s := 2 ^ t
   let f := fun p : ℕ => p ^ n.factorization p
   let x := fun p : ℕ => (1:ℚ) / (f p : ℕ)
   let g := fun p : ℕ => 1 + x p
-  let W := n.primeFactors.filter (fun p => p ≠ 2 ∧ ¬ p ∣ 2 ^ a + 1)
   let T := n.primeFactors \ W
-  let Q := T.erase 2
-  have hs : 0 < s := Nat.two_pow_pos _
-  have hbpos : 0 < b := by obtain ⟨j, hj⟩ := hb; omega
-  have hap : 0 < a := Nat.mul_pos hs hbpos
-  have Wsub : W ⊆ n.primeFactors := Finset.filter_subset _ _
+  obtain ⟨p, hp⟩ := hT
+  let Q := T.erase p
   have Tsub : T ⊆ n.primeFactors := Finset.sdiff_subset
-  have Qsub : Q ⊆ T := Finset.erase_subset _ _
   have fpos (p : ℕ) (hp : p ∈ n.primeFactors) : 0 < f p :=
     pow_pos (Nat.prime_of_mem_primeFactors hp).pos _
   have xn (p : ℕ) : 0 ≤ x p := by dsimp [x]; positivity
   have bal : (∏ p ∈ T, g p) * (∏ p ∈ W, g p) = 2 :=
     (Finset.prod_sdiff Wsub).trans (abundance h)
-  have h2 : 2 ∈ T := by
-    refine Finset.mem_sdiff.mpr ⟨Nat.mem_primeFactors.mpr ⟨Nat.prime_two, ?_, h.2.ne'⟩, ?_⟩
-    · exact dvd_of_one_le_padicValNat (ha.symm ▸ hap)
-    · simp [W]
   have tprod : 1 < ∏ p ∈ T, g p := by
     have qpos := one_le_prod_one_add Q x (fun p _ => xn p)
-    have x2 : 0 < x 2 := by
+    have xp : 0 < x p := by
       dsimp [x]
-      exact div_pos (by norm_num) (by exact_mod_cast fpos 2 (Tsub h2))
-    rw [← Finset.mul_prod_erase T g h2]
-    change 1 < (1 + x 2) * (∏ p ∈ Q, (1 + x p))
-    nlinarith [mul_le_mul_of_nonneg_left qpos x2.le]
+      exact div_pos (by norm_num) (by exact_mod_cast fpos p (Tsub hp))
+    rw [← Finset.mul_prod_erase T g hp]
+    change 1 < (1 + x p) * (∏ q ∈ Q, (1 + x q))
+    nlinarith [mul_le_mul_of_nonneg_left qpos xp.le]
   have wpos : 1 ≤ ∏ p ∈ W, g p := one_le_prod_one_add W x (fun p _ => xn p)
   have wlt : ∏ p ∈ W, g p < 2 := by
     simpa only [one_mul, bal] using
@@ -303,20 +308,51 @@ theorem dyadicOfSupport {n t b k : ℕ} (h : Erdos1052.IsUnitaryPerfect n)
     have hbalance := mul_le_mul_of_nonneg_right hprod (zero_le_one.trans wpos)
     rw [mul_assoc, bal, one_mul] at hbalance
     linarith only [hbalance, wle]
+  have hGle' : G ≤ gapDenominator k := by simpa [gapDenominator] using hGle
+  exact (one_div_le_one_div_of_le (by exact_mod_cast hG) (by exact_mod_cast hGle')).trans lower
+
+private theorem reciprocalPrimePower {n p : ℕ} (hp : p ∈ n.primeFactors) :
+    (1:ℚ) / (p ^ n.factorization p:ℕ) ≤ 1 / (p:ℚ) := by
+  have hprime := Nat.prime_of_mem_primeFactors hp
+  have hfactor := hprime.factorization_pos_of_dvd
+    (Nat.mem_primeFactors.mp hp).2.2 (Nat.dvd_of_mem_primeFactors hp)
+  have hle : p ≤ p ^ n.factorization p := by
+    simpa using pow_le_pow_right₀ hprime.one_le (show 1 ≤ n.factorization p by omega)
+  exact one_div_le_one_div_of_le (by exact_mod_cast hprime.pos) (by exact_mod_cast hle)
+
+/-- For a unitary perfect number with bounded odd support outside the seed, the
+size of the dyadic part of the exponent is controlled by the odd cofactor's
+number of distinct prime divisors. -/
+theorem dyadicOfSupport {n t b k : ℕ} (h : Erdos1052.IsUnitaryPerfect n)
+    (ha : padicValNat 2 n = 2 ^ t * b) (hb : Odd b)
+    (hcount : (n.primeFactors.filter (fun p => p ≠ 2 ∧ ¬ p ∣ 2 ^ (2 ^ t * b) + 1)).card ≤ k) :
+    2 ^ t ≤ (8 * (k + 1)) ^ (2 ^ k) * (2 + (t + 3) * 3 ^ b.primeFactors.card) := by
+  let G := gapDenominator k
+  let a := 2 ^ t * b
+  let s := 2 ^ t
+  let f := fun p : ℕ => p ^ n.factorization p
+  let x := fun p : ℕ => (1:ℚ) / (f p : ℕ)
+  let W := n.primeFactors.filter (fun p => p ≠ 2 ∧ ¬ p ∣ 2 ^ a + 1)
+  let T := n.primeFactors \ W
+  let Q := T.erase 2
+  have hs : 0 < s := Nat.two_pow_pos _
+  have hbpos : 0 < b := by obtain ⟨j, hj⟩ := hb; omega
+  have hap : 0 < a := Nat.mul_pos hs hbpos
+  have h2 : 2 ∈ T := by
+    refine Finset.mem_sdiff.mpr ⟨Nat.mem_primeFactors.mpr ⟨Nat.prime_two, ?_, h.2.ne'⟩, ?_⟩
+    · exact dvd_of_one_le_padicValNat (ha.symm ▸ hap)
+    · simp [W]
+  have lower := gapOutsideSum h W (Finset.filter_subset _ _) ⟨2, h2⟩ hcount
+  change (1:ℚ) / (G:ℕ) ≤ 2 * ∑ p ∈ T, x p at lower
   have hqp (p : ℕ) (hp : p ∈ Q) : p.Prime ∧ p ≠ 2 ∧ p ∣ 2 ^ a + 1 := by
     obtain ⟨hne, hmem⟩ := Finset.mem_erase.mp hp
     obtain ⟨hpf, hnW⟩ := Finset.mem_sdiff.mp hmem
     exact ⟨Nat.prime_of_mem_primeFactors hpf, hne,
       by_contra (fun hd => hnW (Finset.mem_filter.mpr ⟨hpf, hne, hd⟩))⟩
-  have xle (p : ℕ) (hp : p ∈ Q) : x p ≤ 1 / (p:ℚ) := by
-    have hprime := (hqp p hp).1
-    have hfactor := hprime.factorization_pos_of_dvd h.2.ne'
-      (Nat.dvd_of_mem_primeFactors (Tsub (Qsub hp)))
-    have hp_le : p ≤ f p := by
-      change p ≤ p ^ n.factorization p
-      simpa using pow_le_pow_right₀ hprime.one_le (show 1 ≤ n.factorization p by omega)
-    exact one_div_le_one_div_of_le (by exact_mod_cast hprime.pos) (by exact_mod_cast hp_le)
-  have qbound := (Finset.sum_le_sum xle).trans (seedReciprocal hb hqp)
+  have qbound := (Finset.sum_le_sum (fun p hp =>
+    reciprocalPrimePower (Finset.sdiff_subset (Finset.erase_subset _ _ hp)))).trans
+      (seedReciprocal hb hqp)
+  change ∑ p ∈ Q, x p ≤ _ at qbound
   have f2 : s ≤ f 2 := by
     have hval : n.factorization 2 = a :=
       (Nat.factorization_def n Nat.prime_two).trans ha
@@ -328,7 +364,7 @@ theorem dyadicOfSupport {n t b k : ℕ} (h : Erdos1052.IsUnitaryPerfect n)
   rw [← Finset.sum_erase_add T x h2] at lower
   change 1 / (G:ℚ) ≤ 2 * ((∑ p ∈ Q, x p) + x 2) at lower
   have hsq : (0:ℚ) < s := by exact_mod_cast hs
-  have hgq : (0:ℚ) < G := by exact_mod_cast hG
+  have hgq : (0:ℚ) < G := by dsimp [G, gapDenominator]; positivity
   have eqDouble : (2:ℚ) ^ (t + 1) = 2 * (s:ℚ) := by
     simp [s, pow_succ, mul_comm]
   rw [eqDouble] at qbound
@@ -345,7 +381,7 @@ theorem dyadicOfSupport {n t b k : ℕ} (h : Erdos1052.IsUnitaryPerfect n)
   have shift : s ≤ (2 + (t + 3) * 3 ^ b.primeFactors.card) * G := by
     exact_mod_cast hbnd
   rw [Nat.mul_comm] at shift
-  exact shift.trans (Nat.mul_le_mul_right _ (by simpa only [Nat.mul_one] using hGle))
+  exact shift
 
 private theorem sq_le_two_pow {t : ℕ} (ht : 4 ≤ t) : t * t ≤ 2 ^ t := by
   induction t, ht using Nat.le_induction with
@@ -397,9 +433,301 @@ theorem boundDyadicExponentOfSimple {n t b k m r : ℕ} (h : Erdos1052.IsUnitary
   exact (Finset.card_le_card hsub).trans
     ((Finset.card_union_le simple S).trans (Nat.add_le_add hcount hs))
 
+private theorem cardDivisorsLe (b : ℕ) : b.divisors.card ≤ 2 ^ Ω b := by
+  induction b using Nat.recOnPrimeCoprime with
+  | zero => simp
+  | prime_pow p j hp =>
+    rw [Nat.divisors_prime_pow hp, Finset.card_map, Finset.card_range, cardFactors_apply_prime_pow hp]
+    exact Nat.lt_two_pow_self
+  | coprime m n hm hn hmn ihm ihn =>
+    rw [hmn.card_divisors_mul, cardFactors_mul (by omega) (by omega), pow_add]
+    exact Nat.mul_le_mul ihm ihn
+
+private theorem logDecayPast {t T d M : ℕ} (ht : t ≤ T) (hd : 2 ^ (2 * M) < d) :
+    ((((2 ^ t * d + 1).log2:ℚ) + 2) / d) / 2 ^ (t + 1) ≤ ((T:ℚ) + 3) / (M + 1:ℕ) := by
+  have hdpos : 0 < d := Nat.zero_lt_of_lt hd
+  have hlog : 2 * M ≤ d.log2 := (Nat.le_log2 hdpos.ne').mpr hd.le
+  have hdecay : (2/3:ℚ) ^ d.log2 ≤ 1 / (M + 1:ℕ) := calc
+    _ ≤ (2/3:ℚ) ^ (2 * M) := pow_le_pow_of_le_one (by norm_num) (by norm_num) hlog
+    _ = (4/9:ℚ) ^ M := by rw [pow_mul]; norm_num
+    _ ≤ (1/2:ℚ) ^ M := pow_le_pow_left₀ (by norm_num) (by norm_num) _
+    _ = 1 / (2:ℚ) ^ M := by rw [div_pow, one_pow]
+    _ ≤ _ := one_div_le_one_div_of_le (by positivity)
+      (by exact_mod_cast (show M + 1 ≤ 2 ^ M from Nat.lt_two_pow_self))
+  calc
+    _ ≤ (((t:ℚ) + 3) * (2/3:ℚ) ^ d.log2) / 2 ^ (t + 1) :=
+      div_le_div_of_nonneg_right (logDecay hdpos) (by positivity)
+    _ ≤ ((t:ℚ) + 3) * (2/3:ℚ) ^ d.log2 :=
+      div_le_self (by positivity) (one_le_pow₀ (by norm_num))
+    _ ≤ ((T:ℚ) + 3) * (1 / (M + 1:ℕ)) := mul_le_mul
+      (by exact_mod_cast (Nat.add_le_add_right ht 3)) hdecay (by positivity) (by positivity)
+    _ = _ := by rw [← mul_div_assoc, mul_one]
+
+private theorem tailReciprocal {Q : Finset ℕ} {t T b c M r : ℕ} (hb : 0 < b)
+    (ht : t ≤ T) (hr : Ω b ≤ r)
+    (hQ : ∀ p ∈ Q, p.Prime ∧ p ≠ 2 ∧ p ∣ 2 ^ (2 ^ t * b) + 1 ∧ ¬ orderPart t p ∣ c)
+    (hs : ∀ d, d ∣ b → ¬ d ∣ c → 2 ^ (2 * M) < d) :
+    ∑ p ∈ Q, (1:ℚ) / p ≤ ((T:ℚ) + 3) * 2 ^ r / (M + 1:ℕ) := by
+  classical
+  let D := b.divisors.filter fun d => ¬ d ∣ c
+  have hseed (p : ℕ) (hp : p ∈ Q) : p.Prime ∧ p ≠ 2 ∧ p ∣ 2 ^ (2 ^ t * b) + 1 :=
+    ⟨(hQ p hp).1, (hQ p hp).2.1, (hQ p hp).2.2.1⟩
+  have hdmap (p : ℕ) (hp : p ∈ Q) : orderPart t p ∈ D := by
+    have horder := seedOrder hb (hseed p hp).1 (hseed p hp).2.1 (hseed p hp).2.2
+    exact Finset.mem_filter.mpr ⟨Nat.mem_divisors.mpr ⟨horder.1, hb.ne'⟩, (hQ p hp).2.2.2⟩
+  have hD : D.card ≤ 2 ^ r :=
+    (Finset.card_le_card (Finset.filter_subset _ _)).trans
+      ((cardDivisorsLe b).trans (Nat.pow_le_pow_right (by decide) hr))
+  rw [← Finset.sum_fiberwise_of_maps_to hdmap (fun p => (1:ℚ) / p)]
+  calc
+    _ ≤ ∑ _d ∈ D, ((T:ℚ) + 3) / (M + 1:ℕ) := by
+      apply Finset.sum_le_sum
+      intro d hd
+      obtain ⟨hbdiv, hnc⟩ := Finset.mem_filter.mp hd
+      exact (seedClassReciprocal hb hseed (Nat.pos_of_mem_divisors hbdiv)).trans
+        (logDecayPast ht (hs d (Nat.mem_divisors.mp hbdiv).1 hnc))
+    _ = (D.card:ℚ) * ((T:ℚ) + 3) / (M + 1:ℕ) := by
+      rw [Finset.sum_const, nsmul_eq_mul, ← mul_div_assoc]
+    _ ≤ _ := by
+      rw [mul_comm ((T:ℚ) + 3)]
+      exact div_le_div_of_nonneg_right
+        (mul_le_mul_of_nonneg_right (by exact_mod_cast hD) (by positivity)) (by positivity)
+
+private theorem seedOfDivisor {t c d p : ℕ} (hpc : p ∣ 2 ^ (2 ^ t * d) + 1)
+    (hc : Odd c) (hdc : d ∣ c) : p ∣ 2 ^ (2 ^ t * c) + 1 := by
+  obtain ⟨q, hq⟩ := hdc
+  have hodd : Odd q := hc.of_dvd_nat ⟨d, by simpa [mul_comm] using hq⟩
+  have hpow := hodd.nat_add_dvd_pow_add_pow (2 ^ (2 ^ t * d)) 1
+  rw [one_pow, ← pow_mul, mul_assoc, ← hq] at hpow
+  exact hpc.trans hpow
+
+private theorem smallMissingOrder (k r T C : ℕ) :
+    ∃ B : ℕ, ∀ {n t b c : ℕ}, Erdos1052.IsUnitaryPerfect n →
+      padicValNat 2 n = 2 ^ t * b → Odd b → Ω b ≤ r → t ≤ T →
+      (n.primeFactors.filter (fun p => p ≠ 2 ∧ ¬ p ∣ 2 ^ (2 ^ t * b) + 1)).card ≤ k →
+      c ∣ b → c ≤ C →
+      2 ^ t * b ≤ B ∨ ∃ d : ℕ, d ∣ b ∧ ¬ d ∣ c ∧ d ≤ B := by
+  let K := k + (2 ^ T * C + 1)
+  let G := gapDenominator K
+  let R := (T + 3) * 2 ^ r + 1
+  let M := 2 * G * R
+  let B := 2 ^ (2 * M)
+  refine ⟨B, ?_⟩
+  intro n t b c h ha hb hr ht hcount hcb hcC
+  by_cases haB : 2 ^ t * b ≤ B
+  · exact Or.inl haB
+  right
+  by_contra! hnone
+  classical
+  let a := 2 ^ t * b
+  let outside := n.primeFactors.filter (fun p => p ≠ 2 ∧ ¬ p ∣ 2 ^ a + 1)
+  let base := (2 ^ (2 ^ t * c) + 1).primeFactors
+  let W := n.primeFactors.filter (fun p => p ≠ 2 ∧ (¬ p ∣ 2 ^ a + 1 ∨ orderPart t p ∣ c))
+  let Tset := n.primeFactors \ W
+  let Q := Tset.erase 2
+  let x := fun p : ℕ => (1:ℚ) / (p ^ n.factorization p:ℕ)
+  have hbpos : 0 < b := by obtain ⟨j, hj⟩ := hb; omega
+  have hap : 0 < a := Nat.mul_pos (Nat.two_pow_pos _) hbpos
+  have Wsub : W ⊆ outside ∪ base := by
+    intro p hp
+    obtain ⟨hpn, hp2, hw⟩ := Finset.mem_filter.mp hp
+    by_cases hps : p ∣ 2 ^ a + 1
+    · have horder := seedOrder hbpos (Nat.prime_of_mem_primeFactors hpn) hp2 hps
+      have hpart := hw.resolve_left (fun hno => hno hps)
+      exact Finset.mem_union_right _ (Nat.mem_primeFactors.mpr
+        ⟨Nat.prime_of_mem_primeFactors hpn, seedOfDivisor horder.2.2 (hb.of_dvd_nat hcb) hpart,
+          by positivity⟩)
+    · exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨hpn, hp2, hps⟩)
+  have hbase : base.card ≤ 2 ^ t * c + 1 :=
+    seedCard (fun p hp => ⟨Nat.prime_of_mem_primeFactors hp, Nat.dvd_of_mem_primeFactors hp⟩)
+  have hbaseBound : base.card ≤ 2 ^ T * C + 1 := hbase.trans (Nat.add_le_add_right
+    (Nat.mul_le_mul (Nat.pow_le_pow_right (by decide) ht) hcC) 1)
+  have hW : W.card ≤ K := (Finset.card_le_card Wsub).trans
+    ((Finset.card_union_le outside base).trans (Nat.add_le_add hcount hbaseBound))
+  have h2 : 2 ∈ Tset := by
+    refine Finset.mem_sdiff.mpr ⟨Nat.mem_primeFactors.mpr ⟨Nat.prime_two, ?_, h.2.ne'⟩, ?_⟩
+    · exact dvd_of_one_le_padicValNat (ha.symm ▸ hap)
+    · simp [W]
+  have lower := gapOutsideSum h W (Finset.filter_subset _ _) ⟨2, h2⟩ hW
+  change (1:ℚ) / (G:ℕ) ≤ 2 * ∑ p ∈ Tset, x p at lower
+  rw [← Finset.sum_erase_add Tset x h2] at lower
+  change (1:ℚ) / (G:ℕ) ≤ 2 * ((∑ p ∈ Q, x p) + x 2) at lower
+  have hpQ (p : ℕ) (hp : p ∈ Q) :
+      p.Prime ∧ p ≠ 2 ∧ p ∣ 2 ^ a + 1 ∧ ¬ orderPart t p ∣ c := by
+    obtain ⟨hp2, hm⟩ := Finset.mem_erase.mp hp
+    obtain ⟨hpf, hnW⟩ := Finset.mem_sdiff.mp hm
+    refine ⟨Nat.prime_of_mem_primeFactors hpf, hp2, ?_, ?_⟩
+    · exact by_contra (fun hd => hnW (Finset.mem_filter.mpr ⟨hpf, hp2, Or.inl hd⟩))
+    · exact fun hd => hnW (Finset.mem_filter.mpr ⟨hpf, hp2, Or.inr hd⟩)
+  have hlarge (d : ℕ) (hdb : d ∣ b) (hnd : ¬ d ∣ c) : B < d := hnone d hdb hnd
+  have qbound := (Finset.sum_le_sum (fun p hp =>
+    reciprocalPrimePower (Finset.sdiff_subset (Finset.erase_subset _ _ hp)))).trans
+      (tailReciprocal hbpos ht hr hpQ hlarge)
+  change ∑ p ∈ Q, x p ≤ ((T:ℚ) + 3) * 2 ^ r / (M + 1:ℕ) at qbound
+  have hbinary : M + 1 ≤ 2 ^ n.factorization 2 := by
+    have hab : B < a := Nat.lt_of_not_ge haB
+    have hval : n.factorization 2 = a := (Nat.factorization_def n Nat.prime_two).trans ha
+    rw [hval]
+    calc
+      M + 1 ≤ 2 ^ M := Nat.lt_two_pow_self
+      _ ≤ B := Nat.pow_le_pow_right (by decide) (by omega)
+      _ ≤ a := hab.le
+      _ ≤ 2 ^ a := Nat.lt_two_pow_self.le
+  have bin : x 2 ≤ 1 / (M + 1:ℕ) := one_div_le_one_div_of_le
+    (by positivity) (by exact_mod_cast hbinary)
+  have hg : (0:ℚ) < G := by dsimp [G, gapDenominator]; positivity
+  have hm : (0:ℚ) < (M + 1:ℕ) := by positivity
+  have clash : (1:ℚ) / (G:ℕ) ≤ (2 * (R:ℚ)) / (M + 1:ℕ) := by
+    have equ : (2 * (R:ℚ)) / (M + 1:ℕ) =
+        2 * ((((T:ℚ) + 3) * 2 ^ r) / (M + 1:ℕ) + 1 / (M + 1:ℕ)) := by
+      rw [← add_div, ← mul_div_assoc]
+      push_cast [R]
+      ring
+    rw [equ]
+    linarith only [lower, qbound, bin]
+  rw [div_le_div_iff₀ hg hm, one_mul] at clash
+  have hbad : M + 1 ≤ (2 * R) * G := by exact_mod_cast clash
+  have heq : (2 * R) * G = M := by dsimp [M]; ring
+  omega
+
+private theorem omegaStrict {m n : ℕ} (hn : n ≠ 0) (hd : m ∣ n) (hne : m ≠ n) : Ω m < Ω n := by
+  obtain ⟨e, he⟩ := hd
+  have hne0 : m * e ≠ 0 := he ▸ hn
+  have hm := Nat.ne_zero_of_mul_ne_zero_left hne0
+  have he0 := Nat.ne_zero_of_mul_ne_zero_right hne0
+  have he1 : e ≠ 1 := by
+    intro heq
+    apply hne
+    simp [he, heq]
+  have hepos := cardFactors_pos_iff_one_lt.mpr (show 1 < e by omega)
+  rw [he, cardFactors_mul hm he0]
+  omega
+
+private theorem boundedWithDivisor (k r T l C : ℕ) :
+    ∃ A : ℕ, ∀ {n t b c : ℕ}, Erdos1052.IsUnitaryPerfect n →
+      padicValNat 2 n = 2 ^ t * b → Odd b → Ω b ≤ r → t ≤ T →
+      (n.primeFactors.filter (fun p => p ≠ 2 ∧ ¬ p ∣ 2 ^ (2 ^ t * b) + 1)).card ≤ k →
+      c ∣ b → c ≤ C → Ω b ≤ Ω c + l → padicValNat 2 n ≤ A := by
+  induction l generalizing C with
+  | zero =>
+    refine ⟨2 ^ T * C, ?_⟩
+    intro n t b c _ ha hb _ ht _ hcb hcC hremain
+    have hb0 : b ≠ 0 := by obtain ⟨j, hj⟩ := hb; omega
+    have heq : c = b := by
+      by_contra hne
+      have hlt := omegaStrict hb0 hcb hne
+      omega
+    rw [ha, ← heq]
+    exact Nat.mul_le_mul (Nat.pow_le_pow_right (by decide) ht) hcC
+  | succ l ih =>
+    obtain ⟨B, hstep⟩ := smallMissingOrder k r T C
+    obtain ⟨A, hrec⟩ := ih (C * B)
+    refine ⟨max B A, ?_⟩
+    intro n t b c h ha hb hr ht hcount hcb hcC hremain
+    rcases hstep h ha hb hr ht hcount hcb hcC with hsmall | ⟨d, hdb, hnd, hdB⟩
+    · exact ha ▸ (hsmall.trans (le_max_left _ _))
+    · let c' := c.lcm d
+      have hbpos : 0 < b := by obtain ⟨j, hj⟩ := hb; omega
+      have hcb' : c' ∣ b := Nat.lcm_dvd hcb hdb
+      have hne : c ≠ c' := fun heq => hnd (heq.symm ▸ Nat.dvd_lcm_right c d)
+      have hlt := omegaStrict (Nat.pos_of_dvd_of_pos hcb' hbpos).ne' (Nat.dvd_lcm_left c d) hne
+      have hsize : c' ≤ C * B := (Nat.lcm_le_mul (Nat.pos_of_dvd_of_pos hcb hbpos)
+        (Nat.pos_of_dvd_of_pos hdb hbpos)).trans (Nat.mul_le_mul hcC hdB)
+      exact (hrec h ha hb hr ht hcount hcb' hsize (by omega)).trans (le_max_right _ _)
+
+/-- A bound on the total multiplicity of odd prime factors of the exponent,
+together with bounded odd support outside the seed, bounds the full exponent. -/
+theorem boundedWithFewOddFactors (k r : ℕ) :
+    ∃ A : ℕ, ∀ {n t b : ℕ}, Erdos1052.IsUnitaryPerfect n →
+      padicValNat 2 n = 2 ^ t * b → Odd b → Ω b ≤ r →
+      (n.primeFactors.filter (fun p => p ≠ 2 ∧ ¬ p ∣ 2 ^ (2 ^ t * b) + 1)).card ≤ k →
+      padicValNat 2 n ≤ A := by
+  let T := max 3 (gapDenominator k * (2 + 4 * 3 ^ r))
+  obtain ⟨A, hbound⟩ := boundedWithDivisor k r T r 1
+  refine ⟨A, ?_⟩
+  intro n t b h ha hb hr hcount
+  have hdistinct : b.primeFactors.card ≤ Ω b := by
+    rw [← Nat.toFinset_factors, cardFactors_apply]
+    exact List.toFinset_card_le _
+  have ht : t ≤ T := boundDyadicExponent h ha hb hcount (hdistinct.trans hr)
+  exact hbound h ha hb hr ht hcount (one_dvd b) le_rfl (by simpa using hr)
+
+private theorem numberBoundWithFewPrimes {n k : ℕ} (h : Erdos1052.IsUnitaryPerfect n)
+    (hk : n.primeFactors.card ≤ k) : n ≤ (2 * k * gapDenominator k + 1) ^ k := by
+  let G := gapDenominator k
+  let D := 2 * k * G + 1
+  let f := fun p : ℕ => p ^ n.factorization p
+  let W := n.primeFactors.filter (fun p => f p ≤ D)
+  let T := n.primeFactors \ W
+  have hWsub : W ⊆ n.primeFactors := Finset.filter_subset _ _
+  have hTsub : T ⊆ n.primeFactors := Finset.sdiff_subset
+  have hD : 0 < D := Nat.succ_pos _
+  have hgq : (0:ℚ) < G := by dsimp [G, gapDenominator]; positivity
+  have hdq : (0:ℚ) < (D + 1:ℕ) := by positivity
+  have hden (p : ℕ) (hp : p ∈ n.primeFactors) : f p ≤ D := by
+    by_contra! hbad
+    have hpT : p ∈ T := Finset.mem_sdiff.mpr ⟨hp, fun hpW =>
+      (not_le_of_gt hbad) (Finset.mem_filter.mp hpW).2⟩
+    have lower := gapOutsideSum h W hWsub ⟨p, hpT⟩ ((Finset.card_le_card hWsub).trans hk)
+    change (1:ℚ) / (G:ℕ) ≤ 2 * ∑ q ∈ T, (1:ℚ) / (f q:ℕ) at lower
+    have upper : ∑ q ∈ T, (1:ℚ) / (f q:ℕ) ≤ (k:ℚ) / (D + 1:ℕ) := calc
+      _ ≤ ∑ _q ∈ T, (1:ℚ) / (D + 1:ℕ) := by
+        apply Finset.sum_le_sum
+        intro q hq
+        obtain ⟨hqn, hqW⟩ := Finset.mem_sdiff.mp hq
+        have hlarge : D + 1 ≤ f q :=
+          Nat.succ_le_of_lt (lt_of_not_ge (fun hle => hqW (Finset.mem_filter.mpr ⟨hqn, hle⟩)))
+        exact one_div_le_one_div_of_le hdq (by exact_mod_cast hlarge)
+      _ = (T.card:ℚ) / (D + 1:ℕ) := by
+        rw [Finset.sum_const, nsmul_eq_mul, ← mul_div_assoc, mul_one]
+      _ ≤ _ := div_le_div_of_nonneg_right
+        (by exact_mod_cast ((Finset.card_le_card hTsub).trans hk)) hdq.le
+    have clash : (1:ℚ) / (G:ℕ) ≤ (2 * (k:ℚ)) / (D + 1:ℕ) := by
+      rw [mul_div_assoc]
+      exact lower.trans (mul_le_mul_of_nonneg_left upper (by norm_num))
+    rw [div_le_div_iff₀ hgq hdq, one_mul] at clash
+    have hineq : D + 1 ≤ (2 * k) * G := by exact_mod_cast clash
+    dsimp [D] at hineq
+    omega
+  calc
+    n = ∏ p ∈ n.primeFactors, f p := (prod_primeFactors_pow_self h.2.ne').symm
+    _ ≤ ∏ _p ∈ n.primeFactors, D := Finset.prod_le_prod' hden
+    _ = D ^ n.primeFactors.card := by simp
+    _ ≤ _ := Nat.pow_le_pow_right hD hk
+
+/-- With the same two support bounds, the unitary perfect numbers themselves
+form a bounded family. -/
+theorem boundedNumbersWithFewOddFactors (k r : ℕ) :
+    ∃ A : ℕ, ∀ {n t b : ℕ}, Erdos1052.IsUnitaryPerfect n →
+      padicValNat 2 n = 2 ^ t * b → Odd b → Ω b ≤ r →
+      (n.primeFactors.filter (fun p => p ≠ 2 ∧ ¬ p ∣ 2 ^ (2 ^ t * b) + 1)).card ≤ k →
+      n ≤ A := by
+  obtain ⟨A, haBound⟩ := boundedWithFewOddFactors k r
+  let K := A + 2
+  refine ⟨(2 * K * gapDenominator K + 1) ^ K, ?_⟩
+  intro n t b h ha hb hr hcount
+  have haB := haBound h ha hb hr hcount
+  have hbpos : 0 < b := by obtain ⟨j, hj⟩ := hb; omega
+  have hpos : 0 < padicValNat 2 n := ha.symm ▸ Nat.mul_pos (Nat.two_pow_pos t) hbpos
+  have h2 : 2 ∈ n.primeFactors := Nat.mem_primeFactors.mpr
+    ⟨Nat.prime_two, dvd_of_one_le_padicValNat hpos, h.2.ne'⟩
+  have hfilter : n.primeFactors.filter (fun p => p ≠ 2) = n.primeFactors.erase 2 := by
+    ext p
+    simp [and_comm]
+  have hodd := card_odd_primeFactors_le h
+  rw [hfilter] at hodd
+  have hcard : n.primeFactors.card ≤ K := by
+    rw [← Finset.card_erase_add_one h2]
+    dsimp [K]
+    omega
+  exact numberBoundWithFewPrimes h hcard
+
 end Erdos1052SeedOrder
 
 #print axioms Erdos1052SeedOrder.seedReciprocal
 #print axioms Erdos1052SeedOrder.dyadicOfSupport
 #print axioms Erdos1052SeedOrder.boundDyadicExponent
 #print axioms Erdos1052SeedOrder.boundDyadicExponentOfSimple
+#print axioms Erdos1052SeedOrder.smallMissingOrder
+#print axioms Erdos1052SeedOrder.boundedWithFewOddFactors
+#print axioms Erdos1052SeedOrder.boundedNumbersWithFewOddFactors
