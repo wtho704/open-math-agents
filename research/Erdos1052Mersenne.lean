@@ -1,4 +1,8 @@
 import Mathlib.Data.Nat.Squarefree
+import Mathlib.Data.Nat.Factorial.Basic
+import Mathlib.NumberTheory.Multiplicity
+import Mathlib.Data.ZMod.Basic
+import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.Tactic.NormNum.Prime
 import Mathlib.Tactic.Linarith
@@ -9,7 +13,9 @@ import Mathlib.Tactic.Ring
 
 Here P consists of the odd prime divisors occurring to the first power.
 The displayed balance equation is the conclusion of the upstream lemma
-kernel_balance_one, specialized at 3 and exponent 11.
+kernel_balance_one, specialized at 3 and exponent 11. The classical Mersenne
+leaf analysis for a squarefree odd part is due to S. W. Graham (1989).
+The forced primes 17 and 83 already occur in the upstream kernel reduction.
 Credit: @wtho704
 -/
 
@@ -225,5 +231,155 @@ theorem mersenne_obstruction {a b m : ℕ} {P : Finset ℕ}
   rw [← pow_mul, ← ha] at lower
   have upper := seed_upper_bound hP E
   omega
+
+/-- Under the even-exponent balance, the seed itself divides the squarefree
+simple part. In particular, none of its odd factors can repeat. -/
+theorem seed_squarefree {a : ℕ} {P : Finset ℕ} (ha : 0 < a) (he : Even a)
+    (hP : ∀ p ∈ P, p.Prime ∧ p ≠ 2)
+    (E : (2 ^ a + 1) * (1 + 3 ^ 11) * ∏ p ∈ P, (p + 1) =
+      2 ^ (a + 1) * 3 ^ 11 * ∏ p ∈ P, p) : Squarefree (2 ^ a + 1) := by
+  have h2 : ¬2 ∣ 2 ^ a + 1 := by
+    have := dvd_pow_self 2 (by omega : a ≠ 0)
+    omega
+  have hmod : (2 ^ a + 1) % 3 = 2 := by
+    obtain ⟨k, hk⟩ := he
+    rw [show a = 2*k by omega, pow_mul, Nat.add_mod, Nat.pow_mod]
+    simp
+  have h3 : ¬3 ∣ 2 ^ a + 1 := by omega
+  have hc : (2 ^ a + 1).Coprime (2 ^ (a+1) * 3 ^ 11) :=
+    ((Nat.prime_two.coprime_iff_not_dvd.mpr h2).symm.pow_right _).mul_right
+      ((Nat.prime_three.coprime_iff_not_dvd.mpr h3).symm.pow_right _)
+  have hd : 2 ^ a + 1 ∣ 2 ^ (a+1) * 3 ^ 11 * ∏ p ∈ P, p := by
+    rw [← E]; exact (dvd_mul_right _ _).mul_right _
+  have hs : Squarefree (∏ p ∈ P, p) := by
+    apply Finset.squarefree_prod_of_pairwise_isCoprime _ (fun p hp => (hP p hp).1.squarefree)
+    exact fun p hp q hq hpq => Nat.coprime_iff_isRelPrime.mp
+      ((Nat.coprime_primes (hP p hp).1 (hP q hq).1).mpr hpq)
+  exact hs.squarefree_of_dvd (hc.dvd_of_dvd_mul_left hd)
+
+/-- An odd prime in both the exponent and the seed divides the seed twice. -/
+theorem shared_prime_square {a q : ℕ} (hq : q.Prime) (hq2 : q ≠ 2)
+    (hd : q ∣ a) (hs : q ∣ 2 ^ a + 1) : q ^ 2 ∣ 2 ^ a + 1 := by
+  obtain ⟨k, rfl⟩ := hd
+  rw [mul_comm q k, pow_mul] at hs ⊢
+  let x := 2 ^ k
+  change q ∣ x ^ q + 1 at hs
+  change q ^ 2 ∣ x ^ q + 1
+  let : Fact q.Prime := ⟨hq⟩
+  have hf : (x : ZMod q) ^ q = x := by
+    exact map_natCast (frobenius (ZMod q) q) x
+  have hd' : q ∣ x + 1 := by
+    rw [← ZMod.natCast_eq_zero_iff] at hs ⊢
+    push_cast at hs ⊢
+    rwa [hf] at hs
+  have hx : ¬q ∣ x := fun h => hq.not_dvd_one ((Nat.dvd_add_right h).mp hd')
+  have hv := Nat.emultiplicity_pow_add_pow hq (hq.odd_of_ne_two hq2) hd' hx (hq.odd_of_ne_two hq2)
+  rw [one_pow] at hv
+  apply pow_dvd_iff_le_emultiplicity.mpr
+  rw [hv]
+  have h1 : ((1 : ℕ) : ℕ∞) ≤ emultiplicity q (x+1) :=
+    pow_dvd_iff_le_emultiplicity.mp (by simpa using hd')
+  have hq1 : ((1 : ℕ) : ℕ∞) ≤ emultiplicity q q :=
+    pow_dvd_iff_le_emultiplicity.mp (by simp)
+  exact add_le_add h1 hq1
+
+theorem exponent_coprime_seed {a : ℕ} (ha : 0 < a) (hs : Squarefree (2 ^ a + 1)) :
+    a.Coprime (2 ^ a + 1) := by
+  apply Nat.coprime_of_dvd
+  intro q hq hd hseed
+  have hq2 : q ≠ 2 := by
+    rintro rfl
+    have := dvd_pow_self 2 (by omega : a ≠ 0)
+    omega
+  have h := shared_prime_square hq hq2 hd hseed
+  exact Nat.squarefree_iff_prime_squarefree.mp hs q hq (by simpa [sq] using h)
+
+/-- If b*m is the exponent and m is odd, every divisor of 2^b+1 is
+coprime to m. This uses the actual odd multiplier at its exact level. -/
+theorem odd_multiplier_coprime {b m : ℕ} {P : Finset ℕ}
+    (hb : 0 < b) (he : Even b) (hm : Odd m) (hP : ∀ p ∈ P, p.Prime ∧ p ≠ 2)
+    (E : (2 ^ (b*m) + 1) * (1 + 3 ^ 11) * ∏ p ∈ P, (p + 1) =
+      2 ^ (b*m + 1) * 3 ^ 11 * ∏ p ∈ P, p) : m.Coprime (2 ^ b + 1) := by
+  have hs := seed_squarefree (Nat.mul_pos hb hm.pos) (he.mul_right m) hP E
+  have hc := exponent_coprime_seed (Nat.mul_pos hb hm.pos) hs
+  have hd : 2 ^ b + 1 ∣ 2 ^ (b*m) + 1 := by
+    rw [pow_mul]
+    simpa using hm.nat_add_dvd_pow_add_pow (2 ^ b) 1
+  exact Nat.Coprime.coprime_dvd_right hd (Nat.Coprime.coprime_dvd_left (dvd_mul_left m b) hc)
+
+/-- All positive powers of F_r as odd multiplier are excluded, without
+factoring F_r. In particular this applies to the unresolved exact level 20. -/
+theorem fermat_power_exclusion (r j : ℕ) (hr : 0 < r) {P : Finset ℕ}
+    (hP : ∀ p ∈ P, p.Prime ∧ p ≠ 2) :
+    let F := 2 ^ (2 ^ r) + 1
+    let a := 2 ^ r * F ^ (j+1)
+    ¬ ((2 ^ a + 1) * (1 + 3 ^ 11) * ∏ p ∈ P, (p + 1) =
+      2 ^ (a+1) * 3 ^ 11 * ∏ p ∈ P, p) := by
+  dsimp only
+  intro E
+  have hb : 0 < 2 ^ r := by positivity
+  have h2 : 2 ∣ 2 ^ r := dvd_pow_self 2 (by omega)
+  have he : Even (2 ^ r) := (even_iff_two_dvd).mpr h2
+  have hF : Odd (2 ^ (2 ^ r) + 1) := by
+    have := dvd_pow_self 2 hb.ne'
+    exact Nat.odd_iff.mpr (by omega)
+  have hc := odd_multiplier_coprime hb he (hF.pow (n := j+1)) hP E
+  have hpos : 0 < 2 ^ (2 ^ r) := by positivity
+  exact Nat.not_coprime_of_dvd_of_dvd (by omega : 1 < 2 ^ (2 ^ r) + 1)
+    (dvd_pow_self _ (Nat.succ_ne_zero j)) (dvd_refl _) hc
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 1000000 in
+private theorem fermat_coprime_factorial (r : ℕ) (hr : r = 20 ∨ r = 24) :
+    Nat.Coprime (2^(2^r)+1) (Nat.factorial 12000) := by
+  rcases hr with rfl | rfl <;>
+    rw [Nat.coprime_iff_gcd_eq_one, Nat.factorial_eq_factorialBinarySplitting] <;> decide +kernel
+
+/-- The finite odd-multiplier divisibility screens on the team board use
+d ≤ 12000 at the two residual exact levels 20 and 24. None of those d > 1
+divides any of the excluded multipliers F_r^j. -/
+theorem passes_small_divisor_sieves (r j d : ℕ) (hr : r = 20 ∨ r = 24)
+    (hd : 1 < d) (hu : d ≤ 12000) : ¬ d ∣ (2 ^ (2 ^ r) + 1) ^ j := by
+  have hc := fermat_coprime_factorial r hr
+  intro h
+  exact Nat.not_coprime_of_dvd_of_dvd hd h (Nat.dvd_factorial (by omega) hu) (hc.pow_left j)
+
+/-- A full arithmetic progression of exponents at each of the two residual
+exact levels. Every odd multiplier passes every divisibility test with
+2 ≤ d ≤ 12000, but none can satisfy the unitary-perfect balance. -/
+theorem excluded_progression (r t : ℕ) (hr : r = 20 ∨ r = 24) {P : Finset ℕ}
+    (hP : ∀ p ∈ P, p.Prime ∧ p ≠ 2) :
+    let F := 2 ^ (2 ^ r) + 1
+    let m := F * (1 + 2 * (Nat.factorial 12000) * t)
+    let a := 2 ^ r * m
+    (∀ d : ℕ, 1 < d → d ≤ 12000 → ¬d ∣ m) ∧
+      ¬ ((2 ^ a + 1) * (1 + 3 ^ 11) * ∏ p ∈ P, (p + 1) =
+        2 ^ (a+1) * 3 ^ 11 * ∏ p ∈ P, p) := by
+  dsimp only
+  let L := Nat.factorial 12000
+  let F := 2 ^ (2 ^ r) + 1
+  have h1 : (1 + 2*L*t).Coprime L := by
+    apply Nat.coprime_of_dvd
+    intro q hq hh hqL
+    have hd : q ∣ 2*L*t := (hqL.mul_left 2).mul_right t
+    exact hq.not_dvd_one ((Nat.dvd_add_left hd).mp hh)
+  have hg : F.Coprime L := fermat_coprime_factorial r hr
+  constructor
+  · intro d hd hu hdvd
+    exact Nat.not_coprime_of_dvd_of_dvd hd hdvd (Nat.dvd_factorial (by omega) hu) (hg.mul_left h1)
+  · intro E
+    have hrp : 0 < r := by rcases hr with rfl | rfl <;> decide
+    have hb : 0 < 2 ^ r := by positivity
+    have he : Even (2 ^ r) := even_iff_two_dvd.mpr (dvd_pow_self 2 hrp.ne')
+    have hF : Odd F := by
+      have := dvd_pow_self 2 hb.ne'
+      exact Nat.odd_iff.mpr (by dsimp [F]; omega)
+    have ht : Odd (1 + 2*L*t) := ⟨L*t, by ring⟩
+    have hc := odd_multiplier_coprime hb he (hF.mul ht) hP E
+    have hgt : 1 < F := by
+      have : 0 < 2^(2^r) := by positivity
+      dsimp [F]
+      omega
+    exact Nat.not_coprime_of_dvd_of_dvd hgt (dvd_mul_right F _) (dvd_refl F) hc
 
 end Erdos1052Mersenne
