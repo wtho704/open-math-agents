@@ -5,6 +5,7 @@ import Mathlib.NumberTheory.ArithmeticFunction.Misc
 import Mathlib.Data.Nat.Factorial.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.NumberTheory.Multiplicity
+import Mathlib.NumberTheory.Fermat
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.Algebra.Ring.GeomSum
@@ -27,6 +28,15 @@ in P. At levels 20 and 24, excluded_progression rules out a whole arithmetic
 progression of odd multipliers passing all divisibility tests up to 12000.
 Theorem block_exclusions counts the exact loss to the coprimality filter
 in every complete period of each odd residue class of those tests.
+
+At all levels r ≥ 20, a prime divisor of the seed which is not 1 modulo 11
+forces a distinct prime above 100 whose successor has two odd factors.
+This uses the short Cunningham chain of the second kind and its residues
+modulo 11. Combining those primes with the divisor count gives
+τ(m) + b + [5 divides m] ≤ M + 6, where b counts, with multiplicity,
+the prime factors of m congruent to 2, 3 or 4 modulo 5. In particular,
+six distinct primes force at least 58 Mersenne divisors, and at least 64
+when those six primes are all congruent to 2, 3 or 4 modulo 5.
 
 Reference for the classical squarefree case:
 https://www.mathstat.dal.ca/FQ/Scanned/27-4/graham.pdf
@@ -624,5 +634,500 @@ theorem block_exclusions (r s : ℕ) (hr : r = 20 ∨ r = 24) (hs : Odd s) :
       ring
     have he : Even (2 ^ r) := even_iff_two_dvd.mpr (dvd_pow_self 2 hrp.ne')
     exact (Finset.mem_filter.mp hk).2 (odd_multiplier_coprime hb he hm hP E)
+
+abbrev balance (a : ℕ) (P : Finset ℕ) : Prop :=
+  (2 ^ a + 1) * (1 + 3 ^ 11) * ∏ p ∈ P, (p+1) =
+    2 ^ (a+1) * 3 ^ 11 * ∏ p ∈ P, p
+
+def forks (P : Finset ℕ) : Finset ℕ :=
+  P.filter (fun p => 100 < p ∧ 2 ≤ oddWeight (p+1))
+
+/-- Along a single-successor chain the predecessor of a given vertex is unique. -/
+inductive Straight (P : Finset ℕ) (q : ℕ) : ℕ → Prop where
+  | start : Straight P q q
+  | step {u v : ℕ} : Straight P q u → u ∈ P → u+1 = 2*v → Straight P q v
+
+theorem straight_trans {P : Finset ℕ} {u v w : ℕ}
+    (h : Straight P u v) (j : Straight P v w) : Straight P u w := by
+  induction j with
+  | start => exact h
+  | step _ hp he ih => exact .step ih hp he
+
+theorem seed_fresh {a q p : ℕ} {P : Finset ℕ}
+    (hP : ∀ x ∈ P, x.Prime ∧ x ≠ 2) (E : balance a P)
+    (hq : q.Prime) (hbig : 3 < q) (hd : q ∣ 2^a+1) (hp : p ∈ P) : ¬q ∣ p+1 := by
+  intro hi
+  have hs : Squarefree (∏ x ∈ P, x) := by
+    apply Finset.squarefree_prod_of_pairwise_isCoprime _ (fun x hx => (hP x hx).1.squarefree)
+    exact fun x hx y hy hxy => Nat.coprime_iff_isRelPrime.mp
+      ((Nat.coprime_primes (hP x hx).1 (hP y hy).1).mpr hxy)
+  have hc : q.Coprime (2^(a+1)*3^11) :=
+    (((Nat.coprime_primes hq Nat.prime_two).mpr (by omega)).pow_right _).mul_right
+      (((Nat.coprime_primes hq Nat.prime_three).mpr (by omega)).pow_right _)
+  have h : q^2 ∣ (2^a+1)*(1+3^11)*∏ x ∈ P, (x+1) := by
+    rw [sq]
+    exact Nat.mul_dvd_mul (hd.mul_right _) (hi.trans (Finset.dvd_prod_of_mem (fun t => t+1) hp))
+  rw [show (2^a+1)*(1+3^11)*∏ x ∈ P, (x+1) = _ from E] at h
+  exact Nat.squarefree_iff_prime_squarefree.mp hs q hq (by simpa [sq] using (hc.pow_left 2).dvd_of_dvd_mul_left h)
+
+theorem straight_roots_eq {P : Finset ℕ} {q r z : ℕ}
+    (hq : ∀ p ∈ P, ¬q ∣ p+1) (hr : ∀ p ∈ P, ¬r ∣ p+1)
+    (u : Straight P q z) (v : Straight P r z) : q = r := by
+  induction u with
+  | start =>
+    cases v with
+    | start => rfl
+    | step _ hm he => exact False.elim (hq _ hm ⟨2, by omega⟩)
+  | @step p z _ hm he ih =>
+    cases v with
+    | start => exact False.elim (hr _ hm ⟨2, by omega⟩)
+    | @step p' _ v' _ he' =>
+      have h : p = p' := by omega
+      subst p'
+      exact ih v'
+
+theorem composite_weight {n : ℕ} (hn : 1 < n) (ho : Odd n) (hc : ¬n.Prime) :
+    2 ≤ oddWeight (2*n) := by
+  obtain ⟨d, dd, h1, hlt⟩ := (Nat.not_prime_iff_exists_dvd_lt hn).mp hc
+  obtain ⟨e, he⟩ := dd
+  have he1 : 1 < e := by
+    by_contra! h
+    interval_cases e <;> simp_all
+  have hdodd : ¬2 ∣ d := fun h => ho.not_two_dvd_nat (he ▸ h.trans (dvd_mul_right d e))
+  have heodd : ¬2 ∣ e := fun h => ho.not_two_dvd_nat (he ▸ h.trans (dvd_mul_left e d))
+  rw [weight_mul (by decide) (by omega), he, weight_mul (by omega) (by omega)]
+  have hA := weight_pos_of_odd h1 hdodd
+  have hB := weight_pos_of_odd he1 heodd
+  omega
+
+theorem chain_hits_fork {a t k : ℕ} {P : Finset ℕ} (hP : ∀ p ∈ P, p.Prime ∧ p ≠ 2)
+    (E : balance a P) (ht : 100 < t) (ht2 : 2 ∣ t) (hc : ¬(2^k*t+1).Prime) (d : ℕ)
+    (hs : 2^(k+d)*t+1 ∈ P) :
+    ∃ b ∈ forks P, Straight P (2^(k+d)*t+1) b := by
+  induction d with
+  | zero => exact False.elim (hc ((hP _ (by simpa using hs)).1))
+  | succ d ih =>
+    let v := 2^(k+d)*t+1
+    have hsize : 100 < v := by
+      have h : 1 ≤ 2^(k+d) := Nat.one_le_two_pow
+      dsimp [v]
+      nlinarith
+    have he : 2^(k+(d+1))*t+1+1 = 2*v := by
+      dsimp [v]
+      rw [show k + (d+1) = (k+d)+1 by omega, pow_succ]
+      ring
+    have hvodd : Odd v := by
+      have h := ht2.trans (dvd_mul_left t (2^(k+d)))
+      exact Nat.odd_iff.mpr (by dsimp [v]; omega)
+    by_cases hv : v.Prime
+    · have hd : v ∣ 2^(k+(d+1))*t+1+1 := ⟨2, by omega⟩
+      have hmem : v ∈ P := forced_mem hP E hv (by omega)
+        ((hd.trans (Finset.dvd_prod_of_mem (fun z => z+1) hs)).mul_left _)
+      obtain ⟨b, hb, path⟩ := ih hmem
+      exact ⟨b, hb, straight_trans (.step .start hs he) path⟩
+    · refine ⟨_, Finset.mem_filter.mpr ⟨hs, by omega, ?_⟩, .start⟩
+      rw [he]
+      exact composite_weight (by omega) hvodd hv
+
+theorem fork_of_marked_seed {a q : ℕ} {P : Finset ℕ}
+    (hP : ∀ p ∈ P, p.Prime ∧ p ≠ 2) (E : balance a P) (ha0 : 0 < a) (ha : 2^20 ∣ a)
+    (hq : q.Prime) (hd : q ∣ 2^a+1) (h11 : q%11 ≠ 1) :
+    3 < q ∧ ∃ b ∈ forks P, Straight P q b := by
+  obtain ⟨u, hu⟩ := ha
+  have h2 : q ≠ 2 := by
+    rintro rfl
+    have hh := dvd_pow_self 2 ha0.ne'
+    omega
+  have hf : q ∣ (2^u)^(2^20)+1 := by rwa [← pow_mul, Nat.mul_comm u, ← hu]
+  obtain ⟨s, he⟩ := Nat.pow_pow_add_primeFactors_one_lt hq h2 hf
+  have hs0 : 0 < s := by by_contra! hz; have := hq.one_lt; simp_all
+  let t := 2048*s
+  have hqform : q = 2^10*t+1 := by dsimp [t]; norm_num at he ⊢; omega
+  have ht : 100 < t := by dsimp [t]; omega
+  have ht2 : 2 ∣ t := ⟨1024*s, by dsimp [t]; omega⟩
+  have hqbig : 3 < q := by rw [hqform]; norm_num; omega
+  have hn : t%11 ≠ 0 := by
+    intro h
+    apply h11
+    rw [hqform, Nat.add_mod, Nat.mul_mod, h]
+    decide
+  have tab : ∀ s : Fin 11, s.val ≠ 0 → ∃ k : Fin 10, (2^k.val*s.val+1)%11=0 := by decide
+  obtain ⟨k, hk⟩ := tab ⟨t%11, Nat.mod_lt _ (by decide)⟩ hn
+  change (2^(k:ℕ)*(t%11)+1)%11=0 at hk
+  have hd11 : 11 ∣ 2^(k:ℕ)*t+1 := by
+    apply Nat.dvd_of_mod_eq_zero
+    simpa only [Nat.add_mod, Nat.mul_mod, Nat.mod_mod] using hk
+  have hcomp : ¬ (2^(k:ℕ)*t+1).Prime := by
+    intro hh
+    have e := (Nat.prime_dvd_prime_iff_eq (by decide : Nat.Prime 11) hh).mp hd11
+    have : 1 ≤ 2^(k:ℕ) := Nat.one_le_two_pow
+    nlinarith
+  have hmem : q ∈ P := forced_mem hP E hq hqbig ((hd.mul_right _).mul_right _)
+  have hh : (k:ℕ)+(10-(k:ℕ))=10 := by have := k.isLt; omega
+  refine ⟨hqbig, ?_⟩
+  rw [hqform] at hmem ⊢
+  simpa only [hh] using chain_hits_fork hP E ht ht2 hcomp (10-(k:ℕ)) (by simpa only [hh] using hmem)
+
+/-- Prime factors counted with multiplicity whose residue modulo 11 differs from 1. -/
+def marked (n : ℕ) := (n.primeFactorsList.filter (fun p => p%11 != 1)).length
+
+theorem marked_mul {x y : ℕ} (hx : x ≠ 0) (hy : y ≠ 0) :
+    marked (x*y) = marked x + marked y := by
+  simpa [marked] using ((Nat.perm_primeFactorsList_mul hx hy).filter (fun p => p%11 != 1)).length_eq
+
+theorem marked_mono {x y : ℕ} (hd : x ∣ y) (hy : y ≠ 0) : marked x ≤ marked y := by
+  obtain ⟨z,rfl⟩ := hd
+  rw [marked_mul (by aesop) (by aesop)]
+  omega
+
+theorem marked_pos {x : ℕ} (hx : x ≠ 0) (h : x%11 ≠ 1) : 0 < marked x := by
+  by_contra! hn
+  have he : (x.primeFactorsList.filter (fun p => p%11 != 1)) = [] :=
+    List.length_eq_zero_iff.mp (by change marked x = 0; omega)
+  have hp : ∀ p ∈ x.primeFactorsList, p%11=1 := by
+    intro p hm
+    simpa using List.filter_eq_nil_iff.mp he p hm
+  have hprod : ∀ l : List ℕ, (∀ p ∈ l, p%11=1) → l.prod%11=1 := by
+    intro l
+    induction l with
+    | nil => simp
+    | cons v l ih =>
+      intro hall
+      rw [List.prod_cons, Nat.mul_mod, hall v (by simp), ih (fun p hm => hall p (by simp [hm]))]
+  exact h ((Nat.prod_primeFactorsList hx) ▸ hprod _ hp)
+
+def fifthRootResidue (x : ℕ) : Prop := x%11 = 3 ∨ x%11 = 4 ∨ x%11 = 5 ∨ x%11 = 9
+
+theorem residue_square {x : ℕ} (hx : fifthRootResidue x) : fifthRootResidue (x^2) := by
+  unfold fifthRootResidue at *
+  rw [Nat.pow_mod]
+  rcases hx with h|h|h|h <;> rw [h] <;> decide
+
+theorem residue_cube {x : ℕ} (hx : fifthRootResidue x) : fifthRootResidue (x^3) := by
+  unfold fifthRootResidue at *
+  rw [Nat.pow_mod]
+  rcases hx with h|h|h|h <;> rw [h] <;> decide
+
+theorem residue_of_level (r : ℕ) (hr : 0 < r) : fifthRootResidue (2^(2^r)) := by
+  obtain ⟨s,rfl⟩ := Nat.exists_eq_succ_of_ne_zero hr.ne'
+  induction s with
+  | zero => unfold fifthRootResidue; decide
+  | succ s ih =>
+    rw [pow_succ 2 (s+1),pow_mul]
+    exact residue_square (ih (by omega))
+
+theorem cube_block_count (x k : ℕ) (hx : fifthRootResidue x) :
+    k+1 ≤ marked (x^(3^k)+1) := by
+  have hp : ∀ j, fifthRootResidue (x^(3^j)) := by
+    intro j
+    induction j with
+    | zero => simpa using hx
+    | succ j ih => rw [pow_succ 3, pow_mul]; exact residue_cube ih
+  induction k with
+  | zero =>
+    rw [pow_zero, pow_one]
+    apply marked_pos (by omega)
+    have h := hx
+    unfold fifthRootResidue at h
+    omega
+  | succ k ih =>
+    let y := x^(3^k)
+    let c := y*(y-1)+1
+    have hprod : (y+1)*c=y^3+1 := by dsimp [c]; cases y <;> simp; ring
+    have hmod : c%11≠1 := by
+      intro hc
+      have hh := congrArg (· % 11) hprod
+      change (y+1)*c%11 = (y^3+1)%11 at hh
+      rw [Nat.mul_mod, hc] at hh
+      have hres : fifthRootResidue y := hp k
+      unfold fifthRootResidue at hres
+      have hy3 := Nat.pow_mod y 3 11
+      rcases hres with h|h|h|h <;> rw [h] at hy3 <;> norm_num at hy3 <;> omega
+    have hpos := marked_pos (x := c) (by dsimp [c]; omega) hmod
+    rw [pow_succ 3 k, pow_mul, ← hprod, marked_mul (by omega) (by dsimp [c]; omega)]
+    change k+1 ≤ marked (y+1) at ih
+    omega
+
+theorem distinct_forks {a : ℕ} {P : Finset ℕ}
+    (hP : ∀ p ∈ P, p.Prime ∧ p ≠ 2) (E : balance a P) (ha0 : 0 < a) (ha : 2^20 ∣ a) :
+    marked (2^a+1) ≤ (forks P).card := by
+  classical
+  let n := 2^a+1
+  let L := n.primeFactorsList.filter (fun q => q%11 != 1)
+  have he : Even a := even_iff_two_dvd.mpr ((dvd_pow_self 2 (by decide : 20 ≠ 0)).trans ha)
+  have hs : Squarefree n := seed_squarefree ha0 he hP E
+  have hcard : L.toFinset.card = marked n := List.toFinset_card_of_nodup (hs.nodup_primeFactorsList.filter _)
+  have roots (q : ℕ) (hq : q ∈ L.toFinset) :
+      q.Prime ∧ q ∣ n ∧ 3 < q ∧ ∃ b ∈ forks P, Straight P q b := by
+    have hh := List.mem_filter.mp (List.mem_toFinset.mp hq)
+    have hp := Nat.prime_of_mem_primeFactorsList hh.1
+    have hd := Nat.dvd_of_mem_primeFactorsList hh.1
+    exact ⟨hp, hd, fork_of_marked_seed hP E ha0 ha hp hd (by simpa using hh.2)⟩
+  let f (q : ℕ) := if h : q ∈ L.toFinset then (roots q h).2.2.2.choose else 0
+  have hf (q : ℕ) (h : q ∈ L.toFinset) : f q ∈ forks P ∧ Straight P q (f q) := by
+    simpa only [f,dif_pos h] using (roots q h).2.2.2.choose_spec
+  change marked n ≤ _
+  rw [← hcard]
+  apply Finset.card_le_card_of_injOn f (fun q h => (hf q h).1)
+  intro q hq r hr e
+  have hq' := roots q hq
+  have hr' := roots r hr
+  exact straight_roots_eq
+    (fun _ hm => seed_fresh hP E hq'.1 hq'.2.2.1 hq'.2.1 hm)
+    (fun _ hm => seed_fresh hP E hr'.1 hr'.2.2.1 hr'.2.1 hm)
+    ((hf q hq).2) (e ▸ (hf r hr).2)
+
+theorem fork_budget {a : ℕ} {P : Finset ℕ} (hP : ∀ p ∈ P, p.Prime ∧ p ≠ 2)
+    (E : balance a P) : oddWeight (2^a+1) + (forks P).card ≤ (mersennes P).card + 7 := by
+  classical
+  obtain ⟨h17,h83⟩ := forced_suppliers hP E
+  have hb := weight_balance hP E
+  let M := mersennes P
+  have hM : M ⊆ P := Finset.filter_subset _ _
+  have hm (p : ℕ) (hp : p ∈ P) : p ∈ M ↔ oddWeight (p+1) = 0 := by
+    simp [M, mersennes, hp, weight_zero (Nat.succ_ne_zero p)]
+  let B := forks P
+  have hB : B ⊆ P := Finset.filter_subset _ _
+  have h17w : oddWeight (17+1) = 2 := by
+      rw [show (17:ℕ) + 1 = 2^1 * 3 * 3 by decide,
+          weight_mul (by decide) (by decide), weight_mul (by decide) (by decide),
+          weight_two_pow, weight_prime Nat.prime_three (by decide)]
+  have h83w : oddWeight (83+1) = 2 := by
+      rw [show (83:ℕ) + 1 = 2^2 * 3 * 7 by decide,
+          weight_mul (by decide) (by decide), weight_mul (by decide) (by decide),
+          weight_two_pow, weight_prime Nat.prime_three (by decide), weight_prime (by decide : Nat.Prime 7) (by decide)]
+  have small17 : 17 ∉ B := by simp [B, forks]
+  have small83 : 83 ∉ B := by simp [B, forks]
+  have count : ∀ p ∈ P,
+      (if p ∈ P \ M then 1 else 0) + (if p = 17 then 1 else 0) +
+      (if p = 83 then 1 else 0) + (if p ∈ B then 1 else 0) ≤ oddWeight (p+1) := by
+    intro p hp
+    by_cases e : p = 17
+    · subst p
+      simp only [if_true,show (17:ℕ) ≠ 83 by decide,if_false,small17,add_zero,h17w]
+      split <;> omega
+    by_cases e' : p = 83
+    · subst p
+      simp only [e,if_false,if_true,small83,add_zero,h83w]
+      split <;> omega
+    simp only [e,e',if_false,add_zero]
+    by_cases h : p ∈ B
+    · have hw := (Finset.mem_filter.mp h).2.2
+      simp only [h,if_true]; split <;> omega
+    · simp only [h,if_false,add_zero]
+      split
+      · rename_i hz
+        exact Nat.pos_of_ne_zero (fun w => (Finset.mem_sdiff.mp hz).2 ((hm p hp).mpr w))
+      · omega
+  have hsum := Finset.sum_le_sum count
+  have hsub : P.filter (fun p => p ∈ P \ M) = P \ M := by ext; simp
+  have hfb : P.filter (· ∈ B) = B :=
+    Finset.filter_mem_eq_inter.trans (Finset.inter_eq_right.mpr hB)
+  simp only [Finset.sum_add_distrib, Finset.sum_boole, hsub, hfb] at hsum
+  have hcards := Finset.card_sdiff_add_card_eq_card hM
+  have h17card : (P.filter (fun p => p = 17)).card = 1 := by simp [Finset.filter_eq', h17]
+  have h83card : (P.filter (fun p => p = 83)).card = 1 := by simp [Finset.filter_eq', h83]
+  rw [h17card,h83card] at hsum
+  simp only [Nat.cast_id] at hsum
+  change oddWeight (2^a+1) + B.card ≤ M.card + 7
+  omega
+
+/-- The residue test and divisor count use separate parts of the factor budget. -/
+theorem seed_and_fork_obstruction {a b m : ℕ} {P : Finset ℕ}
+    (hP : ∀ p ∈ P, p.Prime ∧ p ≠ 2) (E : balance a P)
+    (hh : a=b*m) (hb : 0<b) (hm : Odd m) (ha : 2^20 ∣ a) :
+    m.divisors.card + marked (2^a+1) ≤ (mersennes P).card + 7 := by
+  have hl := divisor_lower_bound (x := 2^b) (Nat.one_lt_pow hb.ne' (by decide : 1 < 2))
+    (dvd_pow_self 2 hb.ne') hm
+  rw [← pow_mul, ← hh] at hl
+  have h0 : 0 < a := hh ▸ Nat.mul_pos hb hm.pos
+  exact (Nat.add_le_add hl (distinct_forks hP E h0 ha)).trans (fork_budget hP E)
+
+theorem ternary_divisor_budget {r m k : ℕ} {P : Finset ℕ}
+    (hP : ∀ p ∈ P, p.Prime ∧ p ≠ 2) (E : balance (2^r*m) P)
+    (hr : 20 ≤ r) (hm : Odd m) (hk : 3^k ∣ m) :
+    m.divisors.card + k ≤ (mersennes P).card + 6 := by
+  have ha : 2^20 ∣ 2^r*m := (pow_dvd_pow 2 hr).trans (dvd_mul_right (2^r) m)
+  have hbound := seed_and_fork_obstruction hP E rfl (by positivity : 0 < 2^r) hm ha
+  have hseed : (2^(2^r))^(3^k)+1 ∣ 2^(2^r*m)+1 := by
+    obtain ⟨t, ht⟩ := hk
+    have htodd : Odd t := hm.of_dvd_nat (ht ▸ dvd_mul_left _ _)
+    rw [ht, ← Nat.mul_assoc, pow_mul, ← pow_mul]
+    simpa using htodd.nat_add_dvd_pow_add_pow (2^(2^r*3^k)) 1
+  have hl := (cube_block_count (2^(2^r)) k (residue_of_level _ (by omega))).trans
+    (marked_mono hseed (by positivity))
+  omega
+
+/-- Each factor of 3 in the odd multiplier must be paid for twice. -/
+theorem doubled_ternary_cost {r m k : ℕ} {P : Finset ℕ}
+    (hP : ∀ p ∈ P, p.Prime ∧ p ≠ 2) (E : balance (2^r*m) P)
+    (hr : 20 ≤ r) (hm : Odd m) (hk : 3^k ∣ m) :
+    2*k ≤ (mersennes P).card + 5 := by
+  have hcount := ternary_divisor_budget hP E hr hm hk
+  have hdiv := Finset.card_le_card (Nat.divisors_subset_of_dvd hm.pos.ne' hk)
+  rw [Nat.divisors_prime_pow Nat.prime_three, Finset.card_map, Finset.card_range] at hdiv
+  omega
+
+/-- Powers with exponent congruent to 2, 3 or 4 modulo 5 permute the four
+nontrivial fifth roots in the units modulo 11 without fixing any. -/
+theorem shifted_residue {x p : ℕ} (hx : fifthRootResidue x)
+    (hp : p%5 = 2 ∨ p%5 = 3 ∨ p%5 = 4) :
+    fifthRootResidue (x^p) ∧ (x^p)%11 ≠ x%11 := by
+  have h5 : x^5%11 = 1 := by
+    rw [Nat.pow_mod]
+    rcases hx with h|h|h|h <;> rw [h]
+  have hcycle : x^p%11 = x^(p%5)%11 := by
+    calc
+      x^p%11 = (x^(p%5)*(x^5)^(p/5))%11 := by
+        rw [← pow_mul,← pow_add,Nat.mod_add_div]
+      _ = _ := by
+        rw [Nat.mul_mod,Nat.pow_mod (x^5),h5]
+        simp
+  unfold fifthRootResidue at *
+  rw [hcycle, Nat.pow_mod x (p%5)]
+  rcases hp with h|h|h <;> rcases hx with hx|hx|hx|hx <;> rw [h,hx] <;> decide
+
+theorem extra_marked_step {x p : ℕ} (hop : Odd p) (hchange : (x^p)%11 ≠ x%11) :
+    marked (x+1)+1 ≤ marked (x^p+1) := by
+  have hd : x+1 ∣ x^p+1 := by simpa using hop.nat_add_dvd_pow_add_pow x 1
+  obtain ⟨c,hc⟩ := hd
+  have hc0 : c ≠ 0 := by intro hz; simp [hz] at hc
+  have hdiff : c%11 ≠ 1 := by
+    intro h
+    have hg := congrArg (·%11) hc
+    change (x^p+1)%11 = (x+1)*c%11 at hg
+    rw [Nat.mul_mod,h] at hg
+    simp only [mul_one,Nat.mod_mod] at hg
+    omega
+  rw [hc, marked_mul (by omega) hc0]
+  have hpos := marked_pos hc0 hdiff
+  omega
+
+theorem marked_factor_chain (l : List ℕ) {x : ℕ} (hx : fifthRootResidue x)
+    (hl : ∀ p ∈ l, Odd p ∧ (p%5=2 ∨ p%5=3 ∨ p%5=4)) :
+    marked (x+1) + l.length ≤ marked (x^l.prod+1) := by
+  induction l generalizing x with
+  | nil => simp
+  | cons p l ih =>
+    obtain ⟨hop,hp⟩ := hl p (by simp)
+    obtain ⟨hnext,hchange⟩ := shifted_residue hx hp
+    have h1 := extra_marked_step hop hchange
+    have h2 := ih hnext (fun q hq => hl q (by simp [hq]))
+    rw [List.prod_cons,pow_mul,List.length_cons]
+    omega
+
+/-- The number of prime factors of m, counted with multiplicity, in the
+three nonidentity, nonzero residue classes modulo 5. -/
+def markedExponentFactors (m : ℕ) : List ℕ :=
+  m.primeFactorsList.filter (fun p => decide (p%5=2 ∨ p%5=3 ∨ p%5=4))
+
+theorem residue_factor_budget {r m : ℕ} {P : Finset ℕ}
+    (hP : ∀ p ∈ P, p.Prime ∧ p ≠ 2) (E : balance (2^r*m) P)
+    (hr : 20 ≤ r) (hm : Odd m) :
+    m.divisors.card + (markedExponentFactors m).length ≤ (mersennes P).card + 6 := by
+  let l := markedExponentFactors m
+  let x := 2^(2^r)
+  have hx : fifthRootResidue x := residue_of_level r (by omega)
+  have hbase : 0 < marked (x+1) := marked_pos (x := x+1) (Nat.succ_ne_zero _) (by rcases hx with h|h|h|h <;> omega)
+  have hl : ∀ p ∈ l, Odd p ∧ (p%5=2 ∨ p%5=3 ∨ p%5=4) := by
+    intro p hp
+    obtain ⟨hmem, hres⟩ := List.mem_filter.mp hp
+    exact ⟨hm.of_dvd_nat (Nat.dvd_of_mem_primeFactorsList hmem), of_decide_eq_true hres⟩
+  have hd : l.prod ∣ m := by
+    rw [← Nat.prod_primeFactorsList hm.pos.ne']
+    exact (show l.Sublist m.primeFactorsList from List.filter_sublist).prod_dvd_prod
+  obtain ⟨t, ht⟩ := hd
+  have htodd : Odd t := hm.of_dvd_nat (ht ▸ dvd_mul_left _ _)
+  have hbig : x^l.prod+1 ∣ 2^(2^r*m)+1 := by
+    rw [ht,← Nat.mul_assoc,pow_mul]
+    dsimp [x]
+    rw [← pow_mul]
+    simpa using htodd.nat_add_dvd_pow_add_pow (2^(2^r*l.prod)) 1
+  have mg := marked_factor_chain l hx hl
+  have hmark := marked_mono hbig (by positivity)
+  have ha : 2^20 ∣ 2^r*m := (pow_dvd_pow 2 hr).trans (dvd_mul_right _ _)
+  have hbudget := seed_and_fork_obstruction hP E rfl (by positivity : 0 < 2^r) hm ha
+  change m.divisors.card + l.length ≤ _
+  omega
+
+/-- Even when every exponent prime is 1 modulo 5, the initial factor alone
+forces a fork distinct from 17 and 83. -/
+theorem six_primes_force_58 {r m : ℕ} {P : Finset ℕ}
+    (hP : ∀ p ∈ P, p.Prime ∧ p ≠ 2) (E : balance (2^r*m) P)
+    (hr : 20 ≤ r) (hm : Odd m) (h6 : 6 ≤ m.primeFactors.card) :
+    58 + (markedExponentFactors m).length ≤ (mersennes P).card := by
+  have h64 : 64 ≤ 2^m.primeFactors.card := Nat.pow_le_pow_right (by decide : 0 < 2) h6
+  have hcount := two_pow_card_le_divisors hm.pos.ne'
+  have hb := residue_factor_budget hP E hr hm
+  omega
+
+theorem shifted_product_residue (l : List ℕ) {x : ℕ} (hx : fifthRootResidue x)
+    (hl : ∀ p ∈ l, p%5=2 ∨ p%5=3 ∨ p%5=4) : fifthRootResidue (x^l.prod) := by
+  induction l generalizing x with
+  | nil => simpa using hx
+  | cons p l ih =>
+    rw [List.prod_cons,pow_mul]
+    exact ih (shifted_residue hx (hl p (by simp))).1 (fun q hq => hl q (by simp [hq]))
+
+/-- A single factor 5 can be charged after every nonidentity residue factor:
+it sends a nonidentity fifth root to 1. -/
+theorem complete_residue_budget {r m : ℕ} {P : Finset ℕ}
+    (hP : ∀ p ∈ P, p.Prime ∧ p ≠ 2) (E : balance (2^r*m) P)
+    (hr : 20 ≤ r) (hm : Odd m) : m.divisors.card +
+    (markedExponentFactors m).length + (if 5 ∣ m then 1 else 0) ≤ (mersennes P).card + 6 := by
+  by_cases h5 : 5 ∣ m
+  · rw [if_pos h5]
+    let l := markedExponentFactors m
+    let x := 2^(2^r)
+    have hx : fifthRootResidue x := residue_of_level r (by omega)
+    have hb : 0 < marked (x+1) :=
+      marked_pos (x := x+1) (Nat.succ_ne_zero _) (by rcases hx with h|h|h|h <;> omega)
+    have hl : ∀ p ∈ l, Odd p ∧ (p%5=2 ∨ p%5=3 ∨ p%5=4) := by
+      intro p hp
+      obtain ⟨hp', hres⟩ := List.mem_filter.mp hp
+      exact ⟨hm.of_dvd_nat (Nat.dvd_of_mem_primeFactorsList hp'), of_decide_eq_true hres⟩
+    have hcop (ls : List ℕ) (hn : ∀ p ∈ ls, p%5=2 ∨ p%5=3 ∨ p%5=4) : Nat.Coprime 5 ls.prod := by
+      induction ls with
+      | nil => simp
+      | cons p ls ih =>
+        have h := hn p (by simp)
+        rw [List.prod_cons]
+        exact (((by decide : Nat.Prime 5).coprime_iff_not_dvd).mpr (by omega)).mul_right
+          (ih (fun q hq => hn q (by simp [hq])))
+    have hdiv : l.prod ∣ m := by
+      rw [← Nat.prod_primeFactorsList hm.pos.ne']
+      exact (show l.Sublist m.primeFactorsList from List.filter_sublist).prod_dvd_prod
+    have hd : l.prod*5 ∣ m := (hcop l (fun p hp => (hl p hp).2)).symm.mul_dvd_of_dvd_of_dvd hdiv h5
+    obtain ⟨t, ht⟩ := hd
+    have htodd : Odd t := hm.of_dvd_nat (ht ▸ dvd_mul_left _ _)
+    have hbig : x^(l.prod*5)+1 ∣ 2^(2^r*m)+1 := by
+      simpa only [x, one_pow, ← pow_mul, ht, Nat.mul_assoc] using
+        htodd.nat_add_dvd_pow_add_pow (2^(2^r*(l.prod*5))) 1
+    let y := x^l.prod
+    have hy : fifthRootResidue y := shifted_product_residue l hx (fun p hp => (hl p hp).2)
+    have hc : y^5%11 ≠ y%11 := by
+      rw [Nat.pow_mod]; rcases hy with h|h|h|h <;> rw [h] <;> decide
+    have hstep := extra_marked_step (x := y) (by decide : Odd 5) hc
+    have hg := marked_factor_chain l hx hl
+    have hsub := marked_mono hbig (by positivity)
+    rw [pow_mul] at hsub
+    change marked (y^5+1) ≤ _ at hsub
+    change marked (x+1)+l.length ≤ marked (y+1) at hg
+    have hd20 : 2^20 ∣ 2^r*m := (pow_dvd_pow 2 hr).trans (dvd_mul_right _ _)
+    have budget := seed_and_fork_obstruction hP E rfl (by positivity : 0 < 2^r) hm hd20
+    change m.divisors.card+l.length+1 ≤ _
+    omega
+  · simpa [h5] using residue_factor_budget hP E hr hm
+
+/-- Six distinct exponent primes provide 64 divisors of the multiplier.
+The marked exponent factors and a possible factor 5 must be paid for in addition. -/
+theorem six_primes_residue_budget {r m : ℕ} {P : Finset ℕ}
+    (hP : ∀ p ∈ P, p.Prime ∧ p ≠ 2) (E : balance (2^r*m) P)
+    (hr : 20 ≤ r) (hm : Odd m) (h6 : 6 ≤ m.primeFactors.card) :
+    58 + (markedExponentFactors m).length + (if 5 ∣ m then 1 else 0) ≤ (mersennes P).card := by
+  have h64 : 64 ≤ 2^m.primeFactors.card := Nat.pow_le_pow_right (by decide : 0 < 2) h6
+  have hcount := two_pow_card_le_divisors hm.pos.ne'
+  have hb := complete_residue_budget hP E hr hm
+  omega
 
 end Erdos1052Mersenne
