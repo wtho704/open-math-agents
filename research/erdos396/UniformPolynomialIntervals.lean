@@ -1,4 +1,6 @@
 import Mathlib.Data.Nat.Choose.Factorization
+import Mathlib.Data.Nat.Prime.Factorial
+import Mathlib.FieldTheory.Finite.Basic
 import Mathlib.Data.Nat.Factorial.BigOperators
 import Mathlib.Algebra.GCDMonoid.Finset
 import Mathlib.Algebra.Polynomial.Taylor
@@ -19,6 +21,16 @@ integer polynomial. The constants use its degree and the gcd of its derivative
 coefficients. `uniform_interval_cutoff` works on every translated interval,
 `uniform_subpower` gives density one, and `primitive_quadratic_one_percent`
 gives a numerical width-eighteen cutoff independent of coefficient sizes.
+
+The final section treats arithmetic progressions with unrestricted stride.
+It also classifies the prime-power residue classes on which every sufficiently
+large endpoint passes the valuation test, including the extra binary carry.
+For width eighteen, `width18_eventual_stride_iff` proves that the multiples of
+7,599,692,616,516,000 are exactly the positive strides q for which every
+sufficiently large n congruent to -1 modulo q passes all primes through 18.
+The odd divisor 4095 supplies eleven binary carries. The stride divides the
+one in the project's factorial-progression reduction (PR #40392) with
+quotient 2048. Desk note #202982 develops the earlier factorial stripping.
 
 The underlying prime-power root argument and Taylor decomposition come from
 Erdős 396 desk note #216657, commit 049f4e6a6f06172c85053394b839ca6e607f49b2.
@@ -1078,7 +1090,11 @@ private theorem representative_divisor (G : Polynomial ℤ) {Q m : ℕ} (hQ : 0<
     simpa using modc.mul_right ((i:ℤ)+1)
   exact Int.modEq_zero_iff_dvd.mp (dh.trans (Int.modEq_zero_iff_dvd.mpr input))
 
-private theorem representative_control (G : Polynomial ℤ) {w B Q p : ℕ} (bound : DerivativeBound G B)
+/-- Only powers of primes actually tested by the sieve need a content bound. -/
+def PrimeDerivativeBound (G : Polynomial ℤ) (B p : ℕ) : Prop :=
+  ∀ e : ℕ, C (((p^e : ℕ) : ℤ)) ∣ G.derivative → p^e ≤ B
+
+private theorem representative_control (G : Polynomial ℤ) {w B Q p : ℕ} (bound : PrimeDerivativeBound G B p)
     (hQ : 0<Q) (hq : p^(Nat.log 2 B+1)∣Q) : Controlled (representative G Q) w B p := by
   let F := representative G Q
   intro g hg e he tooBig divg
@@ -1089,10 +1105,11 @@ private theorem representative_control (G : Polynomial ℤ) {w B Q p : ℕ} (bou
     · obtain ⟨i,_,rfl⟩ := mem_image.mp hi
       have h := derivative_dvd divg
       simpa [shift,integral,derivative_map] using h
-  exact (tooBig.not_ge (bound (p^e) (representative_divisor G hQ modQ deriv)))
+  exact (tooBig.not_ge (bound e (representative_divisor G hQ modQ deriv)))
 
-private theorem finite_signed_sieve (G : Polynomial ℤ) (hG : 0<G.natDegree) (B : ℕ) (bound : DerivativeBound G B)
+private theorem finite_signed_sieve (G : Polynomial ℤ) (hG : 0<G.natDegree) (B : ℕ)
     (w r d T : ℕ) (hw : 0<w) (hT : 0<T) (S : Finset ℕ)
+    (bounds : ∀ p∈S, PrimeDerivativeBound G B p)
     (hs : ∀p∈S, p.Prime ∧ p^(initialPrecision G.natDegree B r+d)≤T) :
     ((failingParameters (fun t => (G.eval (t:ℤ)).toNat) w T S).card:ℝ) ≤
       errorBound w G.natDegree B r d*T := by
@@ -1108,7 +1125,7 @@ private theorem finite_signed_sieve (G : Polynomial ℤ) (hG : 0<G.natDegree) (B
     have h : G.natDegree*(r+1)+Nat.log 2 B+1≤k := le_max_right _ _
     omega
   have model (p : ℕ) (hpS : p∈S) : Controlled F w B p :=
-    representative_control G bound hQ ((Nat.pow_dvd_pow p exp).trans (dvd_prod_of_mem _ hpS))
+    representative_control G (bounds p hpS) hQ ((Nat.pow_dvd_pow p exp).trans (dvd_prod_of_mem _ hpS))
   have good (p : ℕ) (hpS : p∈S) : Matches p (2*precision F B r+T) w T (fun t => (G.eval (t:ℤ)).toNat) F := by
     rw [pk]; intro t _ hf
     have nonneg : 0≤G.eval (t:ℤ) := by
@@ -1132,8 +1149,8 @@ theorem finite_interval_sieve (G : Polynomial ℤ) (hG : 0<G.natDegree) (B : ℕ
     (U : ℤ) (w r d T : ℕ) (hw : 0<w) (hT : 0<T) (S : Finset ℕ)
     (hs : ∀p∈S, p.Prime ∧ p^(initialPrecision G.natDegree B r+d)≤T) :
     ((intervalFailures G U w T S).card:ℝ) ≤ errorBound w G.natDegree B r d*T := by
-  have h := finite_signed_sieve (G.taylor U) (by simpa using hG) B (translated_bound bound U)
-    w r d T hw hT S (by simpa using hs)
+  have h := finite_signed_sieve (G.taylor U) (by simpa using hG) B
+    w r d T hw hT S (fun p _ e => translated_bound bound U (p^e)) (by simpa using hs)
   simpa only [intervalFailures,taylor_eval,natDegree_taylor] using h
 
 /-- One exponent works in all intervals and for all integer polynomials of the
@@ -1210,6 +1227,11 @@ theorem mem_intervalFailures {G : Polynomial ℤ} {U : ℤ} {w T t : ℕ} {S : F
   simp only [intervalFailures,failingParameters,mem_biUnion,bad,mem_filter,mem_range,Fails,carry_initial]
   exact ⟨fun ⟨p,hp,ht,h⟩ => ⟨ht,p,hp,h⟩, fun ⟨ht,p,hp,h⟩ => ⟨p,hp,ht,h⟩⟩
 
+private theorem quadratic_error_bound : errorBound 18 2 2 14 285 < (1/100:ℝ) := by
+  unfold errorBound; rw [show initialPrecision 2 2 14=32 by decide]; unfold bandTail
+  rw [show (5/6:ℝ)^285=(5/6:ℝ)^140*(5/6:ℝ)^145 by rw [←pow_add]]
+  norm_num
+
 /-- Every quadratic whose derivative has content at most two, at every integer
 starting point and every positive T.
 Fewer than one parameter in a hundred (as a fraction of the interval) fails
@@ -1218,10 +1240,7 @@ theorem quadratic_one_percent (G : Polynomial ℤ) (hd : G.natDegree=2) (bound :
     (U : ℤ) (T : ℕ) (hT : 0<T) (S : Finset ℕ) (hs : ∀p∈S, p.Prime ∧ p^317≤T) :
     100*(intervalFailures G U 18 T S).card < T := by
   have precision32 : initialPrecision 2 2 14=32 := by decide
-  have small : errorBound 18 2 2 14 285 < (1/100:ℝ) := by
-    unfold errorBound; rw [precision32]; unfold bandTail
-    rw [show (5/6:ℝ)^285=(5/6:ℝ)^140*(5/6:ℝ)^145 by rw [←pow_add]]
-    norm_num
+  have small := quadratic_error_bound
   have h := finite_interval_sieve G (by omega) 2 bound U 18 14 285 T
     (by decide) hT S (by
       intro p hp; rw [hd,precision32,show (32:ℕ)+285=317 by decide]; exact hs p hp)
@@ -1302,5 +1321,747 @@ theorem coprime_quadratic_interval (a b c U : ℤ) (ha : a≠0) (cop : a.natAbs.
     rw [coeffTwo,coeffOne]; exact cop
   have h := primitive_quadratic_one_percent G deg prim U T hT S hs
   simpa [intervalFailures,G,eval_monomial] using h
+
+/-! ## Progressions of unrestricted stride -/
+
+private theorem scaled_prime_bound (H : Polynomial ℤ) (B q p : ℕ)
+    (bound : DerivativeBound H B) (cop : p.Coprime q) :
+    PrimeDerivativeBound (H.comp (C (q:ℤ) * X)) B p := by
+  intro e div
+  apply bound
+  apply (C_dvd_iff_dvd_coeff _ _).mpr
+  intro i
+  have h := (C_dvd_iff_dvd_coeff _ _).mp div i
+  rw [coeff_derivative, comp_C_mul_X_coeff] at h
+  have v : (((p^e : ℕ) : ℤ)) ∣ H.derivative.coeff i * (q:ℤ)^(i+1) := by
+    simpa only [coeff_derivative, mul_assoc, mul_comm, mul_left_comm] using h
+  have hv := Int.natAbs_dvd_natAbs.mpr v
+  simp only [Int.natAbs_natCast, Int.natAbs_mul, Int.natAbs_pow] at hv
+  apply Int.natAbs_dvd_natAbs.mp
+  rw [Int.natAbs_natCast]
+  exact ((cop.pow_left e).pow_right (i+1)).dvd_mul_right.mp hv
+
+/-- Indices in the progression U, U+q, ..., U+(T-1)q with a failed endpoint. -/
+noncomputable def progressionFailures (G : Polynomial ℤ) (U : ℤ) (q w T : ℕ)
+    (S : Finset ℕ) : Finset ℕ :=
+  failingParameters (fun t => (G.eval ((q:ℤ)*(t:ℤ)+U)).toNat) w T S
+
+/-- The constants in the finite sieve are independent of the stride. At each
+tested prime the stride must be a unit. -/
+theorem finite_progression_sieve (G : Polynomial ℤ) (hG : 0<G.natDegree)
+    (B : ℕ) (bound : DerivativeBound G B) (U : ℤ) (q w r d T : ℕ)
+    (hq : 0<q) (hw : 0<w) (hT : 0<T) (S : Finset ℕ)
+    (hs : ∀ p∈S, p.Prime ∧ ¬p∣q ∧ p^(initialPrecision G.natDegree B r+d)≤T) :
+    ((progressionFailures G U q w T S).card:ℝ) ≤ errorBound w G.natDegree B r d*T := by
+  let H := (G.taylor U).comp (C (q:ℤ)*X)
+  have hqi : (q:ℤ)≠0 := by exact_mod_cast hq.ne'
+  have deg : H.natDegree=G.natDegree := by
+    simp only [H,natDegree_comp,natDegree_taylor,natDegree_C_mul hqi,natDegree_X,mul_one]
+  have bounds (p : ℕ) (hp : p∈S) : PrimeDerivativeBound H B p :=
+    scaled_prime_bound (G.taylor U) B q p (translated_bound bound U)
+      ((hs p hp).1.coprime_iff_not_dvd.mpr (hs p hp).2.1)
+  have h := finite_signed_sieve H (by rwa [deg]) B w r d T hw hT S bounds (by
+    intro p hp
+    exact ⟨(hs p hp).1, by rw [deg]; exact (hs p hp).2.2⟩)
+  rw [deg] at h
+  simpa only [H,progressionFailures,eval_comp,eval_mul,eval_C,eval_X,taylor_eval] using h
+
+/-- The same exponent works for all primitive degree-D families and for any
+positive stride, even if the stride and the coefficients depend on T. -/
+theorem primitive_progression_cutoff (w D : ℕ) (hw : 0<w) (hD : 0<D)
+    {ε : ℝ} (hε : 0<ε) :
+    ∃ K : ℕ, 0<K ∧ ∀ (G : Polynomial ℤ) (U : ℤ) (q T : ℕ) (S : Finset ℕ),
+      G.natDegree=D → nonconstantContent G=1 → 0<q → 0<T →
+      (∀p∈S, p.Prime ∧ ¬p∣q ∧ p^K≤T) →
+      ((progressionFailures G U q w T S).card:ℝ) < ε*T := by
+  let B := indexLCM D
+  obtain ⟨r,d,err⟩ := error_arbitrarily_small w D B hε
+  refine ⟨initialPrecision D B r+d,by unfold initialPrecision; omega,fun G U q T S deg prim hq hT hs => ?_⟩
+  have bound : DerivativeBound G B := by simpa only [B,deg] using primitive_derivative_bound G prim
+  have le := finite_progression_sieve G (by rwa [deg]) B bound U q w r d T hq hw hT S (by simpa [deg] using hs)
+  rw [deg] at le
+  exact le.trans_lt (mul_lt_mul_of_pos_right err (by positivity))
+
+/-- Width eighteen with an explicit exponent and a one-percent error. -/
+theorem quadratic_progression_one_percent (G : Polynomial ℤ) (hd : G.natDegree=2)
+    (prim : nonconstantContent G=1) (U : ℤ) (q T : ℕ) (hq : 0<q) (hT : 0<T)
+    (S : Finset ℕ) (hs : ∀p∈S, p.Prime ∧ ¬p∣q ∧ p^317≤T) :
+    100*(progressionFailures G U q 18 T S).card < T := by
+  have bound := primitive_derivative_bound G prim
+  rw [hd,show indexLCM 2=2 by decide] at bound
+  have precision32 : initialPrecision 2 2 14=32 := by decide
+  have small := quadratic_error_bound
+  have le := finite_progression_sieve G (by omega) 2 bound U q 18 14 285 T hq (by decide) hT S (by
+    intro p hp; rw [hd,precision32,show (32:ℕ)+285=317 by decide]; exact hs p hp)
+  rw [hd] at le
+  have result := le.trans_lt (mul_lt_mul_of_pos_right small (by positivity : (0:ℝ)<T))
+  have real : 100*((progressionFailures G U q 18 T S).card:ℝ) < T := by linarith
+  exact_mod_cast real
+
+
+/-! ## Exact local criteria for a class modulo a prime power -/
+
+/-- Doubling the first a base-p digits leaves one carry bit for the next block.
+The bit depends only on the low block and its incoming carry. -/
+private theorem carry_block_state {p : ℕ} (hp : p.Prime) (a e r : ℕ)
+    (he : e≤1) (hr : r<p^a) :
+    ∃ u≤1, ∀ m : ℕ, carry p e (p^a*m+r) = carry p e r + carry p u m := by
+  induction a generalizing e r with
+  | zero =>
+    have h : r=0 := by simpa using hr
+    subst r
+    exact ⟨e,he,by simp⟩
+  | succ a ih =>
+    have small : r/p<p^a := (Nat.div_lt_iff_lt_mul hp.pos).mpr (by simpa [pow_succ] using hr)
+    have lo := carry_digit hp e (r/p) (r%p) he (Nat.mod_lt _ hp.pos)
+    rw [Nat.add_comm (p*(r/p)) (r%p), Nat.mod_add_div] at lo
+    have split (m : ℕ) : p^(a+1)*m+r = p*(p^a*m+r/p)+(r%p) := by
+      rw [pow_succ',mul_assoc,Nat.mul_add]
+      have := Nat.mod_add_div r p
+      omega
+    by_cases ht : p≤2*(r%p)+e
+    · obtain ⟨u,hu,step⟩ := ih 1 (r/p) (by decide) small
+      refine ⟨u,hu,fun m => ?_⟩
+      rw [split,carry_digit hp e _ _ he (Nat.mod_lt _ hp.pos),lo,if_pos ht,step]
+      simp only [if_pos ht]; omega
+    · obtain ⟨u,hu,step⟩ := ih 0 (r/p) (by decide) small
+      refine ⟨u,hu,fun m => ?_⟩
+      rw [split,carry_digit hp e _ _ he (Nat.mod_lt _ hp.pos),lo,if_neg ht,step]
+      simp only [if_neg ht]
+
+/-- A positive high block necessarily contributes one carry in base two.
+At an odd prime a single isolated leading digit 1 contributes zero. -/
+def extraCarry (p : ℕ) : ℕ := if p=2 then 1 else 0
+
+private theorem extraCarry_le {p : ℕ} (hp : p.Prime) (u m : ℕ) (hm : 0<m) :
+    extraCarry p ≤ carry p u m := by
+  by_cases h : p=2
+  · subst p
+    have div : 2^1 ∣ m.centralBinom := by simpa using Nat.two_dvd_centralBinom_of_one_le hm
+    have val := (Nat.prime_two.pow_dvd_iff_le_factorization m.centralBinom_ne_zero).mp div
+    exact (show extraCarry 2 ≤ carry 2 0 m by simpa [extraCarry] using val).trans (carry_mono 2 u m)
+  · simp [extraCarry,h]
+
+private theorem one_carry {p : ℕ} (hp : p.Prime) : carry p 0 1 = extraCarry p := by
+  have h := carry_digit hp 0 0 1 (by decide) hp.one_lt
+  by_cases H : p=2
+  · subst p
+    simpa [extraCarry] using h
+  · have gt : ¬p≤2 := by have := hp.two_le; omega
+    simpa [extraCarry,H,gt] using h
+
+/-- Arbitrarily far out in the class, a single high digit after a zero gap
+achieves the *least possible* extra carry from a nonempty high block. -/
+private theorem sparse_lift {p : ℕ} (hp : p.Prime) (a r M : ℕ) (hr : r<p^a) :
+    ∃ e n : ℕ, M≤e ∧ M≤n ∧ n=p^e+r ∧ n%p^a=r ∧
+      carry p 0 n=carry p 0 r+extraCarry p := by
+  let e := a+1+M
+  have factor : p^e=p^a*(p*p^M) := by dsimp [e]; rw [pow_add,pow_succ,mul_assoc]
+  have high : e<p^e := Nat.lt_pow_self hp.one_lt
+  refine ⟨e,p^e+r,by dsimp [e]; omega,by dsimp [e] at high ⊢; omega,rfl,?_,?_⟩
+  · rw [factor,Nat.add_comm]; simp [Nat.mod_eq_of_lt hr]
+  · obtain ⟨u,hu,block⟩ := carry_block_state hp a 0 r (by decide) hr
+    have off : ¬p≤u := by have := hp.two_le; omega
+    have reset := carry_digit hp u (p^M) 0 hu hp.pos
+    simp only [add_zero,mul_zero,zero_add,if_neg off] at reset
+    have one : carry p 0 (p^M)=carry p 0 1 := by simpa using carry_shift hp M 1
+    rw [factor,block,reset,one,one_carry hp]
+
+/-- A representative lying in the window permits deficits of any prescribed
+size, at arbitrarily large endpoints in its congruence class. -/
+theorem unbounded_class_deficit {p : ℕ} (hp : p.Prime) (w a r L M : ℕ)
+    (hr : r<p^a) (hit : r<w) :
+    ∃ n≥M, w≤n ∧ n%p^a=r ∧ n.centralBinom.factorization p + L ≤ (n.descFactorial w).factorization p := by
+  obtain ⟨e,n,he,hn,hnr,cong,supply⟩ := sparse_lift hp a r (M+w+L+carry p 0 r+extraCarry p) hr
+  have nw : w≤n := by omega
+  have off : n-r ∣ n.descFactorial w := by
+    rw [Nat.descFactorial_eq_prod_range]
+    exact dvd_prod_of_mem (fun i => n-i) (mem_range.mpr hit)
+  rw [show n-r=p^e by rw [hnr]; omega] at off
+  have demand := (hp.pow_dvd_iff_le_factorization (Nat.descFactorial_pos.mpr nw).ne').mp off
+  rw [carry_initial] at supply
+  exact ⟨n,by omega,nw,cong,by omega⟩
+
+theorem factorization_low {p : ℕ} (hp : p.Prime) (a m d : ℕ) (hpos : 0<d) (hd : d<p^a) :
+    (p^a*m+d).factorization p = d.factorization p := by
+  have nz : p^a*m+d ≠ 0 := by omega
+  have equivalence (j : ℕ) (hj : j≤a) : p^j ∣ (p^a*m+d) ↔ p^j ∣ d := by
+    have dv : p^j ∣ p^a*m := dvd_mul_of_dvd_left (pow_dvd_pow p hj) _
+    exact Nat.dvd_add_right dv
+  have nd : ¬p^a∣d := Nat.not_dvd_of_pos_of_lt hpos hd
+  have nc : ¬p^a∣p^a*m+d := fun h => nd ((equivalence a le_rfl).1 h)
+  have smallA : (p^a*m+d).factorization p < a := Nat.lt_of_not_ge
+    (fun hh => nc ((hp.pow_dvd_iff_le_factorization nz).2 hh))
+  have smallB : d.factorization p < a := Nat.lt_of_not_ge
+    (fun hh => nd ((hp.pow_dvd_iff_le_factorization hpos.ne').2 hh))
+  apply le_antisymm
+  · exact (hp.pow_dvd_iff_le_factorization hpos.ne').1 ((equivalence _ smallA.le).1
+      ((hp.pow_dvd_iff_le_factorization nz).2 le_rfl))
+  · exact (hp.pow_dvd_iff_le_factorization nz).1 ((equivalence _ smallB.le).2
+      ((hp.pow_dvd_iff_le_factorization hpos.ne').2 le_rfl))
+
+theorem window_low_eq {p : ℕ} (hp : p.Prime) (a m r w : ℕ) (hr : r<p^a) (hw : w≤r) :
+    ((p^a*m+r).descFactorial w).factorization p = (r.descFactorial w).factorization p := by
+  induction w with
+  | zero => simp
+  | succ k ih =>
+    have low : 0<r-k := by omega
+    have high : 0<p^a*m+r-k := by omega
+    have nz := (Nat.descFactorial_pos.mpr (show k≤p^a*m+r by omega)).ne'
+    have nz' := (Nat.descFactorial_pos.mpr (show k≤r by omega)).ne'
+    rw [Nat.descFactorial_succ, Nat.descFactorial_succ, Nat.factorization_mul high.ne' nz,
+      Nat.factorization_mul low.ne' nz', Finsupp.coe_add, Finsupp.coe_add, Pi.add_apply, Pi.add_apply,
+      show p^a*m+r-k=p^a*m+(r-k) by omega, factorization_low hp _ _ _ low (by omega), ih (by omega)]
+
+private theorem window_mod {p : ℕ} (hp : p.Prime) (a n r w : ℕ) (hr : r<p^a)
+    (hw : w≤r) (cong : n%p^a=r) :
+    (n.descFactorial w).factorization p = (r.descFactorial w).factorization p := by
+  have h := window_low_eq hp a (n/p^a) r w hr hw
+  rw [←cong,Nat.div_add_mod] at h
+  rwa [cong] at h
+
+/-- A finite test for every endpoint above the least representative of its
+class. The threshold p^a works simultaneously for all representatives. -/
+theorem safe_above_first {p : ℕ} (hp : p.Prime) (w a r n : ℕ) (hr : r<p^a) (hw : w≤r)
+    (test : (r.descFactorial w).factorization p ≤ r.centralBinom.factorization p + extraCarry p)
+    (hn : p^a≤n) (cong : n%p^a=r) : ¬Fails p w n := by
+  have hm : 0<n/p^a := Nat.div_pos hn (pow_pos hp.pos a)
+  obtain ⟨u,_,block⟩ := carry_block_state hp a 0 r (by decide) hr
+  have h := block (n/p^a)
+  rw [←cong,Nat.div_add_mod,cong] at h
+  have high := extraCarry_le hp u (n/p^a) hm
+  rw [←carry_initial] at test
+  intro fail
+  have val := fail.2
+  rw [window_mod hp a n r w hr hw cong] at val
+  omega
+
+/-- Exact classification for *all* lifts, including the representative itself. -/
+theorem all_lifts_iff {p : ℕ} (hp : p.Prime) (w a r : ℕ) (hr : r<p^a) :
+    (∀ n : ℕ, n%p^a=r → ¬Fails p w n) ↔
+      w≤r ∧ (r.descFactorial w).factorization p ≤ r.centralBinom.factorization p := by
+  constructor
+  · intro h
+    have hw : w≤r := by
+      by_contra! hit
+      obtain ⟨n,_,hn,cong,deficit⟩ := unbounded_class_deficit hp w a r 1 0 hr hit
+      exact h n cong ⟨hn,by rw [carry_initial]; omega⟩
+    refine ⟨hw,?_⟩
+    by_contra! bad
+    exact h r (Nat.mod_eq_of_lt hr) ⟨hw,by simpa using bad⟩
+  · rintro ⟨hw,test⟩ n cong fail
+    have low := carry_suffix hp a 0 (n/p^a) r (by decide) hr
+    rw [←cong,Nat.div_add_mod,cong] at low
+    have bad := fail.2
+    rw [window_mod hp a n r w hr hw cong] at bad
+    rw [←carry_initial] at test
+    omega
+
+/-- Exact classification after an arbitrary finite prefix is discarded.
+A binary class may pass eventually even when its least representative fails. -/
+theorem eventually_all_lifts_iff {p : ℕ} (hp : p.Prime) (w a r : ℕ) (hr : r<p^a) :
+    (∃ M : ℕ, ∀ n≥M, n%p^a=r → ¬Fails p w n) ↔
+      w≤r ∧ (r.descFactorial w).factorization p ≤ r.centralBinom.factorization p + extraCarry p := by
+  constructor
+  · rintro ⟨M,h⟩
+    have hw : w≤r := by
+      by_contra! hit
+      obtain ⟨n,hM,hn,cong,deficit⟩ := unbounded_class_deficit hp w a r 1 M hr hit
+      exact h n hM cong ⟨hn,by rw [carry_initial]; omega⟩
+    refine ⟨hw,?_⟩
+    by_contra! bad
+    obtain ⟨e,n,_,hM,hnr,cong,supply⟩ := sparse_lift hp a r M hr
+    apply h n hM cong
+    refine ⟨by omega,?_⟩
+    rw [window_mod hp a n r w hr hw cong,supply,carry_initial]
+    exact bad
+  · rintro ⟨hw,test⟩
+    exact ⟨p^a,fun n hn cong => safe_above_first hp w a r n hr hw test hn cong⟩
+
+
+/-! ## Binary weights modulo a Mersenne number -/
+
+private theorem binary_state (u n : ℕ) : carry 2 u n=carry 2 0 n := by
+  simp [carry,Nat.factorization_eq_zero_of_not_dvd (show ¬2∣2*n+1 by omega)]
+
+private theorem binary_factorial (n : ℕ) : carry 2 0 n + n.factorial.factorization 2 = n := by
+  have h := carry_factorial 2 0 n (by decide)
+  have b := factorial_block Nat.prime_two n 0 (by decide)
+  simp only [add_zero] at h b
+  omega
+
+private theorem binary_subadditive (x y : ℕ) :
+    carry 2 0 (x+y) ≤ carry 2 0 x + carry 2 0 y := by
+  have dv : x.factorial*y.factorial ∣ (x+y).factorial := by
+    refine ⟨(x+y).choose y,?_⟩
+    simpa only [mul_left_comm,mul_comm,mul_assoc] using (Nat.add_choose_mul_factorial_mul_factorial x y).symm
+  have h : 2^(x.factorial.factorization 2+y.factorial.factorization 2) ∣ (x+y).factorial := by
+    rw [pow_add]; exact (Nat.mul_dvd_mul (Nat.ordProj_dvd _ _) (Nat.ordProj_dvd _ _)).trans dv
+  have f := (Nat.prime_two.pow_dvd_iff_le_factorization (x+y).factorial_ne_zero).mp h
+  have oldX := binary_factorial x
+  have oldY := binary_factorial y
+  have new := binary_factorial (x+y)
+  omega
+
+private theorem binary_block (k m r : ℕ) (hr : r<2^k) :
+    carry 2 0 (2^k*m+r)=carry 2 0 m+carry 2 0 r := by
+  obtain ⟨u,_,h⟩ := carry_block_state Nat.prime_two k 0 r (by decide) hr
+  rw [h,binary_state u m,Nat.add_comm]
+
+/-- Folding binary blocks modulo 2^k-1 cannot increase Hamming weight,
+written here as the 2-adic valuation of the central binomial coefficient. -/
+theorem mersenne_fold (k : ℕ) (hk : 0<k) (n : ℕ) :
+    carry 2 0 (n%(2^k-1)) ≤ carry 2 0 n := by
+  let P : ℕ := 2^k
+  have big : 1<P := one_lt_pow' (by decide) hk.ne'
+  change carry 2 0 (n%(P-1)) ≤ _
+  induction n using Nat.strong_induction_on with
+  | h n ih =>
+    by_cases low : n<P-1
+    · rw [Nat.mod_eq_of_lt low]
+    by_cases edge : n=P-1
+    · rw [edge,Nat.mod_self,carry_empty]; omega
+    let m := n/P
+    let r := n%P
+    have hr : r<P := Nat.mod_lt _ (by omega)
+    have hm : 0<m := Nat.div_pos (by omega) (by omega)
+    have parts : P*m+r=n := Nat.div_add_mod n P
+    have smaller : m+r<n := by
+      have grow := Nat.mul_lt_mul_of_pos_right big hm
+      omega
+    have per : 1 ≡ P [MOD P-1] := (Nat.modEq_iff_dvd' (by omega)).mpr (dvd_refl _)
+    have congr : (m+r)%(P-1)=n%(P-1) := by
+      have eq : m+r ≡ P*m+r [MOD P-1] := by simpa only [one_mul] using (per.mul_right m).add_right r
+      rwa [parts] at eq
+    have weight := binary_block k m r hr
+    change carry 2 0 (P*m+r)=_ at weight
+    rw [parts] at weight
+    rw [←congr,weight]
+    exact (ih _ smaller).trans (binary_subadditive m r)
+
+private theorem carry_ones {p : ℕ} (hp : p.Prime) (a e : ℕ) (he : e≤1) :
+    carry p e (p^a-1)=a := by
+  induction a generalizing e with
+  | zero => simp
+  | succ a ih =>
+    have pos : 0<p^a := pow_pos hp.pos _
+    have hpa : p≤p*p^a := Nat.le_mul_of_pos_right _ pos
+    have split : p^(a+1)-1=p*(p^a-1)+(p-1) := by
+      rw [pow_succ',Nat.mul_sub,Nat.mul_one]; have := hp.pos; omega
+    have test : p≤2*(p-1)+e := by have := hp.two_le; omega
+    rw [split,carry_digit hp e _ _ he (by have := hp.two_le; omega),if_pos test,ih 1 (by decide)]
+    omega
+
+private theorem mod_last {m n : ℕ} (hm : 0<m) (div : m∣n+1) : n%m=m-1 := by
+  obtain ⟨t,ht⟩ := div
+  cases t with
+  | zero => simp at ht
+  | succ t =>
+    rw [Nat.mul_succ] at ht
+    have e : n=(m-1)+m*t := by omega
+    rw [e]; simp [Nat.mod_eq_of_lt (show m-1<m by omega)]
+
+/-- If 2^(k+1)-1 divides n+1, then doubling n has at least k binary carries. -/
+theorem mersenne_binary_supply (k n : ℕ) (h : 2^(k+1)-1∣n+1) :
+    k ≤ n.centralBinom.factorization 2 := by
+  have pos : 0<2^k := pow_pos (by decide) _
+  have hM : 0<2^(k+1)-1 := by rw [pow_succ']; omega
+  have folded := mersenne_fold (k+1) (by omega) n
+  rw [mod_last hM h] at folded
+  have two : 2^(k+1)-1-1=2^1*(2^k-1) := by rw [pow_succ',pow_one,Nat.mul_sub]; omega
+  rwa [two,carry_shift Nat.prime_two,carry_ones Nat.prime_two k 0 (by decide),carry_initial] at folded
+
+private theorem reflected_valuation {p : ℕ} (hp : p.Prime) (a i : ℕ) (hi : 0 < i) (hl : i < p^a) :
+    (p^a-i).factorization p=i.factorization p := by
+  have small (x : ℕ) (hx : 0<x) (h : x<p^a) : x.factorization p<a := by
+    by_contra! high
+    exact Nat.not_dvd_of_pos_of_lt hx h ((hp.pow_dvd_iff_le_factorization hx.ne').mpr high)
+  have transfer (x y : ℕ) (hx : 0<x) (hy : 0<y) (sum : x+y=p^a) :
+      x.factorization p ≤ y.factorization p := by
+    have m := small x hx (by omega)
+    have d := Nat.dvd_sub (pow_dvd_pow p m.le) (Nat.ordProj_dvd x p)
+    rw [←sum] at d
+    apply (hp.pow_dvd_iff_le_factorization hy.ne').mp
+    simpa using d
+  exact le_antisymm (transfer _ _ (by omega) hi (by omega)) (transfer _ _ hi (by omega) (by omega))
+
+private theorem window_ones_eq {p : ℕ} (hp : p.Prime) (a w : ℕ) (hw : w<p^a) :
+    ((p^a-1).descFactorial w).factorization p=w.factorial.factorization p := by
+  induction w with
+  | zero => simp
+  | succ w ih =>
+    have hn : 0<p^a-1-w := by omega
+    have prod : (p^a-1).descFactorial w≠0 := (Nat.descFactorial_pos.mpr (by omega)).ne'
+    rw [Nat.descFactorial_succ,Nat.factorial_succ,Nat.factorization_mul hn.ne' prod,
+      Nat.factorization_mul (Nat.succ_ne_zero _) w.factorial_ne_zero,Finsupp.coe_add,
+      Finsupp.coe_add,Pi.add_apply,Pi.add_apply,ih (by omega),
+      show p^a-1-w=p^a-(w+1) by omega,reflected_valuation hp a (w+1) (Nat.succ_pos _) hw]
+
+/-- Exact prime-power test for the residue -1. -/
+theorem minus_one_lifts_iff {p : ℕ} (hp : p.Prime) (w a : ℕ) :
+    (∀ n : ℕ, p^a∣n+1 → ¬Fails p w n) ↔ w<p^a ∧ w.factorial.factorization p≤a := by
+  have pos := pow_pos hp.pos a
+  have diff : p^a-1<p^a := by omega
+  have iffMod (n : ℕ) : p^a∣n+1 ↔ n%p^a=p^a-1 := by
+    refine ⟨mod_last pos,fun h => ?_⟩
+    apply Nat.dvd_of_mod_eq_zero
+    rw [Nat.add_mod,h]
+    by_cases one : p^a=1
+    · simp [one]
+    · rw [Nat.mod_eq_of_lt (by omega : 1<p^a),Nat.sub_add_cancel pos,Nat.mod_self]
+  simp_rw [iffMod]
+  rw [all_lifts_iff hp w a (p^a-1) diff]
+  constructor
+  · rintro ⟨hw,test⟩
+    have less : w<p^a := by omega
+    rw [window_ones_eq hp a w less,←carry_initial,carry_ones hp a 0 (by decide)] at test
+    exact ⟨less,test⟩
+  · rintro ⟨less,test⟩
+    refine ⟨by omega,?_⟩
+    rwa [window_ones_eq hp a w less,←carry_initial,carry_ones hp a 0 (by decide)]
+
+
+/-- The high block forced by a Mersenne divisor contributes k carries in
+addition to the b low ones. -/
+theorem binary_joint_supply (b k n : ℕ) (h : 2^b*(2^(k+1)-1) ∣ n+1) :
+    b+k ≤ n.centralBinom.factorization 2 := by
+  let M := 2^(k+1)-1
+  obtain ⟨t,ht⟩ := h
+  change n+1=2^b*M*t at ht
+  rw [Nat.mul_assoc] at ht
+  have base : 0<2^b := pow_pos (by decide) _
+  have high : 0<M*t := by
+    by_contra! H
+    rw [Nat.eq_zero_of_le_zero H,mul_zero] at ht
+    omega
+  have hmul := Nat.le_mul_of_pos_right (2^b) high
+  have split : n=2^b*(M*t-1)+(2^b-1) := by rw [Nat.mul_sub,Nat.mul_one]; omega
+  have bound := mersenne_binary_supply k (M*t-1) (by
+    rw [Nat.sub_add_cancel high]; exact dvd_mul_right _ _)
+  rw [←carry_initial] at bound ⊢
+  rw [split,binary_block b _ _ (by omega),carry_ones Nat.prime_two b 0 (by decide)]
+  omega
+
+/-- The stride equals 2431 · 18! / 2048. -/
+def width18Stride : ℕ := 7599692616516000
+
+theorem width18_stride_ratio : width18Stride*2048=2431*(18:ℕ).factorial := by decide
+
+/-- At every endpoint n=-1 modulo this stride, all seven primes through
+eighteen supply the full eighteen-factor demand. -/
+theorem width18_small_primes {n p : ℕ} (div : width18Stride∣n+1)
+    (hp : p.Prime) (hs : p≤18) : ¬Fails p 18 n := by
+  have allPrimes : ∀ j : Fin 19, j.val.Prime →
+      j.val=2 ∨ j.val=3 ∨ j.val=5 ∨ j.val=7 ∨ j.val=11 ∨ j.val=13 ∨ j.val=17 := by decide
+  have pass (p a : ℕ) (prime : p.Prime) (period : p^a∣width18Stride)
+      (wide : 18<p^a) (weight : (18:ℕ).factorial.factorization p≤a) : ¬Fails p 18 n :=
+    ((minus_one_lifts_iff prime 18 a).mpr ⟨wide,weight⟩) n (period.trans div)
+  rcases allPrimes ⟨p,by omega⟩ hp with h|h|h|h|h|h|h <;> change p=_ at h <;> subst p
+  · have stride : 2^5*(2^(11+1)-1)∣width18Stride := by decide
+    have high := binary_joint_supply 5 11 n (stride.trans div)
+    have mod32 := mod_last (show 0<2^5 by decide) ((show 2^5∣width18Stride by decide).trans div)
+    have win := window_mod Nat.prime_two 5 n (2^5-1) 18 (by decide) (by decide) mod32
+    rw [window_ones_eq Nat.prime_two 5 18 (by decide),
+      Nat.factorization_factorial Nat.prime_two (show Nat.log 2 18<6 by decide)] at win
+    have total : (∑ i ∈ Ico 1 6, (18:ℕ)/2^i)=16 := by decide
+    rw [total] at win
+    intro fail; have need := fail.2; rw [carry_initial,win] at need; omega
+  · apply pass 3 8 hp (by decide) (by decide)
+    rw [Nat.factorization_factorial hp (show Nat.log 3 18<6 by decide)]; decide
+  · apply pass 5 3 hp (by decide) (by decide)
+    rw [Nat.factorization_factorial hp (show Nat.log 5 18<6 by decide)]; decide
+  · apply pass 7 2 hp (by decide) (by decide)
+    rw [Nat.factorization_factorial hp (show Nat.log 7 18<6 by decide)]; decide
+  · apply pass 11 2 hp (by decide) (by decide)
+    rw [Nat.factorization_factorial hp (show Nat.log 11 18<6 by decide)]; decide
+  · apply pass 13 2 hp (by decide) (by decide)
+    rw [Nat.factorization_factorial hp (show Nat.log 13 18<6 by decide)]; decide
+  · apply pass 17 2 hp (by decide) (by decide)
+    rw [Nat.factorization_factorial hp (show Nat.log 17 18<6 by decide)]; decide
+
+/-- All prime divisors of an arbitrary multiple of the stride pass whenever
+that multiple divides n+1. The designated primes may exceed any search cutoff. -/
+theorem width18_stride_prime {q n p : ℕ} (base : width18Stride∣q) (div : q∣n+1)
+    (hp : p.Prime) (h : p∣q) : ¬Fails p 18 n := by
+  by_cases small : p≤18
+  · exact width18_small_primes (base.trans div) hp small
+  have zero := Nat.factorization_eq_zero_of_not_dvd (mt hp.dvd_factorial.mp small)
+  apply (minus_one_lifts_iff hp 18 1).mpr ⟨by simpa using Nat.lt_of_not_ge small,?_⟩ n
+  · simpa using h.trans div
+  · rw [zero]; decide
+
+private theorem progression_value_dvd (G : Polynomial ℤ) (U : ℤ) (q t : ℕ)
+    (root : (q:ℤ)∣G.eval U+1) : (q:ℤ)∣G.eval ((q:ℤ)*(t:ℤ)+U)+1 := by
+  have changeInInput : (q:ℤ)∣(q:ℤ)*(t:ℤ)+U-U := by rw [add_sub_cancel_right]; exact dvd_mul_right _ _
+  have h := changeInInput.trans (Polynomial.sub_dvd_eval_sub ((q:ℤ)*(t:ℤ)+U) U G)
+  have sum := dvd_add h root
+  rwa [←add_assoc,sub_add_cancel] at sum
+
+/-- A polynomial CRT progression preserves all its stride primes, with no
+upper bound on their size. Outside the stride the original one-percent
+quadratic cutoff still applies. -/
+theorem quadratic_crt_one_percent (G : Polynomial ℤ) (hd : G.natDegree=2)
+    (prim : nonconstantContent G=1) (U : ℤ) (q T : ℕ) (hq : 0<q) (hT : 0<T)
+    (base : width18Stride∣q) (root : (q:ℤ)∣G.eval U+1) (S : Finset ℕ)
+    (selected : ∀p∈S, p.Prime ∧ (p^317≤T ∨ p∣q)) :
+    100*(progressionFailures G U q 18 T S).card < T := by
+  classical
+  let A := S.filter (fun p => ¬p∣q)
+  have hA (p : ℕ) (hp : p∈A) : p.Prime ∧ ¬p∣q ∧ p^317≤T := by
+    obtain ⟨hs,hq'⟩ := mem_filter.mp hp
+    exact ⟨(selected p hs).1,hq',(selected p hs).2.resolve_right hq'⟩
+  have bound := quadratic_progression_one_percent G hd prim U q T hq hT A hA
+  have subset : progressionFailures G U q 18 T S ⊆ progressionFailures G U q 18 T A := by
+    intro t ht
+    obtain ⟨p,hp,badT⟩ := mem_biUnion.mp ht
+    apply mem_biUnion.mpr
+    refine ⟨p,mem_filter.mpr ⟨hp,?_⟩,badT⟩
+    intro divisor
+    have fail := (mem_filter.mp badT).2
+    let z := G.eval ((q:ℤ)*(t:ℤ)+U)
+    change Fails p 18 z.toNat at fail
+    have hz : 0≤z := by have := fail.1; omega
+    have val := progression_value_dvd G U q t root
+    change (q:ℤ)∣z+1 at val
+    have hnat : q∣z.toNat+1 := by
+      exact_mod_cast (show (q:ℤ)∣((z.toNat:ℤ)+1) by rwa [Int.toNat_of_nonneg hz])
+    exact width18_stride_prime base hnat (selected p hp).1 divisor fail
+  exact (Nat.mul_le_mul_left 100 (card_le_card subset)).trans_lt bound
+
+
+/-! ## Necessity for composite strides -/
+
+private theorem zero_gap {p : ℕ} (hp : p.Prime) (e b m : ℕ) (he : e≤1) (hb : 0<b) :
+    carry p e (p^b*m)=carry p 0 m := by
+  obtain ⟨b,rfl⟩ := Nat.exists_eq_succ_of_ne_zero hb.ne'
+  have quiet : ¬p≤e := by have := hp.two_le; omega
+  have digit := carry_digit hp e (p^b*m) 0 he hp.pos
+  simp only [add_zero,mul_zero,zero_add,if_neg quiet] at digit
+  rw [pow_succ',mul_assoc,digit,carry_shift hp]
+
+private theorem isolated_ones {p : ℕ} (hp : p.Prime) (a b m : ℕ) (hb : 0<b) :
+    carry p 0 (p^a*(p^b*m)+(p^a-1))=a+carry p 0 m := by
+  have pos := pow_pos hp.pos a
+  obtain ⟨u,hu,h⟩ := carry_block_state hp a 0 (p^a-1) (by decide) (by omega)
+  rw [h,zero_gap hp _ _ _ hu hb,carry_ones hp a 0 (by decide)]
+
+private theorem stride_divides_endpoint {p : ℕ} (hp : p.Prime) (a b m M : ℕ)
+    (per : p^b ≡ 1 [MOD M]) (div : M∣m+1) :
+    p^a*M ∣ p^a*(p^b*m)+(p^a-1)+1 := by
+  have congr : p^b*m+1 ≡ m+1 [MOD M] := by
+    simpa only [one_mul] using (per.mul_right m).add_right 1
+  have dvd := Nat.modEq_zero_iff_dvd.mp (congr.trans div.modEq_zero_nat)
+  have pos := pow_pos hp.pos a
+  rw [show p^a*(p^b*m)+(p^a-1)+1=p^a*(p^b*m+1) by rw [Nat.mul_add,Nat.mul_one]; omega]
+  exact Nat.mul_dvd_mul_left _ dvd
+
+/-- Even after arbitrary restrictions at other primes, a low block shorter
+than the window permits an arbitrarily large deficit at arbitrarily large n. -/
+theorem shallow_composite_deficit {p : ℕ} (hp : p.Prime) (a M w L N : ℕ)
+    (hM : 0<M) (cop : p.Coprime M) (shallow : p^a≤w) :
+    ∃ n≥N, p^a*M∣n+1 ∧ w≤n ∧ n.centralBinom.factorization p+L≤(n.descFactorial w).factorization p := by
+  let m := 2*M-1
+  have hm : 0<m := by dsimp [m]; omega
+  have last : M∣m+1 := by
+    dsimp [m]; rw [Nat.sub_add_cancel (by omega)]; exact dvd_mul_left _ _
+  let k := N+w+L+carry p 0 m+1
+  let b := M.totient*k
+  have periodPos := Nat.totient_pos.mpr hM
+  have large : k≤b := Nat.le_mul_of_pos_left _ periodPos
+  have hb : 0<b := by dsimp [k] at large; omega
+  have per : p^b ≡ 1 [MOD M] := by
+    dsimp [b]; rw [pow_mul]; simpa only [one_pow] using (Nat.ModEq.pow_totient cop).pow k
+  let r := p^a-1
+  let n := p^a*(p^b*m)+r
+  have factor : p^a*(p^b*m)=p^(a+b)*m := by rw [pow_add,mul_assoc]
+  have nEq : n=p^(a+b)*m+r := by dsimp [n]; rw [factor]
+  have high : a+b<p^(a+b) := Nat.lt_pow_self hp.one_lt
+  have blockSize := Nat.le_mul_of_pos_right (p^(a+b)) hm
+  have nw : w≤n := by dsimp [k] at large; omega
+  have offset : r<w := by dsimp [r]; have := pow_pos hp.pos a; omega
+  have d : p^(a+b)∣n.descFactorial w := by
+    rw [Nat.descFactorial_eq_prod_range]
+    apply dvd_trans _ (dvd_prod_of_mem (fun i => n-i) (mem_range.mpr offset))
+    rw [nEq,Nat.add_sub_cancel]; exact dvd_mul_right _ _
+  have demand := (hp.pow_dvd_iff_le_factorization (Nat.descFactorial_pos.mpr nw).ne').mp d
+  have supply : carry p 0 n=a+carry p 0 m := isolated_ones hp a b m hb
+  rw [carry_initial] at supply
+  refine ⟨n,?_,stride_divides_endpoint hp a b m M per last,nw,?_⟩ <;> dsimp [k] at large <;> omega
+
+/-- At an odd prime, every residue modulo an independent modulus has a
+representative with no carries when doubled. Put its ones in positions spaced
+by the Euler period of p. -/
+private theorem odd_zero_carry_residue {p : ℕ} (hp : p.Prime) (odd : p≠2)
+    (M : ℕ) (hM : 0<M) (cop : p.Coprime M) (j : ℕ) :
+    ∃ m : ℕ, j≤m ∧ m ≡ j [MOD M] ∧ carry p 0 m=0 := by
+  let b := M.totient
+  have hb : 0<b := Nat.totient_pos.mpr hM
+  have per := Nat.ModEq.pow_totient cop
+  induction j with
+  | zero => exact ⟨0,le_rfl,Nat.ModEq.refl _,carry_empty _ _⟩
+  | succ j ih =>
+    obtain ⟨m,size,cong,free⟩ := ih
+    refine ⟨p^b*m+1,?_,?_,?_⟩
+    · have := Nat.le_mul_of_pos_left m (pow_pos hp.pos b); omega
+    · simpa only [one_mul] using (per.mul cong).add_right 1
+    · have hd : ¬p≤2 := by have := hp.two_le; omega
+      obtain ⟨b',eq⟩ := Nat.exists_eq_succ_of_ne_zero hb.ne'
+      rw [eq,pow_succ',mul_assoc,carry_digit hp 0 _ 1 (by decide) hp.one_lt]
+      simp only [mul_one,add_zero,if_neg hd,carry_shift hp,free]
+
+/-- For an odd prime, other congruences cannot reduce the needed local
+exponent on a progression n=-1 modulo p^a M. This remains true after removal
+of an arbitrary finite prefix. -/
+theorem odd_stride_necessary {p : ℕ} (hp : p.Prime) (odd : p≠2) (a M w N : ℕ)
+    (hM : 0<M) (cop : p.Coprime M)
+    (safe : ∀ n≥N, p^a*M∣n+1 → ¬Fails p w n) :
+    w<p^a ∧ w.factorial.factorization p≤a := by
+  have wide : w<p^a := by
+    by_contra! hits
+    obtain ⟨n,hN,div,hn,deficit⟩ := shallow_composite_deficit hp a M w 1 N hM cop hits
+    exact safe n hN div ⟨hn,by rw [carry_initial]; omega⟩
+  let j := M*(N+1)-1
+  have size : N+1≤M*(N+1) := Nat.le_mul_of_pos_left _ hM
+  obtain ⟨m,hm,cong,free⟩ := odd_zero_carry_residue hp odd M hM cop j
+  have last : M∣m+1 := by
+    have h := cong.add_right 1
+    dsimp [j] at h
+    rw [Nat.sub_add_cancel (by omega)] at h
+    exact Nat.modEq_zero_iff_dvd.mp (h.trans (dvd_mul_right M (N+1)).modEq_zero_nat)
+  let b := M.totient
+  have hb : 0<b := Nat.totient_pos.mpr hM
+  let r := p^a-1
+  let n := p^a*(p^b*m)+r
+  have nw : w≤n := by dsimp [n,r]; omega
+  have supply : carry p 0 n=a := by
+    dsimp [n,r]; rw [isolated_ones hp a b m hb,free,add_zero]
+  have demand : (n.descFactorial w).factorization p=w.factorial.factorization p := by
+    dsimp [n,r]
+    rw [window_low_eq hp a (p^b*m) (p^a-1) w (by omega) (by omega),window_ones_eq hp a w wide]
+  refine ⟨wide,?_⟩
+  by_contra! tooHigh
+  have hN : N≤n := by
+    have top := Nat.le_mul_of_pos_left m (pow_pos hp.pos b)
+    have bot := Nat.le_mul_of_pos_left (p^b*m) (pow_pos hp.pos a)
+    dsimp [j] at hm
+    dsimp [n]; omega
+  exact safe n hN (stride_divides_endpoint hp a b m M (Nat.ModEq.pow_totient cop) last)
+    ⟨nw,by rw [supply,demand]; exact tooHigh⟩
+
+/-- At an odd prime the prime-power criterion also classifies arbitrary
+composite strides, even when a finite initial segment may be ignored. -/
+theorem odd_composite_stride_iff {p : ℕ} (hp : p.Prime) (odd : p≠2)
+    (a M w : ℕ) (hM : 0<M) (cop : p.Coprime M) :
+    (∃ N : ℕ, ∀ n≥N, p^a*M∣n+1 → ¬Fails p w n) ↔
+      w<p^a ∧ w.factorial.factorization p≤a := by
+  refine ⟨fun ⟨N,safe⟩ => odd_stride_necessary hp odd a M w N hM cop safe,fun test => ?_⟩
+  exact ⟨0,fun n _ div => (minus_one_lifts_iff hp w a).mpr test n ((dvd_mul_right _ _).trans div)⟩
+
+/-- A finite test for an arbitrary width and composite stride at two. Any
+positive b with M dividing 2^b-1 is allowed; the Euler period always works
+for odd M. The high block only needs testing among residues below 2^b-1. -/
+theorem binary_composite_stride_iff (a b M w : ℕ) (hb : 0<b) (hM : 0<M)
+    (cop : Nat.Coprime 2 M) (period : M∣2^b-1) :
+    (∀ n : ℕ, 2^a*M∣n+1 → ¬Fails 2 w n) ↔
+      w<2^a ∧ ∀ u<2^b-1, M∣u+1 →
+        w.factorial.factorization 2≤a+u.centralBinom.factorization 2 := by
+  have pa : 0<2^a := pow_pos (by decide) _
+  have P : 0<2^b-1 := by have := one_lt_pow' (by decide : 1<(2:ℕ)) hb.ne'; omega
+  have block (u : ℕ) : carry 2 0 (2^a*u+(2^a-1))=a+carry 2 0 u := by
+    rw [binary_block a u _ (by omega),carry_ones Nat.prime_two a 0 (by decide),Nat.add_comm]
+  have demand (u : ℕ) (wide : w<2^a) :
+      ((2^a*u+(2^a-1)).descFactorial w).factorization 2=w.factorial.factorization 2 := by
+    rw [window_low_eq Nat.prime_two a u (2^a-1) w (by omega) (by omega),window_ones_eq Nat.prime_two a w wide]
+  constructor
+  · intro safe
+    have wide : w<2^a := by
+      by_contra! bad
+      obtain ⟨n,_,div,hn,deficit⟩ := shallow_composite_deficit Nat.prime_two a M w 1 0 hM cop bad
+      exact safe n div ⟨hn,by rw [carry_initial]; omega⟩
+    refine ⟨wide,fun u _ div => ?_⟩
+    by_contra! bad
+    have succ : 2^a*u+(2^a-1)+1=2^a*(u+1) := by rw [Nat.mul_add,Nat.mul_one]; omega
+    apply safe (2^a*u+(2^a-1)) (by rw [succ]; exact Nat.mul_dvd_mul_left _ div)
+    exact ⟨by omega,by rw [block,demand u wide,carry_initial]; exact bad⟩
+  · rintro ⟨wide,test⟩ n ⟨t,ht⟩ fail
+    rw [Nat.mul_assoc] at ht
+    have prod : 0<M*t := by by_contra! z; rw [Nat.eq_zero_of_le_zero z,mul_zero] at ht; omega
+    let u := M*t-1
+    have uh : M∣u+1 := by dsimp [u]; rw [Nat.sub_add_cancel prod]; exact dvd_mul_right _ _
+    have reduced := ((Nat.mod_modEq u (2^b-1)).of_dvd period).add_right 1
+    have div := Nat.modEq_zero_iff_dvd.mp (reduced.trans uh.modEq_zero_nat)
+    have low := test (u%(2^b-1)) (Nat.mod_lt _ P) div
+    have fold := mersenne_fold b hb u
+    have mulBound := Nat.le_mul_of_pos_right (2^a) prod
+    have nEq : n=2^a*u+(2^a-1) := by dsimp [u]; rw [Nat.mul_sub,Nat.mul_one]; omega
+    have bad := fail.2
+    rw [nEq,block,demand u wide] at bad
+    rw [←carry_initial] at low
+    omega
+
+
+/-- Exact classification even after an arbitrary finite prefix is discarded.
+Every stride outside this list has arbitrarily large failing endpoints. -/
+theorem width18_eventual_stride_iff (q : ℕ) (hq : 0<q) :
+    (∃ N : ℕ, ∀ n≥N, q∣n+1 → ∀ p : ℕ, p.Prime → p≤18 → ¬Fails p 18 n) ↔ width18Stride∣q := by
+  constructor
+  · rintro ⟨N,safe⟩
+    have wide (p : ℕ) (hp : p.Prime) (hs : p≤18) : 18<p^(q.factorization p) := by
+      by_contra! shallow
+      obtain ⟨n,hN,div,hn,deficit⟩ := shallow_composite_deficit hp (q.factorization p) _ 18 1 N
+        (Nat.ordCompl_pos p hq.ne') (Nat.coprime_ordCompl hp hq.ne') shallow
+      rw [Nat.ordProj_mul_ordCompl_eq_self] at div
+      exact safe n hN div p hp hs ⟨hn,by rw [carry_initial]; omega⟩
+    have byWidth (p a : ℕ) (hp : p.Prime) (hs : p≤18) (tooLow : p^a≤18) : p^(a+1)∣q := by
+      apply (hp.pow_dvd_iff_le_factorization hq.ne').mpr
+      by_contra! low
+      have hle := Nat.pow_le_pow_right hp.pos (show q.factorization p≤a by omega)
+      have enough := wide p hp hs
+      omega
+    have byWeight (p : ℕ) (hp : p.Prime) (odd : p≠2) (hs : p≤18) :
+        p^((18:ℕ).factorial.factorization p)∣q := by
+      apply (hp.pow_dvd_iff_le_factorization hq.ne').mpr
+      apply (odd_stride_necessary hp odd (q.factorization p) _ 18 N (Nat.ordCompl_pos p hq.ne')
+        (Nat.coprime_ordCompl hp hq.ne') (fun n hN div => ?_)).2
+      rw [Nat.ordProj_mul_ordCompl_eq_self] at div
+      exact safe n hN div p hp hs
+    have d2 : 2^5∣q := byWidth 2 4 (by decide) (by decide) (by decide)
+    have d3 := byWeight 3 (by decide) (by decide) (by decide)
+    have d5 := byWeight 5 (by decide) (by decide) (by decide)
+    rw [Nat.factorization_factorial (by decide : Nat.Prime 3) (show Nat.log 3 18<6 by decide),
+      show (∑ i ∈ Ico 1 6, (18:ℕ)/3^i)=8 by decide] at d3
+    rw [Nat.factorization_factorial (by decide : Nat.Prime 5) (show Nat.log 5 18<6 by decide),
+      show (∑ i ∈ Ico 1 6, (18:ℕ)/5^i)=3 by decide] at d5
+    have d7 : 7^2∣q := byWidth 7 1 (by decide) (by decide) (by decide)
+    have d11 : 11^2∣q := byWidth 11 1 (by decide) (by decide) (by decide)
+    have d13 : 13^2∣q := byWidth 13 1 (by decide) (by decide) (by decide)
+    have d17 : 17^2∣q := byWidth 17 1 (by decide) (by decide) (by decide)
+    rw [show width18Stride=2^5*(3^8*(5^3*(7^2*(11^2*(13^2*17^2))))) by decide]
+    repeat' first | assumption | apply Nat.Coprime.mul_dvd_of_dvd_of_dvd (by decide)
+  · intro base
+    exact ⟨0,fun n _ div p hp hs => width18_small_primes (base.trans div) hp hs⟩
+
+/-- The least positive stride protecting all primes through eighteen is
+width18Stride, and every other protecting stride is a multiple of it. -/
+theorem width18_stride_iff (q : ℕ) (hq : 0<q) :
+    (∀ n : ℕ, q∣n+1 → ∀ p : ℕ, p.Prime → p≤18 → ¬Fails p 18 n) ↔ width18Stride∣q :=
+  ⟨fun h => (width18_eventual_stride_iff q hq).mp ⟨0,fun n _ => h n⟩,
+   fun base _ div _ hp hs => width18_small_primes (base.trans div) hp hs⟩
+
+
+/-- The classification in terms of the two factorial valuations directly. -/
+theorem width18_valuation_criterion (q : ℕ) (hq : 0<q) :
+    (∃ N : ℕ, ∀ n≥N, 18≤n → q∣n+1 → ∀ p : ℕ, p.Prime → p≤18 →
+      (n.descFactorial 18).factorization p ≤ n.centralBinom.factorization p) ↔ width18Stride∣q := by
+  rw [←width18_eventual_stride_iff q hq]
+  constructor
+  · rintro ⟨N,h⟩
+    refine ⟨N,fun n hN div p hp hs bad => ?_⟩
+    have pass := h n hN bad.1 div p hp hs
+    exact (Nat.not_lt_of_ge pass) (by simpa using bad.2)
+  · rintro ⟨N,h⟩
+    refine ⟨N,fun n hN hn div p hp hs => ?_⟩
+    by_contra! bad
+    exact h n hN div p hp hs ⟨hn,by simpa using bad⟩
 
 end Erdos396PolynomialCutoff
