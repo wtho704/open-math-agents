@@ -1,5 +1,9 @@
 import Mathlib.Data.Nat.Squarefree
+import Mathlib.Data.Int.NatAbs
+import Mathlib.RingTheory.Polynomial.Cyclotomic.Eval
+import Mathlib.NumberTheory.ArithmeticFunction.Misc
 import Mathlib.Data.Nat.Factorial.Basic
+import Mathlib.Algebra.Order.BigOperators.Group.List
 import Mathlib.NumberTheory.Multiplicity
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Algebra.CharP.Lemmas
@@ -16,6 +20,14 @@ The displayed balance equation is the conclusion of the upstream lemma
 kernel_balance_one, specialized at 3 and exponent 11. The classical Mersenne
 leaf analysis for a squarefree odd part is due to S. W. Graham (1989).
 The forced primes 17 and 83 already occur in the upstream kernel reduction.
+For a = 2^r m with m odd, write M for the number of Mersenne primes in P.
+The theorem divisor_obstruction proves that m has at most M+7 positive
+divisors. Six distinct prime factors of m force at least 57 Mersenne primes
+in P. At levels 20 and 24, excluded_progression rules out a whole arithmetic
+progression of odd multipliers passing all divisibility tests up to 12000.
+
+Reference for the classical squarefree case:
+https://www.mathstat.dal.ca/FQ/Scanned/27-4/graham.pdf
 Credit: @wtho704
 -/
 
@@ -381,5 +393,156 @@ theorem excluded_progression (r t : ℕ) (hr : r = 20 ∨ r = 24) {P : Finset �
       dsimp [F]
       omega
     exact Nat.not_coprime_of_dvd_of_dvd hgt (dvd_mul_right F _) (dvd_refl F) hc
+
+/-- Three independent estimates suffice for a uniform bound on a family of
+balanced exponents. They concern the number of Mersenne divisors, the size
+of primes in an odd multiplier of bounded complexity, and the possible
+two-adic levels for each fixed odd multiplier. -/
+theorem uniform_bound_from_three_estimates (C : ℕ → Finset ℕ → Prop)
+    (balance : ∀ a P, C a P → (∀ p ∈ P, p.Prime ∧ p ≠ 2) ∧
+      (2 ^ a + 1) * (1 + 3 ^ 11) * ∏ p ∈ P, (p + 1) =
+        2 ^ (a + 1) * 3 ^ 11 * ∏ p ∈ P, p)
+    (mersenne_count : ∃ K : ℕ, ∀ a P, C a P → (mersennes P).card ≤ K)
+    (prime_sizes : ∀ D : ℕ, ∃ Q : ℕ, ∀ r m P, Odd m → C (2^r*m) P →
+      m.primeFactorsList.length ≤ D → ∀ q, q.Prime → q ∣ m → q ≤ Q)
+    (fixed_multiplier : ∀ m : ℕ, ∃ R : ℕ, ∀ r P, Odd m → C (2^r*m) P → r ≤ R) :
+    ∃ A : ℕ, ∀ a P, C a P → a ≤ A := by
+  classical
+  obtain ⟨K, hK⟩ := mersenne_count
+  obtain ⟨Q, hQ⟩ := prime_sizes (K+6)
+  choose R hR using fixed_multiplier
+  let B := max 1 Q
+  let N := B ^ (K+6)
+  let U := (Finset.range (N+1)).sup R
+  refine ⟨2 ^ U * N, fun a P hC => ?_⟩
+  by_cases ha : a = 0
+  · simp [ha]
+  obtain ⟨r, m, hm, rfl⟩ := Nat.exists_eq_two_pow_mul_odd ha
+  obtain ⟨hP, E⟩ := balance _ _ hC
+  have hlen : m.primeFactorsList.length ≤ K+6 :=
+    (mersenne_obstruction hP E rfl (by positivity) hm).trans (by have := hK _ _ hC; omega)
+  have hsmall (q : ℕ) (hq : q ∈ m.primeFactorsList) : q ≤ B := by
+    exact (hQ r m P hm hC hlen q (Nat.prime_of_mem_primeFactorsList hq)
+      (Nat.dvd_of_mem_primeFactorsList hq)).trans (le_max_right 1 Q)
+  have hmN : m ≤ N := by
+    have h := List.prod_le_pow_card m.primeFactorsList B hsmall
+    rw [Nat.prod_primeFactorsList hm.pos.ne'] at h
+    exact h.trans (Nat.pow_le_pow_right (by dsimp [B]; omega) hlen)
+  have hrU : r ≤ U := (hR m r P hm hC).trans
+    (Finset.le_sup (f := R) (Finset.mem_range.mpr (by omega : m < N+1)))
+  exact Nat.mul_le_mul (Nat.pow_le_pow_right (by decide) hrU) hmN
+
+private theorem divisors_double {m : ℕ} (hm : Odd m) :
+    (2 * m).divisors = m.divisors ∪ m.divisors.image (fun d => 2 * d) := by
+  ext d
+  have hm0 := hm.pos.ne'
+  simp only [Finset.mem_union, Finset.mem_image, Nat.mem_divisors, mul_ne_zero (by decide : 2 ≠ 0) hm0,
+    hm0, ne_eq, not_false_eq_true, and_true]
+  constructor
+  · intro h
+    by_cases hd : 2 ∣ d
+    · obtain ⟨c, rfl⟩ := hd
+      exact Or.inr ⟨c, Nat.dvd_of_mul_dvd_mul_left (by decide : 0 < 2) h, rfl⟩
+    · exact Or.inl ((Nat.prime_two.coprime_iff_not_dvd.mpr hd).symm.dvd_of_dvd_mul_left h)
+  · rintro (hd | ⟨j, hj, rfl⟩)
+    · exact hd.mul_left _
+    · exact Nat.mul_dvd_mul_left 2 hj
+
+private theorem disjoint_divisors_double {m : ℕ} (hm : Odd m) :
+    Disjoint m.divisors (m.divisors.image (fun d => 2 * d)) := by
+  rw [Finset.disjoint_left]
+  intro d hd hm'
+  obtain ⟨e, _, rfl⟩ := Finset.mem_image.mp hm'
+  exact hm.not_two_dvd_nat ((dvd_mul_right 2 e).trans (Nat.dvd_of_mem_divisors hd))
+
+/-- A positive integer factor in the cyclotomic decomposition. -/
+private noncomputable def cyc (x d : ℕ) : ℕ :=
+  ((Polynomial.cyclotomic d ℤ).eval (x : ℤ)).natAbs
+
+private theorem cyc_product {x n : ℕ} (hx : 0 < x) (hn : 0 < n) :
+    ∏ d ∈ n.divisors, cyc x d = x ^ n - 1 := by
+  have h := congrArg (Polynomial.eval (x : ℤ)) (Polynomial.prod_cyclotomic_eq_X_pow_sub_one hn ℤ)
+  simp only [Polynomial.eval_prod, Polynomial.eval_sub, Polynomial.eval_pow,
+    Polynomial.eval_X, Polynomial.eval_one] at h
+  have hp : 1 ≤ x ^ n := Nat.pow_pos hx
+  calc
+    ∏ d ∈ n.divisors, cyc x d =
+        (∏ d ∈ n.divisors, (Polynomial.cyclotomic d ℤ).eval (x : ℤ)).natAbs :=
+      (map_prod Int.natAbsHom _ _).symm
+    _ = ((x : ℤ) ^ n - 1).natAbs := congrArg Int.natAbs h
+    _ = x ^ n - 1 := by
+      rw [← Nat.cast_pow, show (1 : ℤ) = ((1 : ℕ) : ℤ) by rfl, ← Int.ofNat_sub hp]
+      rfl
+
+private theorem odd_cyc_product {x m : ℕ} (hx : 1 < x) (hm : Odd m) :
+    ∏ d ∈ m.divisors, cyc x (2 * d) = x ^ m + 1 := by
+  have h := cyc_product (x := x) (n := 2*m) (by omega) (Nat.mul_pos (by decide) hm.pos)
+  rw [divisors_double hm, Finset.prod_union (disjoint_divisors_double hm),
+    Finset.prod_image (by intro d _ e _ h; exact Nat.eq_of_mul_eq_mul_left (by decide : 0 < 2) h),
+    cyc_product (by omega) hm.pos] at h
+  have hx' : 1 < x ^ m := Nat.one_lt_pow hm.pos.ne' hx
+  apply Nat.eq_of_mul_eq_mul_left (by omega : 0 < x ^ m - 1)
+  rw [h, mul_comm 2 m, pow_mul]
+  simpa [Nat.mul_comm] using Nat.sq_sub_sq (x^m) 1
+
+/-- For an even base, each odd-exponent divisor supplies one nontrivial odd
+cyclotomic factor, without a primitive-divisor theorem or a squarefree assumption. -/
+theorem divisor_lower_bound {x m : ℕ} (hx : 1 < x) (he : 2 ∣ x) (hm : Odd m) :
+    m.divisors.card ≤ oddWeight (x ^ m + 1) := by
+  have hprod := odd_cyc_product hx hm
+  have hbig (d : ℕ) (hd : d ∈ m.divisors) : 1 < cyc x (2*d) := by
+    have hd' := Nat.pos_of_mem_divisors hd
+    have h := Polynomial.sub_one_lt_natAbs_cyclotomic_eval (n := 2*d) (q := x) (by omega) (by omega)
+    change 1 < ((Polynomial.cyclotomic (2*d) ℤ).eval (x : ℤ)).natAbs
+    omega
+  have hodd : ¬2 ∣ x ^ m + 1 := by
+    have := he.trans (dvd_pow_self x hm.pos.ne')
+    omega
+  have hpos (d : ℕ) (hd : d ∈ m.divisors) : 1 ≤ oddWeight (cyc x (2*d)) := by
+    apply weight_pos_of_odd (hbig d hd)
+    intro h
+    apply hodd
+    rw [← hprod]
+    exact h.trans (Finset.dvd_prod_of_mem (fun d => cyc x (2*d)) hd)
+  rw [← hprod, weight_prod m.divisors _ (fun d hd => by have := hbig d hd; omega)]
+  simpa using Finset.sum_le_sum hpos
+
+/-- The odd part m has at most M+7 divisors, where M counts the Mersenne
+prime divisors in the simple odd part of the unitary-perfect candidate. -/
+theorem divisor_obstruction {a b m : ℕ} {P : Finset ℕ}
+    (hP : ∀ p ∈ P, p.Prime ∧ p ≠ 2)
+    (E : (2 ^ a + 1) * (1 + 3 ^ 11) * ∏ p ∈ P, (p + 1) =
+      2 ^ (a + 1) * 3 ^ 11 * ∏ p ∈ P, p)
+    (ha : a = b * m) (hb : 0 < b) (hm : Odd m) :
+    m.divisors.card ≤ (mersennes P).card + 7 := by
+  have lower := divisor_lower_bound (Nat.one_lt_pow (by omega : b ≠ 0) (by decide : 1 < 2))
+    (dvd_pow_self 2 hb.ne') hm
+  rw [← pow_mul, ← ha] at lower
+  exact lower.trans (seed_upper_bound hP E)
+
+private theorem two_pow_card_le_divisors {m : ℕ} (hm : m ≠ 0) :
+    2 ^ m.primeFactors.card ≤ m.divisors.card := by
+  calc
+    2 ^ m.primeFactors.card = ∏ _p ∈ m.primeFactors, (2 : ℕ) := by simp
+    _ ≤ ∏ p ∈ m.primeFactors, (m.factorization p + 1) := by
+      apply Finset.prod_le_prod'
+      intro p hp
+      have h := (Nat.prime_of_mem_primeFactors hp).factorization_pos_of_dvd hm
+        (Nat.dvd_of_mem_primeFactors hp)
+      omega
+    _ = m.divisors.card := (Nat.card_divisors hm).symm
+
+/-- Six distinct odd primes dividing the multiplier already require at least
+57 distinct Mersenne primes in the simple part of the candidate. -/
+theorem six_primes_force_57 {a b m : ℕ} {P : Finset ℕ}
+    (hP : ∀ p ∈ P, p.Prime ∧ p ≠ 2)
+    (E : (2 ^ a + 1) * (1 + 3 ^ 11) * ∏ p ∈ P, (p + 1) =
+      2 ^ (a + 1) * 3 ^ 11 * ∏ p ∈ P, p)
+    (ha : a = b * m) (hb : 0 < b) (hm : Odd m) (h6 : 6 ≤ m.primeFactors.card) :
+    57 ≤ (mersennes P).card := by
+  have h64 : 64 ≤ 2 ^ m.primeFactors.card := Nat.pow_le_pow_right (by decide : 0 < 2) h6
+  have hpow := two_pow_card_le_divisors hm.pos.ne'
+  have hcount := divisor_obstruction hP E ha hb hm
+  omega
 
 end Erdos1052Mersenne
