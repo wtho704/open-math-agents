@@ -1,6 +1,7 @@
 import Mathlib.Data.Nat.Squarefree
 import Mathlib.Data.Int.NatAbs
 import Mathlib.RingTheory.Polynomial.Cyclotomic.Eval
+import Mathlib.RingTheory.Polynomial.Cyclotomic.Expand
 import Mathlib.NumberTheory.ArithmeticFunction.Misc
 import Mathlib.Data.Nat.Factorial.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.List
@@ -39,6 +40,22 @@ six distinct primes force at least 58 Mersenne divisors, and at least 64
 when those six primes are all congruent to 2, 3 or 4 modulo 5.
 The last lemmas test the separate proposed uncharged leaf 2·2^(2^r)−1
 in @Rexarrior’s desk note 219027 using proper factors of F5 through F19.
+
+For r ≥ 20 the exact extra cost from modulo 13 is the number of d|m with
+3 ∤ φ(d). In the Euler product for this count, p=3 contributes 2 when
+present, each p=2 mod 3 contributes v_p(m)+1, and all other primes give 1.
+Six distinct eligible primes force M ≥ 121, and seven force M ≥ 249.
+For r ≥ 33, all seed primes outside the class 1 modulo 1181895 force
+distinct branching vertices. The six factors of 1181895 use the same 28
+links of the chain. An unbranched seed prime is 1 modulo 1181895·2^(r+1).
+
+For any integer base x ≥ 2, every arithmetic progression of odd m contains
+arbitrarily long runs on which gcd(m,x^m+1)>1. Each block repeats through
+an entire arithmetic progression of starting positions. This still happens
+in the class 1 modulo 2(x+1)B! for any B. The full coprimality condition
+is not eventually periodic, even after restricting to odd multipliers.
+The companion Erdos1052UnitaryBridge.lean applies both kinds of restriction
+directly to the reviewed unitary-divisor definition and kernel balance.
 
 Reference for the classical squarefree case:
 https://www.mathstat.dal.ca/FQ/Scanned/27-4/graham.pdf
@@ -470,7 +487,7 @@ private theorem disjoint_divisors_double {m : ℕ} (hm : Odd m) :
   exact hm.not_two_dvd_nat ((dvd_mul_right 2 e).trans (Nat.dvd_of_mem_divisors hd))
 
 /-- A positive integer factor in the cyclotomic decomposition. -/
-private noncomputable def cyc (x d : ℕ) : ℕ :=
+noncomputable def cyc (x d : ℕ) : ℕ :=
   ((Polynomial.cyclotomic d ℤ).eval (x : ℤ)).natAbs
 
 private theorem cyc_product {x n : ℕ} (hx : 0 < x) (hn : 0 < n) :
@@ -1172,5 +1189,761 @@ theorem no_uncharged_leaf_below_two_pow_twenty (r : ℕ) (hr : 20 ≤ r) (hu : r
   obtain ⟨s,hs,he,_⟩ := uncharged_leaf_requires_fermat_prime r hr h
   have := Nat.pow_le_pow_right (by decide : 0<2) hs
   omega
+
+local instance : Fact (Nat.Prime 13) := ⟨by decide⟩
+
+/-- The two primitive cube roots in the field of thirteen elements. -/
+def cubeRoot13 (z : ZMod 13) : Prop := z = 3 ∨ z = 9
+
+theorem level_cube_root (r : ℕ) (hr : 2 ≤ r) : cubeRoot13 ((2 : ZMod 13)^(2^r)) := by
+  obtain ⟨t, rfl⟩ := Nat.exists_eq_add_of_le hr
+  induction t with
+  | zero => unfold cubeRoot13; decide
+  | succ t ih =>
+    rw [show 2+(t+1)=(2+t)+1 by omega, pow_succ 2 (2+t), pow_mul]
+    rcases ih (by omega) with h|h <;> rw [h] <;> unfold cubeRoot13 <;> decide
+
+theorem order_cube13 {z : ZMod 13} (hz : cubeRoot13 z) : orderOf z = 3 :=
+  orderOf_eq_prime (by rcases hz with rfl|rfl <;> decide) (by rcases hz with rfl|rfl <;> decide)
+
+private theorem divisor_products_identify {R : Type*} [CommMonoidWithZero R] [IsCancelMulZero R] [Nontrivial R]
+    {f g : ℕ → R} {m : ℕ} (hm : m ≠ 0)
+    (h : ∀ n, n ∣ m → (∏ d ∈ n.divisors, f d) = ∏ d ∈ n.divisors, g d)
+    (hnz : ∀ n, n ∣ m → g n ≠ 0) : f m = g m := by
+  suffices all : ∀ k, k ∣ m → f k = g k from all m (dvd_refl _)
+  intro k
+  induction k using Nat.strong_induction_on with
+  | h k ih =>
+    intro hd
+    have hk : k ≠ 0 := ne_zero_of_dvd_ne_zero hm hd
+    have hself := Nat.mem_divisors_self k hk
+    have eqp : (∏ d ∈ k.divisors.erase k, f d) = ∏ d ∈ k.divisors.erase k, g d := by
+      apply Finset.prod_congr rfl
+      intro d hmem
+      obtain ⟨hne, hin⟩ := Finset.mem_erase.mp hmem
+      have hh := Nat.dvd_of_mem_divisors hin
+      exact ih d (lt_of_le_of_ne (Nat.le_of_dvd (by omega) hh) hne) (hh.trans hd)
+    have eqall := h k hd
+    rw [← Finset.prod_erase_mul k.divisors f hself, ← Finset.prod_erase_mul k.divisors g hself, eqp] at eqall
+    exact mul_left_cancel₀ (Finset.prod_ne_zero_iff.mpr
+      (fun d hmem => hnz d ((Nat.dvd_of_mem_divisors (Finset.mem_erase.mp hmem).2).trans hd))) eqall
+
+/-- Closed residue for a factor with index coprime to 3. -/
+def cubeModel (z : ZMod 13) (d : ℕ) : ZMod 13 :=
+  (if d = 1 then -1 else 1) * (z^2)^d.totient
+
+private theorem cube_model_prod {z : ZMod 13} {m : ℕ} (hm : m ≠ 0) :
+    (∏ d ∈ m.divisors, cubeModel z d) = -((z^2)^m) := by
+  simp only [cubeModel, Finset.prod_mul_distrib, Finset.prod_pow_eq_pow_sum, Nat.sum_totient]
+  simp [hm]
+
+private theorem cube_seed_value {z : ZMod 13} (hz : cubeRoot13 z) {m : ℕ} (hm : ¬3 ∣ m) :
+    z^m+1 = -((z^2)^m) := by
+  have he : z^m = z^(m%3) := by rw [← order_cube13 hz, pow_mod_orderOf]
+  rw [pow_right_comm z 2 m, he]
+  have : m%3=1 ∨ m%3=2 := by omega
+  rcases hz with rfl|rfl <;> rcases this with h|h <;> rw [h] <;> decide
+
+/-- Evaluation of the factor indexed by an odd divisor coprime to 3. -/
+theorem cyclotomic_cube_model {x d : ℕ} (hx : 1 < x) (hz : cubeRoot13 (x : ZMod 13))
+    (hd : Odd d) (hc : ¬3 ∣ d) : (cyc x (2*d) : ZMod 13) = cubeModel x d := by
+  apply divisor_products_identify (f := fun t : ℕ => (cyc x (2*t) : ZMod 13))
+    (g := cubeModel x) hd.pos.ne'
+  · intro k hkd
+    have hh := odd_cyc_product hx (hd.of_dvd_nat hkd)
+    have hp := congrArg (fun t : ℕ => (t : ZMod 13)) hh
+    simp only [Nat.cast_prod,Nat.cast_add,Nat.cast_pow,Nat.cast_one] at hp
+    rw [hp, cube_model_prod (ne_zero_of_dvd_ne_zero hd.pos.ne' hkd)]
+    exact cube_seed_value hz (fun h => hc (h.trans hkd))
+  · intro k _
+    have hnz : (x : ZMod 13) ≠ 0 := by rcases hz with h|h <;> rw [h] <;> decide
+    by_cases h : k=1 <;> simp [cubeModel,h,hnz]
+
+/-- When the base equals 1 modulo 13, only the first odd-indexed factor
+of x^m+1 contributes to the residue of the product. -/
+theorem at_one13 {x d : ℕ} (hx : 1 < x) (hz : (x : ZMod 13)=1) (hd : Odd d) :
+    (cyc x (2*d) : ZMod 13) = if d=1 then 2 else 1 := by
+  apply divisor_products_identify (f := fun i => (cyc x (2*i) : ZMod 13))
+    (g := fun i => if i=1 then 2 else 1) hd.pos.ne'
+  · intro k hkd
+    have hh := congrArg (fun t : ℕ => (t : ZMod 13)) (odd_cyc_product hx (hd.of_dvd_nat hkd))
+    have hk := ne_zero_of_dvd_ne_zero hd.pos.ne' hkd
+    simp only [Nat.cast_prod,Nat.cast_add,Nat.cast_pow,Nat.cast_one,hz,one_pow] at hh
+    rw [hh]
+    norm_num [hk]
+  · intro k _
+    split <;> decide
+
+theorem triple_cyc_of_coprime {x e : ℕ} (he : ¬3 ∣ e) :
+    cyc (x^3) (2*e) = cyc x (2*(3*e)) * cyc x (2*e) := by
+  have h2 : ¬3 ∣ 2*e := fun h => (Nat.prime_three.dvd_mul.mp h).elim (by decide) he
+  have h := congrArg (Polynomial.eval (x : ℤ))
+    (Polynomial.cyclotomic_expand_eq_cyclotomic_mul Nat.prime_three h2 ℤ)
+  simp only [Polynomial.expand_eval, Polynomial.eval_mul] at h
+  simpa [cyc, Int.natAbs_mul, Nat.mul_assoc, Nat.mul_comm e 3] using congrArg Int.natAbs h
+
+theorem triple_cyc_of_dvd {x e : ℕ} (he : 3 ∣ e) : cyc x (2*(3*e)) = cyc (x^3) (2*e) := by
+  have h := congrArg (Polynomial.eval (x : ℤ))
+    (Polynomial.cyclotomic_expand_eq_cyclotomic Nat.prime_three (he.mul_left 2) ℤ)
+  simp only [Polynomial.expand_eval] at h
+  simpa [cyc, Nat.mul_assoc, Nat.mul_comm e 3] using (congrArg Int.natAbs h).symm
+
+private theorem cube_factor_ne_one {x e : ℕ} (hx : 1 < x) (hz : cubeRoot13 (x : ZMod 13))
+    (he : Odd e) (hc : ¬3 ∣ e) : (cyc x (2*e) : ZMod 13) ≠ 1 ↔ ¬3 ∣ e.totient := by
+  rw [cyclotomic_cube_model hx hz he hc, cubeModel]
+  by_cases h1 : e=1
+  · subst e
+    rcases hz with h|h <;> rw [h] <;> decide
+  · rw [if_neg h1,one_mul,← pow_mul]
+    change (¬ _ = 1) ↔ _
+    rw [← orderOf_dvd_iff_pow_eq_one,order_cube13 hz]
+    simp [Nat.prime_three.dvd_mul]
+
+/-- Complete congruence criterion for every odd-indexed cyclotomic factor
+of x^m+1 at a primitive cube root modulo 13. -/
+theorem cyclotomic_thirteen_criterion {x d : ℕ} (hx : 1 < x) (hz : cubeRoot13 (x : ZMod 13))
+    (hd : Odd d) : (cyc x (2*d) : ZMod 13) ≠ 1 ↔ ¬3 ∣ d.totient := by
+  by_cases h3 : 3 ∣ d
+  · obtain ⟨e, rfl⟩ := h3
+    have he : Odd e := hd.of_dvd_nat (dvd_mul_left e 3)
+    have hz3 : ((x^3 : ℕ) : ZMod 13) = 1 := by
+      rw [Nat.cast_pow]; rcases hz with h|h <;> rw [h] <;> decide
+    have hxx : 1 < x^3 := Nat.one_lt_pow (by decide) hx
+    by_cases he3 : 3 ∣ e
+    · rw [triple_cyc_of_dvd he3, at_one13 hxx hz3 he, if_neg (by omega)]
+      have h9 : 9 ∣ 3*e := by omega
+      have h9phi := Nat.totient_dvd_of_dvd h9
+      have hphi : 3 ∣ (3*e).totient := (show 3 ∣ Nat.totient 9 by decide).trans h9phi
+      simp [hphi]
+    · have hm := congrArg (fun t : ℕ => (t : ZMod 13)) (triple_cyc_of_coprime (x := x) he3)
+      simp only [Nat.cast_mul] at hm
+      rw [at_one13 hxx hz3 he] at hm
+      rw [Nat.totient_mul (Nat.prime_three.coprime_iff_not_dvd.mpr he3)]
+      have h3val : Nat.totient 3=2 := by decide
+      rw [h3val]
+      by_cases h1 : e=1
+      · subst e
+        have hc := cyclotomic_cube_model hx hz (by decide : Odd 1) (by decide)
+        rw [hc] at hm
+        constructor
+        · intro _; decide
+        · intro _ hh
+          rw [hh,one_mul] at hm
+          rcases hz with h|h <;> rw [h] at hm <;> revert hm <;> decide
+      · rw [if_neg h1] at hm
+        have hiff : (cyc x (2*(3*e)) : ZMod 13)=1 ↔ (cyc x (2*e) : ZMod 13)=1 := by
+          constructor <;> intro hh <;> simpa [hh] using hm.symm
+        change (¬ _ = 1) ↔ _
+        rw [not_congr hiff]
+        exact (cube_factor_ne_one hx hz he he3).trans (by simp [Nat.prime_three.dvd_mul])
+  · exact cube_factor_ne_one hx hz hd h3
+
+private theorem cyc_mod_thirteen {x : ℕ} (hx : 1<x) (n : ℕ) :
+    ((cyc x n : ℕ) : ZMod 13) = (Polynomial.cyclotomic n (ZMod 13)).eval (x : ZMod 13) := by
+  have pos := (Polynomial.cyclotomic_pos_and_nonneg n (x : ℤ)).1 (by exact_mod_cast hx)
+  have eqv := Int.natAbs_of_nonneg pos.le
+  let f := Int.castRingHom (ZMod 13)
+  calc
+    ((cyc x n : ℕ) : ZMod 13) = f (cyc x n : ℤ) := by simp [f]
+    _ = f ((Polynomial.cyclotomic n ℤ).eval (x : ℤ)) := congrArg f eqv
+    _ = ((Polynomial.cyclotomic n ℤ).map f).eval ((x : ℤ) : ZMod 13) :=
+      (Polynomial.eval_intCast_map f (Polynomial.cyclotomic n ℤ) (x : ℤ)).symm
+    _ = _ := by simp [f]
+
+/-- Over the field of thirteen elements the nonidentity values of the
+even-indexed cyclotomic polynomials at either primitive cube root are
+classified solely by the totient of the odd half-index. -/
+theorem primitive_cubic_cyclotomic_eval {z : ZMod 13} (hz : IsPrimitiveRoot z 3)
+    {d : ℕ} (hd : Odd d) :
+    (Polynomial.cyclotomic (2*d) (ZMod 13)).eval z ≠ 1 ↔ ¬3 ∣ d.totient := by
+  have hne : z ≠ 1 := by
+    intro h
+    have hh := hz.eq_orderOf
+    rw [h,orderOf_one] at hh
+    contradiction
+  have tab : ∀ z : ZMod 13, z^3=1 → z≠1 → z=3 ∨ z=9 := by decide
+  rcases tab z hz.pow_eq_one hne with rfl|rfl
+  · exact (cyc_mod_thirteen (x := 3) (by decide) (2*d)) ▸
+      cyclotomic_thirteen_criterion (x := 3) (by decide) (Or.inl rfl) hd
+  · exact (cyc_mod_thirteen (x := 9) (by decide) (2*d)) ▸
+      cyclotomic_thirteen_criterion (x := 9) (by decide) (Or.inr rfl) hd
+
+/-- A full nonzero orbit of doubling modulo a prime forces any eligible
+Cunningham chain with a nonidentity head to encounter a composite. -/
+theorem residue_cycle_forces_fork {a q t l ell : ℕ} {P : Finset ℕ}
+    (hP : ∀ p ∈ P, p.Prime ∧ p ≠ 2) (E : balance a P) (hmem : q ∈ P)
+    (form : q = 2^l*t+1) (ht : 100<t) (hlarge : ell<t) (heven : 2 ∣ t)
+    (hp : ell.Prime) (marked : q%ell ≠ 1)
+    (orbit : ∀ s : Fin ell, s.val ≠ 0 → ∃ k : Fin l, (2^k.val*s.val+1)%ell=0) :
+    ∃ b ∈ forks P, Straight P q b := by
+  have hn : t%ell ≠ 0 := by
+    intro h
+    apply marked
+    rw [form,Nat.add_mod,Nat.mul_mod,h]
+    simp [Nat.mod_eq_of_lt hp.one_lt]
+  obtain ⟨k,hk⟩ := orbit ⟨t%ell,Nat.mod_lt _ hp.pos⟩ hn
+  change (2^(k:ℕ)*(t%ell)+1)%ell=0 at hk
+  have hdiv : ell ∣ 2^(k:ℕ)*t+1 := by
+    apply Nat.dvd_of_mod_eq_zero
+    simpa only [Nat.add_mod, Nat.mul_mod, Nat.mod_mod] using hk
+  have hc : ¬(2^(k:ℕ)*t+1).Prime := by
+    intro hh
+    have eq := (Nat.prime_dvd_prime_iff_eq hp hh).mp hdiv
+    have : 1 ≤ 2^(k:ℕ) := Nat.one_le_two_pow
+    nlinarith
+  have add : (k:ℕ)+(l-(k:ℕ))=l := by have := k.isLt; omega
+  rw [form] at hmem ⊢
+  simpa only [add] using chain_hits_fork hP E ht heven hc (l-(k:ℕ)) (by simpa only [add] using hmem)
+
+theorem seed_root_form {a q j : ℕ} (ha : 2^j ∣ a) (ha0 : 0<a)
+    (hq : q.Prime) (hd : q ∣ 2^a+1) : ∃ s : ℕ, 0<s ∧ q = 2^(j+1)*s+1 := by
+  obtain ⟨u,hu⟩ := ha
+  have h2 : q ≠ 2 := by rintro rfl; have := dvd_pow_self 2 ha0.ne'; omega
+  have hf : q ∣ (2^u)^(2^j)+1 := by rwa [←pow_mul,Nat.mul_comm u,←hu]
+  obtain ⟨s,he⟩ := Nat.pow_pow_add_primeFactors_one_lt hq h2 hf
+  exact ⟨s,by by_contra! hz; have := hq.one_lt; simp_all,by simpa [Nat.mul_comm] using he⟩
+
+theorem fork_of_marked_seed13 {a q : ℕ} {P : Finset ℕ}
+    (hP : ∀ p ∈ P, p.Prime ∧ p ≠ 2) (E : balance a P) (ha0 : 0<a) (ha : 2^20 ∣ a)
+    (hq : q.Prime) (hd : q ∣ 2^a+1) (h13 : q%13 ≠ 1) :
+    3<q ∧ ∃ b ∈ forks P, Straight P q b := by
+  obtain ⟨s,hs,form⟩ := seed_root_form ha ha0 hq hd
+  have big : 3 < q := by norm_num at form; omega
+  refine ⟨big,residue_cycle_forces_fork hP E (forced_mem hP E hq big ((hd.mul_right _).mul_right _))
+    (l := 12) (t := 512*s) ?_ (by omega) (by omega) ⟨256*s,by omega⟩ (by decide) h13 (by decide)⟩
+  norm_num at form ⊢
+  omega
+
+/-- Prime factors counted with multiplicity whose residue modulo 13 differs from 1. -/
+def weight13 (n : ℕ) := (n.primeFactorsList.filter (fun p => p%13 != 1)).length
+
+theorem weight13_mul {x y : ℕ} (hx : x ≠ 0) (hy : y ≠ 0) :
+    weight13 (x*y) = weight13 x + weight13 y := by
+  simpa [weight13] using ((Nat.perm_primeFactorsList_mul hx hy).filter (fun p => p%13 != 1)).length_eq
+
+theorem weight13_pos {x : ℕ} (hx : x ≠ 0) (h : x%13 ≠ 1) : 0 < weight13 x := by
+  by_contra! hn
+  have he : (x.primeFactorsList.filter (fun p => p%13 != 1)) = [] :=
+    List.length_eq_zero_iff.mp (by change weight13 x = 0; omega)
+  have hp : ∀ p ∈ x.primeFactorsList, p%13=1 := by
+    intro p hm
+    simpa using List.filter_eq_nil_iff.mp he p hm
+  have hprod : ∀ l : List ℕ, (∀ p ∈ l, p%13=1) → l.prod%13=1 := by
+    intro l
+    induction l with
+    | nil => simp
+    | cons v l ih =>
+      intro hall
+      rw [List.prod_cons, Nat.mul_mod, hall v (by simp), ih (fun p hm => hall p (by simp [hm]))]
+  exact h ((Nat.prod_primeFactorsList hx) ▸ hprod _ hp)
+
+theorem weight13_prod {ι : Type*} (s : Finset ι) (f : ι → ℕ) (hf : ∀ p ∈ s, f p ≠ 0) :
+    weight13 (∏ p ∈ s, f p) = ∑ p ∈ s, weight13 (f p) := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => simp [weight13]
+  | @insert p s hp ih =>
+    rw [Finset.prod_insert hp, weight13_mul (hf p (by simp))
+      (Finset.prod_ne_zero_iff.mpr (fun q hq => hf q (by simp [hq]))),
+      ih (fun q hq => hf q (by simp [hq])), Finset.sum_insert hp]
+
+/-- Distinct prime divisors of the squarefree seed reach distinct first
+forks, including when different residue moduli certify their paths. -/
+theorem root_fork_injection {a : ℕ} {P S : Finset ℕ} (hP : ∀ p ∈ P, p.Prime ∧ p ≠ 2)
+    (E : balance a P) (roots : ∀ q ∈ S,
+      q.Prime ∧ q ∣ 2^a+1 ∧ 3<q ∧ ∃ b ∈ forks P, Straight P q b) :
+    S.card ≤ (forks P).card := by
+  classical
+  let f (q : ℕ) := if h : q ∈ S then (roots q h).2.2.2.choose else 0
+  have hf (q : ℕ) (h : q ∈ S) : f q ∈ forks P ∧ Straight P q (f q) := by
+    simpa only [f,dif_pos h] using (roots q h).2.2.2.choose_spec
+  apply Finset.card_le_card_of_injOn f (fun q h => (hf q h).1)
+  intro q hq r hr e
+  have hq' := roots q hq
+  have hr' := roots r hr
+  exact straight_roots_eq
+    (fun _ hm => seed_fresh hP E hq'.1 hq'.2.2.1 hq'.2.1 hm)
+    (fun _ hm => seed_fresh hP E hr'.1 hr'.2.2.1 hr'.2.1 hm)
+    ((hf q hq).2) (e ▸ (hf r hr).2)
+
+theorem distinct_forks13 {a : ℕ} {P : Finset ℕ}
+    (hP : ∀ p ∈ P, p.Prime ∧ p ≠ 2) (E : balance a P) (ha0 : 0 < a) (ha : 2^20 ∣ a) :
+    weight13 (2^a+1) ≤ (forks P).card := by
+  classical
+  let n := 2^a+1
+  let L := n.primeFactorsList.filter (fun q => q%13 != 1)
+  have he : Even a := even_iff_two_dvd.mpr ((dvd_pow_self 2 (by decide : 20 ≠ 0)).trans ha)
+  have hs : Squarefree n := seed_squarefree ha0 he hP E
+  have hcard : L.toFinset.card = weight13 n := List.toFinset_card_of_nodup (hs.nodup_primeFactorsList.filter _)
+  have roots (q : ℕ) (hq : q ∈ L.toFinset) :
+      q.Prime ∧ q ∣ n ∧ 3 < q ∧ ∃ b ∈ forks P, Straight P q b := by
+    have hh := List.mem_filter.mp (List.mem_toFinset.mp hq)
+    have hp := Nat.prime_of_mem_primeFactorsList hh.1
+    have hd := Nat.dvd_of_mem_primeFactorsList hh.1
+    exact ⟨hp, hd, fork_of_marked_seed13 hP E ha0 ha hp hd (by simpa using hh.2)⟩
+  rw [←hcard]
+  exact root_fork_injection hP E roots
+
+/-- Odd divisors whose cyclotomic factors are nonidentity modulo 13. -/
+def chargedDivisors (m : ℕ) : Finset ℕ := m.divisors.filter (fun d => ¬3 ∣ d.totient)
+
+theorem charged_divisors_weight {x m : ℕ} (hx : 1 < x) (hz : cubeRoot13 (x : ZMod 13))
+    (hm : Odd m) : (chargedDivisors m).card ≤ weight13 (x^m+1) := by
+  classical
+  let f (d : ℕ) := cyc x (2*d)
+  have eqp : (∏ d ∈ m.divisors, f d) = x^m+1 := odd_cyc_product hx hm
+  have hnz (d : ℕ) (hd : d ∈ m.divisors) : f d ≠ 0 := by
+    apply ne_zero_of_dvd_ne_zero (show x^m+1 ≠ 0 by omega)
+    rw [← eqp]
+    exact Finset.dvd_prod_of_mem f hd
+  have count (d : ℕ) (hd : d ∈ m.divisors) :
+      (if ¬3 ∣ d.totient then 1 else 0) ≤ weight13 (f d) := by
+    split
+    · rename_i ht
+      apply weight13_pos (hnz d hd)
+      intro hh
+      apply (cyclotomic_thirteen_criterion hx hz (hm.of_dvd_nat (Nat.dvd_of_mem_divisors hd))).mpr ht
+      change (f d : ZMod 13) = 1
+      rw [← ZMod.natCast_mod (f d) 13, hh]
+      norm_num
+    · exact Nat.zero_le _
+  rw [← eqp, weight13_prod _ _ hnz]
+  simpa only [chargedDivisors, Finset.sum_boole, Nat.cast_id] using Finset.sum_le_sum count
+
+/-- Every odd divisor supplies a seed factor. Every divisor with totient
+coprime to 3 additionally forces a different large branching vertex. -/
+theorem cyclotomic_divisor_budget {r m : ℕ} {P : Finset ℕ}
+    (hP : ∀ p ∈ P, p.Prime ∧ p ≠ 2) (E : balance (2^r*m) P)
+    (hr : 20 ≤ r) (hm : Odd m) :
+    m.divisors.card + (chargedDivisors m).card ≤ (mersennes P).card + 7 := by
+  have ha : 2^20 ∣ 2^r*m := (pow_dvd_pow 2 hr).trans (dvd_mul_right (2^r) m)
+  have h0 : 0 < 2^r*m := Nat.mul_pos (by positivity) hm.pos
+  have hx : 1 < 2^(2^r) := Nat.one_lt_pow (by positivity) (by decide)
+  have hroot : cubeRoot13 ((2^(2^r) : ℕ) : ZMod 13) := by
+    simpa using level_cube_root r (by omega)
+  have lower := divisor_lower_bound hx (dvd_pow_self 2 (by positivity)) hm
+  have extra := charged_divisors_weight hx hroot hm
+  rw [← pow_mul] at lower extra
+  exact (Nat.add_le_add lower (extra.trans (distinct_forks13 hP E h0 ha))).trans (fork_budget hP E)
+
+theorem totient_subdivisor_budget {r m w : ℕ} {P : Finset ℕ}
+    (hP : ∀ p ∈ P, p.Prime ∧ p ≠ 2) (E : balance (2^r*m) P)
+    (hr : 20 ≤ r) (hm : Odd m) (hw : w ∣ m) (hc : ¬3 ∣ w.totient) :
+    m.divisors.card + w.divisors.card ≤ (mersennes P).card + 7 := by
+  have sub : w.divisors ⊆ chargedDivisors m := by
+    intro d hd
+    exact Finset.mem_filter.mpr ⟨Nat.divisors_subset_of_dvd hm.pos.ne' hw hd,
+      fun hh => hc (hh.trans (Nat.totient_dvd_of_dvd (Nat.dvd_of_mem_divisors hd)))⟩
+  exact (Nat.add_le_add_left (Finset.card_le_card sub) _).trans (cyclotomic_divisor_budget hP E hr hm)
+
+/-- Each subset of these prime divisors gives a different divisor whose
+totient is coprime to 3. The prime 3 itself may be included once. -/
+theorem good_prime_product {S : Finset ℕ} (hS : ∀ p ∈ S, p.Prime ∧ (p=3 ∨ p%3=2)) :
+    ¬3 ∣ (∏ p ∈ S, p).totient := by
+  classical
+  induction S using Finset.induction_on with
+  | empty => decide
+  | @insert p S hnot ih =>
+    have hp := hS p (Finset.mem_insert_self p S)
+    have htail (q : ℕ) (hq : q ∈ S) := hS q (Finset.mem_insert_of_mem hq)
+    have hc : p.Coprime (∏ q ∈ S, q) := by
+      apply hp.1.coprime_iff_not_dvd.mpr
+      intro hh
+      obtain ⟨q,hq,hd⟩ := (hp.1.prime.dvd_finsetProd_iff _).mp hh
+      exact hnot ((Nat.prime_dvd_prime_iff_eq hp.1 (htail q hq).1).mp hd ▸ hq)
+    rw [Finset.prod_insert hnot, Nat.totient_mul hc, Nat.totient_prime hp.1]
+    intro hh
+    rcases Nat.prime_three.dvd_mul.mp hh with h|h
+    · have := hp.2
+      omega
+    · exact ih htail h
+
+def goodPrimeDivisors (m : ℕ) := m.primeFactors.filter (fun p => p=3 ∨ p%3=2)
+
+theorem exponential_mersenne_cost {r m : ℕ} {P : Finset ℕ}
+    (hP : ∀ p ∈ P, p.Prime ∧ p ≠ 2) (E : balance (2^r*m) P)
+    (hr : 20 ≤ r) (hm : Odd m) :
+    m.divisors.card + 2^(goodPrimeDivisors m).card ≤ (mersennes P).card + 7 := by
+  let S := goodPrimeDivisors m
+  let w := ∏ p ∈ S, p
+  have sub : S ⊆ m.primeFactors := Finset.filter_subset _ _
+  have good (p : ℕ) (h : p ∈ S) : p.Prime ∧ (p=3 ∨ p%3=2) :=
+    ⟨Nat.prime_of_mem_primeFactors (sub h), (Finset.mem_filter.mp h).2⟩
+  have hd : w ∣ m := (Finset.prod_dvd_prod_of_subset S m.primeFactors id sub).trans m.prod_primeFactors_dvd
+  have bound := totient_subdivisor_budget hP E hr hm hd (good_prime_product good)
+  have low := two_pow_card_le_divisors (ne_zero_of_dvd_ne_zero hm.pos.ne' hd)
+  have hp : w.primeFactors = S := Nat.primeFactors_prod (fun p h => (good p h).1)
+  rw [hp] at low
+  exact (Nat.add_le_add_left low _).trans bound
+
+theorem two_power_mersenne_cost {r m k : ℕ} {P : Finset ℕ}
+    (hP : ∀ p ∈ P, p.Prime ∧ p ≠ 2) (E : balance (2^r*m) P)
+    (hr : 20 ≤ r) (hm : Odd m) (hk : k ≤ (goodPrimeDivisors m).card) :
+    2^(k+1) ≤ (mersennes P).card + 7 := by
+  have sub : goodPrimeDivisors m ⊆ m.primeFactors := Finset.filter_subset _ _
+  have p : 2^k ≤ 2^(goodPrimeDivisors m).card := Nat.pow_le_pow_right (by decide : 0<2) hk
+  have q := (Nat.pow_le_pow_right (by decide : 0<2) (Finset.card_le_card sub)).trans
+    (two_pow_card_le_divisors hm.pos.ne')
+  have b := exponential_mersenne_cost hP E hr hm
+  rw [pow_succ]
+  omega
+
+/-- Six eligible distinct primes force 121 distinct Mersenne prime divisors.
+Seven force 249. These counts refer to the simple odd prime support P. -/
+theorem six_force_121 {r m : ℕ} {P : Finset ℕ}
+    (hP : ∀ p ∈ P, p.Prime ∧ p ≠ 2) (E : balance (2^r*m) P)
+    (hr : 20 ≤ r) (hm : Odd m) (hk : 6 ≤ (goodPrimeDivisors m).card) :
+    121 ≤ (mersennes P).card := by
+  have h := two_power_mersenne_cost hP E hr hm hk
+  norm_num at h
+  omega
+
+theorem seven_force_249 {r m : ℕ} {P : Finset ℕ}
+    (hP : ∀ p ∈ P, p.Prime ∧ p ≠ 2) (E : balance (2^r*m) P)
+    (hr : 20 ≤ r) (hm : Odd m) (hk : 7 ≤ (goodPrimeDivisors m).card) :
+    249 ≤ (mersennes P).card := by
+  have h := two_power_mersenne_cost hP E hr hm hk
+  norm_num at h
+  omega
+
+private def totientIndicator : ArithmeticFunction ℕ :=
+  ⟨fun d => if ¬3 ∣ d.totient then 1 else 0, by decide⟩
+
+private theorem totient_indicator_mult : totientIndicator.IsMultiplicative := by
+  refine ⟨by decide, ?_⟩
+  intro a b hc
+  change (if ¬3 ∣ (a*b).totient then 1 else 0) =
+    (if ¬3 ∣ a.totient then 1 else 0) * (if ¬3 ∣ b.totient then 1 else 0)
+  simp only [Nat.totient_mul hc, Nat.prime_three.dvd_mul]
+  by_cases ha : 3 ∣ a.totient <;> by_cases hb : 3 ∣ b.totient <;> simp [ha,hb]
+
+private theorem totient_indicator_sum (m : ℕ) :
+    (ArithmeticFunction.zeta * totientIndicator) m = (chargedDivisors m).card := by
+  rw [ArithmeticFunction.zeta_mul_apply]
+  change (∑ d ∈ m.divisors, if ¬3 ∣ d.totient then 1 else 0) = _
+  simp only [Finset.sum_boole, chargedDivisors, Nat.cast_id]
+
+private theorem indicator_local {p : ℕ} (hp : p.Prime) (k : ℕ) :
+    totientIndicator (p^(k+1)) = if p%3=2 then 1 else if p=3 ∧ k=0 then 1 else 0 := by
+  change (if ¬3 ∣ (p^(k+1)).totient then 1 else 0) = _
+  simp only [Nat.totient_prime_pow_succ hp, Nat.prime_three.dvd_mul]
+  by_cases he : p=3
+  · subst p
+    cases k with
+    | zero => decide
+    | succ k => simp [dvd_pow_self 3 (Nat.succ_ne_zero k)]
+  · have hnd : ¬3 ∣ p := fun hd => he ((Nat.prime_dvd_prime_iff_eq Nat.prime_three hp).mp hd).symm
+    have hn : ¬3 ∣ p^k := fun hd => hnd (Nat.prime_three.dvd_of_dvd_pow hd)
+    have hp2 := hp.two_le
+    by_cases h : p%3=2
+    · simp [h, hn, show ¬3 ∣ p-1 by omega]
+    · simp [h, hn, he, show 3 ∣ p-1 by omega]
+
+private theorem divisor_euler_factor {p : ℕ} (hp : p.Prime) (k : ℕ) :
+    (ArithmeticFunction.zeta * totientIndicator) (p^k) =
+      if p%3=2 then k+1 else if p=3 ∧ 0<k then 2 else 1 := by
+  rw [ArithmeticFunction.zeta_mul_apply, Nat.divisors_prime_pow hp, Finset.sum_map]
+  change (∑ j ∈ Finset.range (k+1), totientIndicator (p^j)) = _
+  induction k with
+  | zero =>
+    have h : totientIndicator 1 = 1 := by decide
+    simp [h]
+  | succ k ih =>
+    rw [Finset.sum_range_succ, ih, indicator_local hp]
+    split_ifs <;> omega
+
+/-- Exact number of divisors with totient coprime to 3. Each prime 2 mod 3
+contributes its full exponent plus one. The prime 3 contributes a factor 2
+if present, whatever its exponent. All other primes contribute 1. -/
+theorem charged_divisors_euler_product {m : ℕ} (hm : m ≠ 0) :
+    (chargedDivisors m).card = ∏ p ∈ m.primeFactors,
+      (if p%3=2 then m.factorization p+1 else if p=3 then 2 else 1) := by
+  have hmult := ArithmeticFunction.isMultiplicative_zeta.mul totient_indicator_mult
+  rw [← totient_indicator_sum, hmult.multiplicative_factorization _ hm]
+  apply Finset.prod_congr m.support_factorization
+  intro p hp
+  have prime := Nat.prime_of_mem_primeFactors hp
+  have hpos := prime.factorization_pos_of_dvd hm (Nat.dvd_of_mem_primeFactors hp)
+  simpa [hpos] using divisor_euler_factor prime (m.factorization p)
+
+/-- The six odd prime moduli sharing the first 28 links of the high-level
+chain. Their product is 1181895. -/
+private def cyclePrimes : Finset ℕ := {3,5,11,13,19,29}
+
+private theorem marked_modulus {q : ℕ} (hq : q%1181895 ≠ 1) :
+    ∃ ell ∈ cyclePrimes, q%ell ≠ 1 := by
+  by_contra! h
+  have e3 : q ≡ 1 [MOD 3] := h 3 (by decide)
+  have e5 : q ≡ 1 [MOD 5] := h 5 (by decide)
+  have e11 : q ≡ 1 [MOD 11] := h 11 (by decide)
+  have e13 : q ≡ 1 [MOD 13] := h 13 (by decide)
+  have e19 : q ≡ 1 [MOD 19] := h 19 (by decide)
+  have e29 : q ≡ 1 [MOD 29] := h 29 (by decide)
+  exact hq (Nat.mod_lcm (Nat.mod_lcm e3 e5) (Nat.mod_lcm (Nat.mod_lcm e11 e13) (Nat.mod_lcm e19 e29)))
+
+set_option maxRecDepth 4000 in
+private theorem cycle_table (ell : ℕ) (he : ell ∈ cyclePrimes) :
+    ell.Prime ∧ ell ≤ 29 ∧
+      ∀ s : Fin ell, s.val ≠ 0 → ∃ k : Fin 28, (2^k.val*s.val+1)%ell=0 := by
+  simp only [cyclePrimes, Finset.mem_insert, Finset.mem_singleton] at he
+  rcases he with rfl|rfl|rfl|rfl|rfl|rfl <;> decide
+
+/-- At the unresolved high levels a seed prime whose chain never forks above
+100 must be 1 modulo 1181895. One chain can be detected by several moduli. -/
+theorem high_fork_of_seed {a q : ℕ} {P : Finset ℕ}
+    (hP : ∀ p ∈ P, p.Prime ∧ p ≠ 2) (E : balance a P) (ha0 : 0<a) (ha : 2^33 ∣ a)
+    (hq : q.Prime) (hd : q ∣ 2^a+1) (marked : q%1181895 ≠ 1) :
+    3<q ∧ ∃ b ∈ forks P, Straight P q b := by
+  obtain ⟨ell,hell,neq⟩ := marked_modulus marked
+  obtain ⟨hp,hsmall,orbit⟩ := cycle_table ell hell
+  obtain ⟨s,hs,form⟩ := seed_root_form ha ha0 hq hd
+  have hs2 : 2≤s := by
+    by_contra! h
+    have he : s=1 := by omega
+    rw [he] at form
+    rw [form] at hq
+    have h5 : 5 ∣ 2^34*1+1 := ⟨3435973837,by norm_num⟩
+    have impossible := (Nat.prime_dvd_prime_iff_eq (by decide : Nat.Prime 5) hq).mp h5
+    norm_num at impossible
+  have big : 3<q := by norm_num at form; omega
+  refine ⟨big,residue_cycle_forces_fork hP E
+    (forced_mem hP E hq big ((hd.mul_right _).mul_right _))
+    (l := 28) (t := 64*s) ?_ (by omega) (by omega) ⟨32*s,by omega⟩ hp neq orbit⟩
+  norm_num at form ⊢
+  omega
+
+/-- If no branching vertex can be reached on the straight chain of a seed
+prime, its predecessor is divisible by 1181895 times the full known
+power of two. This lower bound also works for the multiplier m = 1. -/
+theorem unforked_seed_congruence {a q r : ℕ} {P : Finset ℕ}
+    (hP : ∀ p ∈ P, p.Prime ∧ p ≠ 2) (E : balance a P) (ha0 : 0<a)
+    (hr : 33 ≤ r) (ha : 2^r ∣ a) (hq : q.Prime) (hd : q ∣ 2^a+1)
+    (hn : ¬∃ b ∈ forks P, Straight P q b) :
+    q ≡ 1 [MOD 2^(r+1)*1181895] ∧ 2^(r+1)*1181895 < q := by
+  have ha33 := (pow_dvd_pow 2 hr).trans ha
+  have mark : q%1181895=1 := by
+    by_contra h
+    exact hn (high_fork_of_seed hP E ha0 ha33 hq hd h).2
+  obtain ⟨s,_,he⟩ := seed_root_form ha ha0 hq hd
+  have etwo : q ≡ 1 [MOD 2^(r+1)] := by rw [he,Nat.add_comm]; simp [Nat.ModEq]
+  have co : (2^(r+1)).Coprime 1181895 := (by decide : Nat.Coprime 2 1181895).pow_left _
+  have eqm := (Nat.modEq_and_modEq_iff_modEq_mul co).mp ⟨etwo,mark⟩
+  have bound := Nat.le_of_dvd (by have := hq.one_lt; omega : 0 < q-1)
+    ((Nat.modEq_iff_dvd' (by have := hq.one_lt; omega : 1 ≤ q)).mp eqm.symm)
+  exact ⟨eqm,by omega⟩
+
+/-- The union of the six residue obstructions counts distinct forks, with
+one charge per seed prime even if several moduli detect the same chain. -/
+theorem high_six_modulus_budget {r m : ℕ} {P : Finset ℕ}
+    (hP : ∀ p ∈ P, p.Prime ∧ p ≠ 2) (E : balance (2^r*m) P) (hr : 33≤r) (hm : Odd m) :
+    m.divisors.card + ((2^(2^r*m)+1).primeFactors.filter (fun q => q%1181895≠1)).card
+      ≤ (mersennes P).card+7 := by
+  have ha : 2^33 ∣ 2^r*m := (pow_dvd_pow 2 hr).trans (dvd_mul_right _ _)
+  have h0 : 0<2^r*m := Nat.mul_pos (by positivity) hm.pos
+  have hf := root_fork_injection (S := (2^(2^r*m)+1).primeFactors.filter (fun q => q%1181895≠1))
+    hP E (by
+      intro q hq
+      obtain ⟨hpf,hne⟩ := Finset.mem_filter.mp hq
+      have prime := Nat.prime_of_mem_primeFactors hpf
+      have hd := Nat.dvd_of_mem_primeFactors hpf
+      exact ⟨prime,hd,high_fork_of_seed hP E h0 ha prime hd hne⟩)
+  have lower := divisor_lower_bound
+    (Nat.one_lt_pow (by positivity : 2^r ≠ 0) (by decide : 1<2))
+    (dvd_pow_self 2 (by positivity)) hm
+  rw [←pow_mul] at lower
+  exact (Nat.add_le_add lower hf).trans (fork_budget hP E)
+
+/-- There is an obstruction coprime to any prescribed modulus. Every
+odd multiple of it fails the exponent/seed coprimality condition. -/
+theorem fresh_obstruction {x N : ℕ} (hx : 1 < x) (hN : 0 < N) :
+    ∃ D : ℕ, 0 < D ∧ N.Coprime D ∧ ∀ m : ℕ, Odd m → D ∣ m → ¬m.Coprime (x^m+1) := by
+  let B := (x+1)*N
+  let u := 2*N*B.factorial
+  let t := u+1
+  have hu : 0 < u := by dsimp [u]; positivity
+  have ht : 1 < t := by dsimp [t]; omega
+  have hot : Odd t := ⟨N*B.factorial, by dsimp [t,u]; ring⟩
+  have hd : x+1 ∣ x^t+1 := by simpa using hot.nat_add_dvd_pow_add_pow x 1
+  obtain ⟨c,hc⟩ := hd
+  have hc1 : 1 < c := by
+    have hlt : x < x^t := by simpa using Nat.pow_lt_pow_right hx ht
+    by_contra! h
+    have := Nat.mul_le_mul_left (x+1) h
+    omega
+  have nt : N.Coprime t := by
+    apply Nat.coprime_of_dvd
+    intro q prime hn hd
+    have hqu : q ∣ u := hn.trans ((dvd_mul_left N 2).mul_right _)
+    exact prime.not_dvd_one ((Nat.dvd_add_right hqu).mp hd)
+  have nc : N.Coprime c := by
+    apply Nat.coprime_of_dvd
+    intro q prime hq hqc
+    have hqn : q ≤ N := Nat.le_of_dvd hN hq
+    by_cases qx : q ∣ x
+    · have hqpow : q ∣ x^t := qx.trans (dvd_pow_self x (by omega : t ≠ 0))
+      have both : q ∣ x^t+1 := hc ▸ hqc.mul_left _
+      exact prime.not_dvd_one ((Nat.dvd_add_right hqpow).mp both)
+    · let v := (x+1)*q
+      have cp : x.Coprime v := Nat.coprime_mul_iff_right.mpr
+        ⟨by simp, (prime.coprime_iff_not_dvd.mpr qx).symm⟩
+      have hv : 0 < v := Nat.mul_pos (by omega) prime.pos
+      have hsmall : v ≤ B := Nat.mul_le_mul_left _ hqn
+      have dphi : v.totient ∣ u :=
+        (Nat.dvd_factorial (Nat.totient_pos.mpr hv) ((Nat.totient_le v).trans hsmall)).mul_left _
+      obtain ⟨k,hk⟩ := dphi
+      have hpow : x^u ≡ 1 [MOD v] := by
+        rw [hk,pow_mul]
+        simpa using (Nat.ModEq.pow_totient cp).pow k
+      have hg : x^t+1 ≡ x+1 [MOD v] := by
+        dsimp only [t]
+        rw [pow_succ]
+        simpa using (hpow.mul_right x).add_right 1
+      have hf : c ≡ 1 [MOD q] := by
+        apply Nat.ModEq.mul_left_cancel' (by omega : x+1 ≠ 0)
+        simpa only [mul_one, ← hc] using hg
+      have one := hf.symm.trans (Nat.modEq_zero_iff_dvd.mpr hqc)
+      exact prime.not_dvd_one (Nat.modEq_zero_iff_dvd.mp one)
+  refine ⟨t*c,Nat.mul_pos (by omega) (by omega), Nat.coprime_mul_iff_right.mpr ⟨nt,nc⟩, ?_⟩
+  intro m hm hmD
+  have htm : t ∣ m := (dvd_mul_right t c).trans hmD
+  have hcm : c ∣ m := (dvd_mul_left c t).trans hmD
+  obtain ⟨k,hk⟩ := htm
+  have hkodd : Odd k := hm.of_dvd_nat (hk ▸ dvd_mul_left k t)
+  have hdiv : x^t+1 ∣ x^m+1 := by
+    rw [hk,pow_mul]
+    simpa using hkodd.nat_add_dvd_pow_add_pow (x^t) 1
+  exact Nat.not_coprime_of_dvd_of_dvd hc1 hcm ((hc ▸ dvd_mul_left c (x+1)).trans hdiv)
+
+private theorem progression_hits_multiple {N D : ℕ} (hN : 0<N) (hD : 0<D) (co : N.Coprime D)
+    (s : ℕ) : ∃ k, D ∣ s+N*k := by
+  let z := Nat.chineseRemainder co s 0
+  let v := z.val + (N*D)*s
+  have he : v ≡ z.val [MOD N*D] := by simp [v,Nat.ModEq]
+  have hs : s ≤ v := by
+    have hh : 1 ≤ N*D := Nat.mul_pos hN hD
+    have := Nat.mul_le_mul_right s hh
+    dsimp [v]
+    omega
+  obtain ⟨k,hk⟩ := (Nat.modEq_iff_exists_eq_add hs).mp
+    (((he.of_dvd (dvd_mul_right N D)).trans z.property.1).symm)
+  exact ⟨k, hk ▸ Nat.modEq_zero_iff_dvd.mp ((he.of_dvd (dvd_mul_left D N)).trans z.property.2)⟩
+
+/-- In every progression of odd multipliers there are whole arithmetic
+progressions of starting indices for excluded blocks of any prescribed length. -/
+theorem forbidden_blocks {x Q s : ℕ} (hx : 1 < x) (hQ : 0 < Q) (hEven : Even Q) (hs : Odd s)
+    (L : ℕ) : ∃ K T : ℕ, 0 < T ∧ ∀ v j : ℕ, j < L →
+      let m := s + Q*(K + T*v + j)
+      ¬m.Coprime (x^m+1) := by
+  induction L with
+  | zero => exact ⟨0,1,by decide,fun _ j hj => by omega⟩
+  | succ L ih =>
+    obtain ⟨K,T,hT,old⟩ := ih
+    obtain ⟨D,hD,co,bad⟩ := fresh_obstruction hx (Nat.mul_pos hQ hT)
+    obtain ⟨k,hk⟩ := progression_hits_multiple (Nat.mul_pos hQ hT) hD co (s+Q*(K+L))
+    refine ⟨K+T*k,T*D,Nat.mul_pos hT hD,?_⟩
+    intro v j hj
+    dsimp only
+    rcases Nat.lt_or_eq_of_le (Nat.le_of_lt_succ hj) with h|rfl
+    · convert! old (k+D*v) j h using 2 <;> ring
+    · apply bad _ (hs.add_even (hEven.mul_right _))
+      have hv : D ∣ D*(Q*T*v) := dvd_mul_right D _
+      simpa only [show s+Q*(K+T*k+(T*D)*v+j) = (s+Q*(K+j)+(Q*T)*k)+D*(Q*T*v) by ring] using dvd_add hk hv
+
+/-- The original balance requires the odd multiplier to be coprime to the
+full seed, even after restricting to any single even exponent level. -/
+theorem full_seed_filter {b m : ℕ} {P : Finset ℕ} (hb : 0 < b) (he : Even b) (hm : Odd m)
+    (hP : ∀ p ∈ P, p.Prime ∧ p ≠ 2) (E : balance (b*m) P) :
+    m.Coprime ((2^b)^m+1) := by
+  have sq := seed_squarefree (Nat.mul_pos hb hm.pos) (he.mul_right m) hP E
+  have h := (exponent_coprime_seed (Nat.mul_pos hb hm.pos) sq).coprime_dvd_left (dvd_mul_left m b)
+  rwa [pow_mul] at h
+
+/-- Long blocks in any chosen odd residue class are impossible for every
+simple-prime support at the fixed level. -/
+theorem forbidden_balance_blocks {b Q s : ℕ} (hb : 0<b) (he : Even b)
+    (hQ : 0<Q) (hEven : Even Q) (hs : Odd s) (L : ℕ) :
+    ∃ K T : ℕ, 0 < T ∧ ∀ v j : ℕ, j < L →
+      let m := s+Q*(K+T*v+j)
+      ∀ P : Finset ℕ, (∀ p ∈ P, p.Prime ∧ p ≠ 2) → ¬balance (b*m) P := by
+  obtain ⟨K,T,hT,bad⟩ := forbidden_blocks (Nat.one_lt_pow hb.ne' (by decide : 1<2)) hQ hEven hs L
+  exact ⟨K,T,hT,fun v j hj P hP E =>
+    bad v j hj (full_seed_filter hb he (hs.add_even (hEven.mul_right _)) hP E)⟩
+
+/-- For p prime, x raised to p^k is congruent to x modulo p. Consequently
+every power of a prime avoiding x+1 passes the same coprimality filter. -/
+theorem prime_power_passes {x p : ℕ} (hp : p.Prime) (avoid : ¬p ∣ x+1) (k : ℕ) :
+    (p^k).Coprime (x^(p^k)+1) := by
+  let : Fact p.Prime := ⟨hp⟩
+  have hf (a : ℕ) : (a : ZMod p)^p = a := map_natCast (frobenius (ZMod p) p) a
+  have hpow : ((x : ZMod p)^(p^k)) = x := by
+    induction k with
+    | zero => simp
+    | succ k ih => rw [pow_succ p k, pow_mul, ih, hf]
+  apply Nat.Coprime.pow_left
+  apply hp.coprime_iff_not_dvd.mpr
+  intro h
+  apply avoid
+  rw [← ZMod.natCast_eq_zero_iff] at h ⊢
+  push_cast at h ⊢
+  rwa [hpow] at h
+
+/-- Every class 1 modulo Q contains arbitrarily large multipliers that pass
+the full coprimality condition, even for a fixed base. -/
+theorem arbitrary_large_passing {Q : ℕ} (hQ : 0<Q) (x B : ℕ) :
+    ∃ m : ℕ, B < m ∧ m ≡ 1 [MOD Q] ∧ m.Coprime (x^m+1) := by
+  obtain ⟨p,hbig,hp⟩ := Nat.exists_infinite_primes (B+Q+x+3)
+  have cp : p.Coprime Q := hp.coprime_iff_not_dvd.mpr
+    (fun h => by have := Nat.le_of_dvd hQ h; omega)
+  have hphi := Nat.totient_pos.mpr hQ
+  have large : p ≤ p^Q.totient := by simpa using (Nat.pow_le_pow_right hp.pos hphi : p^1 ≤ p^Q.totient)
+  have havoid : ¬p ∣ x+1 := fun h => by have := Nat.le_of_dvd (by omega : 0<x+1) h; omega
+  exact ⟨p^Q.totient, by omega, Nat.ModEq.pow_totient cp, prime_power_passes hp havoid _⟩
+
+/-- Even after imposing both the bounded divisibility tests and coprimality
+to x+1, the full seed test can reject arbitrarily long runs within one class. -/
+theorem screened_forbidden_blocks {x : ℕ} (hx : 1<x) (B L : ℕ) :
+    let Q := 2*(x+1)*B.factorial
+    ∃ K T : ℕ, 0<T ∧ ∀ v j : ℕ, j<L →
+      let m := 1+Q*(K+T*v+j)
+      m.Coprime (x+1) ∧ (∀ d : ℕ, 1<d → d≤B → ¬d ∣ m) ∧ ¬m.Coprime (x^m+1) := by
+  let Q := 2*(x+1)*B.factorial
+  have hQ : 0<Q := by dsimp [Q]; positivity
+  have evenQ : Even Q := even_iff_two_dvd.mpr ((dvd_mul_right 2 (x+1)).mul_right _)
+  obtain ⟨K,T,hT,bad⟩ := forbidden_blocks hx hQ evenQ (by decide : Odd 1) L
+  refine ⟨K,T,hT,?_⟩
+  intro v j hj
+  let u := K+T*v+j
+  have co : (1+Q*u).Coprime Q := by simp
+  have f : B.factorial ∣ Q := dvd_mul_left _ _
+  exact ⟨co.coprime_dvd_right ((dvd_mul_left (x+1) 2).mul_right _),
+    fun d hd hu h => Nat.not_coprime_of_dvd_of_dvd hd h ((Nat.dvd_factorial (by omega) hu).trans f) co,
+    bad v j hj⟩
+
+/-- No finite collection of residue classes, even with an arbitrary initial
+exception, decides the full coprimality test on the odd integers. -/
+theorem full_filter_not_eventually_periodic {x Q : ℕ} (hx : 1<x) (hQ : 0<Q) (B : ℕ) :
+    ¬∃ R : ℕ → Prop, ∀ m : ℕ, B<m → Odd m → (m.Coprime (x^m+1) ↔ R (m%Q)) := by
+  rintro ⟨R,test⟩
+  let A := 2*Q
+  have hA : 0<A := by dsimp [A]; omega
+  have twoA : 2 ∣ A := dvd_mul_right 2 Q
+  have QA : Q ∣ A := dvd_mul_left Q 2
+  obtain ⟨g,hg,eg,cg⟩ := arbitrary_large_passing hA x B
+  have oddg : Odd g := Nat.odd_iff.mpr (eg.of_dvd twoA)
+  obtain ⟨K,T,hT,bad⟩ := forbidden_blocks hx hA (even_iff_two_dvd.mpr twoA) (by decide : Odd 1) 1
+  let u := K+T*B
+  let z := 1+A*u
+  have ez : z ≡ 1 [MOD A] := by simp [z,Nat.ModEq]
+  have big : B < z := by
+    have ht : 1*B ≤ T*B := Nat.mul_le_mul_right B hT
+    have ha : 1*u ≤ A*u := Nat.mul_le_mul_right u hA
+    dsimp only [z,u] at *
+    omega
+  have same : g%Q = z%Q := (eg.trans ez.symm).of_dvd QA
+  have truth := (test g hg oddg).mp cg
+  rw [same] at truth
+  have falsehood : ¬z.Coprime (x^z+1) := by
+    simpa [z,u] using bad B 0 (by decide)
+  exact falsehood ((test z big (Nat.odd_iff.mpr (ez.of_dvd twoA))).mpr truth)
 
 end Erdos1052Mersenne
