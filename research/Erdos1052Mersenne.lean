@@ -25,6 +25,8 @@ The theorem divisor_obstruction proves that m has at most M+7 positive
 divisors. Six distinct prime factors of m force at least 57 Mersenne primes
 in P. At levels 20 and 24, excluded_progression rules out a whole arithmetic
 progression of odd multipliers passing all divisibility tests up to 12000.
+Theorem block_exclusions counts the exact loss to the coprimality filter
+in every complete period of each odd residue class of those tests.
 
 Reference for the classical squarefree case:
 https://www.mathstat.dal.ca/FQ/Scanned/27-4/graham.pdf
@@ -544,5 +546,83 @@ theorem six_primes_force_57 {a b m : ℕ} {P : Finset ℕ}
   have hpow := two_pow_card_le_divisors hm.pos.ne'
   have hcount := divisor_obstruction hP E ha hb hm
   omega
+
+
+/-- In each residue class for a modulus coprime to F, the multiplier-coprimality
+test accepts exactly phi(F) entries in a block of F consecutive parameters. -/
+theorem coprime_residue_count {F Q : ℕ} (hF : 0 < F) (hQ : F.Coprime Q) (s : ℕ) :
+    ((Finset.range F).filter (fun k => (s+Q*k).Coprime F)).card = F.totient := by
+  let f (k : ℕ) := (s+Q*k) % F
+  have hf (k : ℕ) : f k ∈ Finset.range F := Finset.mem_range.mpr (Nat.mod_lt _ hF)
+  have hinj : Set.InjOn f (Finset.range F : Set ℕ) := by
+    intro i hi j hj h
+    have h' : s+Q*i ≡ s+Q*j [MOD F] := h
+    have h'' := Nat.ModEq.cancel_left_of_coprime hQ.gcd_eq_one (Nat.ModEq.add_left_cancel' s h')
+    simpa only [Nat.ModEq, Nat.mod_eq_of_lt (Finset.mem_range.mp hi),
+      Nat.mod_eq_of_lt (Finset.mem_range.mp hj)] using h''
+  have him : (Finset.range F).image f = Finset.range F :=
+    Finset.eq_of_subset_of_card_le (Finset.image_subset_iff.mpr (fun k _ => hf k))
+      (by rw [Finset.card_image_of_injOn hinj])
+  have hcop (k : ℕ) : (f k).Coprime F ↔ (s+Q*k).Coprime F := by
+    simp only [Nat.coprime_iff_gcd_eq_one]
+    rw [(Nat.mod_modEq (s+Q*k) F).gcd_eq]
+  change _ = ((Finset.range F).filter (fun v => F.Coprime v)).card
+  apply Finset.card_bij (fun k _ => f k)
+  · intro k hk
+    exact Finset.mem_filter.mpr ⟨hf k, ((hcop k).mpr (Finset.mem_filter.mp hk).2).symm⟩
+  · intro k hk j hj he
+    exact hinj (Finset.mem_filter.mp hk).1 (Finset.mem_filter.mp hj).1 he
+  · intro j hj
+    obtain ⟨hj', hjC⟩ := Finset.mem_filter.mp hj
+    have hji : j ∈ (Finset.range F).image f := by rwa [him]
+    obtain ⟨k, hk, rfl⟩ := Finset.mem_image.mp hji
+    exact ⟨k, Finset.mem_filter.mpr ⟨hk, (hcop k).mp hjC.symm⟩, rfl⟩
+
+theorem noncoprime_residue_count {F Q : ℕ} (hF : 0 < F) (hQ : F.Coprime Q) (s : ℕ) :
+    ((Finset.range F).filter (fun k => ¬(s+Q*k).Coprime F)).card = F - F.totient := by
+  have h := Finset.card_filter_add_card_filter_not (s := Finset.range F) (fun k => (s+Q*k).Coprime F)
+  rw [coprime_residue_count hF hQ s, Finset.card_range] at h
+  omega
+
+/-- At either residual exact level, each fixed odd residue class for the entire
+small-divisor screen has exactly F-phi(F) multipliers failing the necessary
+coprimality test in every full period. Each of those multipliers is impossible. -/
+theorem block_exclusions (r s : ℕ) (hr : r = 20 ∨ r = 24) (hs : Odd s) :
+    let F := 2 ^ (2 ^ r) + 1
+    let Q := 2 * Nat.factorial 12000
+    let m := fun k : ℕ => s + Q*k
+    let bad := (Finset.range F).filter (fun k => ¬ (m k).Coprime F)
+    bad.card = F - F.totient ∧ 0 < bad.card ∧
+      ∀ k ∈ bad, ∀ P : Finset ℕ, (∀ p ∈ P, p.Prime ∧ p ≠ 2) →
+        ¬ ((2 ^ (2 ^ r * m k) + 1) * (1 + 3 ^ 11) * ∏ p ∈ P, (p + 1) =
+          2 ^ (2 ^ r * m k + 1) * 3 ^ 11 * ∏ p ∈ P, p) := by
+  let F := 2 ^ (2 ^ r) + 1
+  let Q := 2 * Nat.factorial 12000
+  have hrp : 0 < r := by rcases hr with rfl | rfl <;> decide
+  have hb : 0 < 2 ^ r := by positivity
+  have hbig : 1 < F := by
+    have : 0 < 2 ^ (2 ^ r) := by positivity
+    dsimp [F]
+    omega
+  have hF2 : ¬2 ∣ F := by
+    have := dvd_pow_self 2 hb.ne'
+    dsimp [F]
+    omega
+  have hQ : F.Coprime Q := ((Nat.prime_two.coprime_iff_not_dvd.mpr hF2).symm).mul_right
+    (fermat_coprime_factorial r hr)
+  have hn := noncoprime_residue_count (by omega : 0 < F) hQ s
+  refine ⟨hn, ?_, ?_⟩
+  · rw [hn]
+    have := Nat.totient_lt F hbig
+    omega
+  · intro k hk P hP E
+    have hm : Odd (s + Q*k) := by
+      obtain ⟨i, hi⟩ := hs
+      refine ⟨i + Nat.factorial 12000 * k, ?_⟩
+      dsimp [Q]
+      rw [hi]
+      ring
+    have he : Even (2 ^ r) := even_iff_two_dvd.mpr (dvd_pow_self 2 hrp.ne')
+    exact (Finset.mem_filter.mp hk).2 (odd_multiplier_coprime hb he hm hP E)
 
 end Erdos1052Mersenne
