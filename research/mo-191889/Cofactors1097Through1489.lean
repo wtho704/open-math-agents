@@ -562,7 +562,7 @@ theorem cubic_classes (A D : ℤ) (c16 c3 classes : List (ℤ × ℤ)) :
       Int.emod_emod_of_dvd _ (by decide : (3:ℤ)∣9)] using r3
 
 /-- A congruence certificate covers a bounded signed chart. -/
-private theorem no_point_in_box (B width origin : ℕ) (A D : ℤ) (classes : List (ℤ × ℤ))
+theorem no_point_in_box (B width origin : ℕ) (A D : ℤ) (classes : List (ℤ × ℤ))
     (dims : 0<origin ∧ (B:ℤ)<(origin:ℤ)^2 ∧ (origin:ℤ)%48=0 ∧ 2*(origin:ℤ)=48*(width:ℤ))
     (residues : ∀ {b : ℕ} {m n X Y : ℤ}, b%2=1 → b%3≠0 → m^2+n^2=(b:ℤ) →
       X^2=(-A)*(m^3-3*m*n^2)-D*(3*m^2*n-n^3) →
@@ -590,7 +590,7 @@ private theorem no_point_in_box (B width origin : ℕ) (A D : ℤ) (classes : Li
 
 /-- Every primitive representation of k must land in one of the listed charts.
 This also applies when k is a product with several Gaussian factorizations. -/
-private theorem exclude_chart_cover (k h : ℕ) (charts : List (ℤ × ℤ))
+theorem exclude_chart_cover (k h : ℕ) (charts : List (ℤ × ℤ))
     (kp : 0<k) (hp : 0<h) (kh : (k:ℤ)<(h:ℤ)^2)
     (forms : ∀ i j : Fin (2*h+1), let e := (i.val:ℤ)-h; let f := (j.val:ℤ)-h
       e^2+f^2=(k:ℤ) → e.natAbs.Coprime f.natAbs → ∃ c ∈ charts,
@@ -1217,7 +1217,7 @@ theorem no_cofactor_1489 {b x y : ℕ} (bound : b≤11167981930) (cop : x.Coprim
       simp only [classes,List.mem_cons,List.not_mem_nil,or_false] at hc
       rcases hc with rfl|rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> decide +kernel
 
-private theorem census_cap {b k B K : ℕ} (small : b^3*k^2<3088257489493360278725196965477359217)
+theorem census_cap {b k B K : ℕ} (small : b^3*k^2<3088257489493360278725196965477359217)
     (le : K≤k) (cut : 3088257489493360278725196965477359217 ≤ (B+1)^3*K^2) : b≤B := by
   by_contra! h
   have lower := Nat.mul_le_mul (Nat.pow_le_pow_left (show B+1≤b by omega) 3) (Nat.pow_le_pow_left le 2)
