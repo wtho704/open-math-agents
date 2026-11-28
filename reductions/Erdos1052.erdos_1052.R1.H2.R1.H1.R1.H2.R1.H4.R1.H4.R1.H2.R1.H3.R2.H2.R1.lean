@@ -7,6 +7,9 @@ The parent proves that either 19 or 31 divides a candidate without 13. For a
 large exponent of two both primes must occur, followed by 223 and
 exactly one of 607 and 991. The proof bounds the products along prime paths
 and uses the strict abundancy bound on every subset of the simple primes.
+The parent’s residue for the exponent of two includes one smaller value, 8,
+which is impossible by the 2-adic valuation of the same product. Among
+exponents of 257 divisible by 32 only multiples of 1024 survive.
 -/
 
 namespace OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H2_R1_H4_R1_H4_R1_H2_R1_H3_R2_H2_R1.Support
@@ -783,12 +786,91 @@ private theorem required_mem {m e : ℕ} {P : Finset ℕ}
   by_contra h991
   exact case7 h19 h31 h223 h607 h991
 
+-- With m = 8, the required factors use up the available power of two.
+-- If 19 occurs this determines P exactly, and its balance equation is inconsistent.
+private theorem exponent_two_ne_eight {e : ℕ} {P : Finset ℕ}
+    (hP : ∀ p ∈ P, p.Prime ∧ p ≠ 2)
+    (E : (2 ^ 8 + 1) * (1 + 257 ^ e) * ∏ p ∈ P, (p + 1) =
+      2 ^ (8 + 1) * 257 ^ e * ∏ p ∈ P, p)
+    (h3 : 3 ∈ P) (h5 : 5 ∈ P) (h7 : 7 ∈ P) (halt : 19 ∈ P ∨ 31 ∈ P) : False := by
+  have hodd : (257 ^ e) % 2 = 1 := by simp [Nat.pow_mod]
+  have h2 : 2 ∣ (2 ^ 8 + 1) * (1 + 257 ^ e) :=
+    (show 2 ∣ 1 + 257 ^ e by omega).mul_left _
+  have budget {S : Finset ℕ} (hs : S ⊆ P) : ¬ 512 ∣ ∏ s ∈ S, (s + 1) := by
+    intro hd
+    have hbig := hd.trans (Finset.prod_dvd_prod_of_subset _ _ (fun s => s + 1) hs)
+    have h := mul_dvd_mul h2 hbig
+    exact not_two_pow_dvd hP (by omega) E h
+  rcases halt with h19 | h31
+  · let S : Finset ℕ := {3,5,7,19}
+    have sub : S ⊆ P := by
+      intro r hr
+      simp only [S, Finset.mem_insert, Finset.mem_singleton] at hr
+      rcases hr with rfl | rfl | rfl | rfl <;> assumption
+    have v : ∏ s ∈ S, (s+1) = 3840 := by decide +kernel
+    have u : ∏ s ∈ S, s = 1995 := by decide +kernel
+    have eq : P = S := Finset.Subset.antisymm (by
+      intro q hq
+      by_contra hn
+      apply budget (Finset.insert_subset hq sub)
+      rw [Finset.prod_insert hn, v]
+      have heven : 2 ∣ q+1 := by
+        obtain ⟨t, ht⟩ := (hP q hq).1.odd_of_ne_two (hP q hq).2
+        omega
+      exact mul_dvd_mul heven (by decide : 256 ∣ 3840)) sub
+    rw [eq,v,u] at E
+    omega
+  · have sub : ({3,5,7,31} : Finset ℕ) ⊆ P := by
+      intro r hr
+      simp only [Finset.mem_insert, Finset.mem_singleton] at hr
+      rcases hr with rfl | rfl | rfl | rfl <;> assumption
+    exact budget sub (by decide +kernel)
+
+-- When e/d is odd, every prime factor of 257^d+1 must occur in P. For
+-- d = 32, 64, 128, 256, 512 the indicated prime would reuse a divisor of
+-- 5+1 or 19+1, either directly or through 23 dividing 7681+1.
+private theorem exponent_lift {m e : ℕ} {P : Finset ℕ}
+    (hP : ∀ p ∈ P, p.Prime ∧ p ≠ 2)
+    (E : (2 ^ m + 1) * (1 + 257 ^ e) * ∏ p ∈ P, (p + 1) =
+      2 ^ (m + 1) * 257 ^ e * ∏ p ∈ P, p)
+    (h5 : 5 ∈ P) (h19 : 19 ∈ P) (h32 : 32 ∣ e) : 1024 ∣ e := by
+  have hz : Nat.Prime 257 := by norm_num
+  have hK : ∀ c : ℕ, c.Prime → c ∣ 257 ^ e → c ∈ ({257} : Finset ℕ) :=
+    fun c hc hd => Finset.mem_singleton.mpr ((Nat.prime_dvd_prime_iff_eq hc hz).mp (hc.dvd_of_dvd_pow hd))
+  obtain ⟨clos, _, unique, _, _, _, source, _⟩ := facts hP hK E
+  have no3 {q : ℕ} (ne : q ≠ 5) (hd : 3 ∣ q + 1) : q ∉ P :=
+    fun hq => ne (unique 3 Nat.prime_three (by decide) (by decide) q hq 5 h5 hd (by decide))
+  have no5 {q : ℕ} (ne : q ≠ 19) (hd : 5 ∣ q + 1) : q ∉ P :=
+    fun hq => ne (unique 5 (by norm_num) (by decide) (by decide) q hq 19 h19 hd (by decide))
+  have n7681 : 7681 ∉ P := fun hq => no3 (q := 23) (by decide) (by decide)
+    (clos 23 (by norm_num) (by decide) (by decide) 7681 hq (by decide))
+  have lift {d q : ℕ} (hd : d ∣ e) (pq : q.Prime) (q2 : q ≠ 2)
+      (q257 : q ∉ ({257} : Finset ℕ)) (out : q ∉ P) (hq : q ∣ 257 ^ d + 1) : d * 2 ∣ e := by
+    obtain ⟨k, rfl⟩ := hd
+    rcases Nat.even_or_odd k with heven | hodd
+    · obtain ⟨t, ht⟩ := heven
+      exact ⟨t, by rw [ht]; ring⟩
+    · have hpow : 257 ^ d + 1 ∣ 257 ^ (d * k) + 1 := by
+        simpa only [pow_mul, one_pow] using hodd.nat_add_dvd_pow_add_pow (257 ^ d) 1
+      exact (out (source q pq q2 q257 (by simpa only [Nat.add_comm 1] using hq.trans hpow))).elim
+  have d64 : 64 ∣ e := lift (d := 32) (q := 65537) h32 (by norm_num) (by decide) (by decide)
+    (no3 (by decide) (by decide)) (by decide +kernel)
+  have d128 : 128 ∣ e := lift (d := 64) (q := 769) d64 (by norm_num) (by decide) (by decide)
+    (no5 (by decide) (by decide)) (by decide +kernel)
+  have d256 : 256 ∣ e := lift (d := 128) (q := 7681) d128 (by norm_num) (by decide) (by decide)
+    n7681 (by decide +kernel)
+  have d512 : 512 ∣ e := lift (d := 256) (q := 25601) d256 (by norm_num) (by decide) (by decide)
+    (no3 (by decide) (by decide)) (by decide +kernel)
+  exact lift (d := 512) (q := 40961) d512 (by norm_num) (by decide) (by decide)
+    (no3 (by decide) (by decide)) (by decide +kernel)
+
 /-- The extra simple primes are at least 2223 in the 607 family and at least 920
 in the 991 family. In particular the two survivors are mutually exclusive. -/
 theorem forced_support {n : ℕ} (h : Erdos1052.IsUnitaryPerfect n)
-    (hS : ∀ p, p.Prime ∧ p ≠ 2 ∧ p ^ 2 ∣ n ↔ p = 257) (hm : 24 ≤ padicValNat 2 n)
+    (hS : ∀ p, p.Prime ∧ p ≠ 2 ∧ p ^ 2 ∣ n ↔ p = 257) (hm : 24 ≤ padicValNat 2 n ∨ padicValNat 2 n % 16 = 8)
     (h3 : 3 ∣ n) (h5 : 5 ∣ n) (h7 : 7 ∣ n) (h13 : ¬ 13 ∣ n) (halt : 19 ∣ n ∨ 31 ∣ n) :
-    19 ∣ n ∧ 31 ∣ n ∧ 223 ∣ n ∧ ((607 ∣ n ∧ ∀ r : ℕ, r.Prime → r ∣ n → r ≠ 2 → r ≠ 257 →
+    19 ∣ n ∧ 31 ∣ n ∧ 223 ∣ n ∧ (32 ∣ n.factorization 257 → 1024 ∣ n.factorization 257) ∧
+    ((607 ∣ n ∧ ∀ r : ℕ, r.Prime → r ∣ n → r ≠ 2 → r ≠ 257 →
       r ∉ ({3, 5, 7, 19, 31, 223, 607} : Finset ℕ) → 2223 ≤ r) ∨
       (991 ∣ n ∧ ∀ r : ℕ, r.Prime → r ∣ n → r ≠ 2 → r ≠ 257 →
       r ∉ ({3, 5, 7, 19, 31, 223, 991} : Finset ℕ) → 920 ≤ r)) := by
@@ -817,10 +899,16 @@ theorem forced_support {n : ℕ} (h : Erdos1052.IsUnitaryPerfect n)
   have m3 := toP (by norm_num) (by decide) (by decide) h3
   have m5 := toP (by norm_num) (by decide) (by decide) h5
   have m7 := toP (by norm_num) (by decide) (by decide) h7
-  obtain ⟨a,b,c,x⟩ := required_mem hP h257 E hm he m3 m5 m7
-    (fun hx => h13 (dvd_of_mem hx))
-    (halt.imp (toP (by norm_num) (by decide) (by decide)) (toP (by norm_num) (by decide) (by decide)))
-  refine ⟨dvd_of_mem a, dvd_of_mem b, dvd_of_mem c, ?_⟩
+  have altP := halt.imp (toP (by norm_num) (by decide) (by decide)) (toP (by norm_num) (by decide) (by decide))
+  have hlarge : 24 ≤ padicValNat 2 n := by
+    rcases hm with h | h
+    · exact h
+    by_contra! hlt
+    have heq : padicValNat 2 n = 8 := by omega
+    rw [heq] at E
+    exact exponent_two_ne_eight hP E m3 m5 m7 altP
+  obtain ⟨a,b,c,x⟩ := required_mem hP h257 E hlarge he m3 m5 m7 (fun hx => h13 (dvd_of_mem hx)) altP
+  refine ⟨dvd_of_mem a, dvd_of_mem b, dvd_of_mem c, exponent_lift hP E m5 a, ?_⟩
   rcases x with hx | hx
   · refine Or.inl ⟨dvd_of_mem hx, ?_⟩
     intro r pr hd h2 hz hr
@@ -855,28 +943,25 @@ namespace OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H2_R1_H4_R1_H4_R1_H2_R1_H3_R
 
 def H1 : Prop := ∃ A : ℕ, ∀ n : ℕ, Erdos1052.IsUnitaryPerfect n →
     (∀ p, p.Prime ∧ p ≠ 2 ∧ p ^ 2 ∣ n ↔ p = 257) →
-    n.factorization 257 % 32 = 0 → padicValNat 2 n % 16 = 8 →
+    n.factorization 257 % 1024 = 0 → padicValNat 2 n % 16 = 8 →
     3 ∣ n → 5 ∣ n → 7 ∣ n → ¬13 ∣ n → 19 ∣ n → 31 ∣ n → 223 ∣ n → 607 ∣ n →
     (∀ r : ℕ, r.Prime → r ∣ n → r ≠ 2 → r ≠ 257 →
       r ∉ ({3, 5, 7, 19, 31, 223, 607} : Finset ℕ) → 2223 ≤ r) → padicValNat 2 n ≤ A
 
 def H2 : Prop := ∃ A : ℕ, ∀ n : ℕ, Erdos1052.IsUnitaryPerfect n →
     (∀ p, p.Prime ∧ p ≠ 2 ∧ p ^ 2 ∣ n ↔ p = 257) →
-    n.factorization 257 % 32 = 0 → padicValNat 2 n % 16 = 8 →
+    n.factorization 257 % 1024 = 0 → padicValNat 2 n % 16 = 8 →
     3 ∣ n → 5 ∣ n → 7 ∣ n → ¬13 ∣ n → 19 ∣ n → 31 ∣ n → 223 ∣ n → 991 ∣ n →
     (∀ r : ℕ, r.Prime → r ∣ n → r ≠ 2 → r ≠ 257 →
       r ∉ ({3, 5, 7, 19, 31, 223, 991} : Finset ℕ) → 920 ≤ r) → padicValNat 2 n ≤ A
 
 theorem main : H1 → H2 → OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H2_R1_H4_R1_H4_R1_H2_R1_H3_R2.H2 := by
   rintro ⟨A, ha⟩ ⟨B, hb⟩
-  refine ⟨max 23 (max A B), fun n h hS he hm h3 h5 h7 h13 halt => ?_⟩
-  by_cases hlarge : 24 ≤ padicValNat 2 n
-  · obtain ⟨h19,h31,h223,cases⟩ := Support.forced_support h hS hlarge h3 h5 h7 h13 halt
-    rcases cases with ⟨h607, gap⟩ | ⟨h991, gap⟩
-    · exact (ha n h hS he hm h3 h5 h7 h13 h19 h31 h223 h607 gap).trans
-        ((le_max_left A B).trans (le_max_right 23 _))
-    · exact (hb n h hS he hm h3 h5 h7 h13 h19 h31 h223 h991 gap).trans
-        ((le_max_right A B).trans (le_max_right 23 _))
-  · exact (Nat.le_of_lt_succ (Nat.lt_of_not_ge hlarge) : padicValNat 2 n ≤ 23).trans (le_max_left _ _)
+  refine ⟨max A B, fun n h hS he hm h3 h5 h7 h13 halt => ?_⟩
+  obtain ⟨h19,h31,h223,lift,cases⟩ := Support.forced_support h hS (Or.inr hm) h3 h5 h7 h13 halt
+  have he1024 := Nat.mod_eq_zero_of_dvd (lift (Nat.dvd_of_mod_eq_zero he))
+  rcases cases with ⟨h607, gap⟩ | ⟨h991, gap⟩
+  · exact (ha n h hS he1024 hm h3 h5 h7 h13 h19 h31 h223 h607 gap).trans (le_max_left A B)
+  · exact (hb n h hS he1024 hm h3 h5 h7 h13 h19 h31 h223 h991 gap).trans (le_max_right A B)
 
 end OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H2_R1_H4_R1_H4_R1_H2_R1_H3_R2_H2_R1
