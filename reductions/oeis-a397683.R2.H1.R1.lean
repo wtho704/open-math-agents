@@ -255,6 +255,19 @@ lemma positive_of_safe_factor (liftPair : OMA.R_oeis_a397683_R2.H2) {m p : ℕ}
     exact witness
   · exact liftPair p (k+1+1) hp (by omega) (by omega) witness
 
+lemma remaining_classes_iff {p : ℕ} (hp : Odd p) :
+    ((p%5 = 2 ∨ p%5 = 3) ∧ p%8 ≠ 5) ↔
+      p%40 = 3 ∨ p%40 = 7 ∨ p%40 = 17 ∨ p%40 = 23 ∨ p%40 = 27 ∨ p%40 = 33 := by
+  have table : ∀ i : Fin 40, i.val%2 = 1 →
+      (((i.val%5 = 2 ∨ i.val%5 = 3) ∧ i.val%8 ≠ 5) ↔
+        i.val = 3 ∨ i.val = 7 ∨ i.val = 17 ∨ i.val = 23 ∨ i.val = 27 ∨ i.val = 33) := by decide
+  have h2 : p%40%2 = p%2 := Nat.mod_mod_of_dvd p (by decide)
+  have h5 : p%40%5 = p%5 := Nat.mod_mod_of_dvd p (by decide)
+  have h8 : p%40%8 = p%8 := Nat.mod_mod_of_dvd p (by decide)
+  let r : Fin 40 := ⟨p%40,Nat.mod_lt _ (by decide)⟩
+  have hr : r.val%2 = 1 := h2.trans (Nat.odd_iff.mp hp)
+  simpa only [r,h5,h8] using table r hr
+
 /-- Remaining primes congruent to two modulo five. -/
 def H1 : Prop := ∀ p : ℕ, p.Prime → 7 < p → p % 5 = 2 → p % 8 ≠ 5 → ¬(p/2).Prime →
   ∃ a : ZMod p, IsUnit a ∧ IsUnit (a+1) ∧
