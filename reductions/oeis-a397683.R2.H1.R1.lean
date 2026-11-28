@@ -432,6 +432,35 @@ theorem safe_prime_count {p q : ℕ} (hp : p.Prime) (hq : q.Prime) (hqodd : Odd 
       intro e
       exact h (last.mp (mem_erase.mp e).2)),erase_eq_of_notMem (first.not.mpr h),dc,Nat.add_zero]
 
+lemma count_five : f 5 = 1 := by
+  let : Fact (Nat.Prime 5) := ⟨Nat.prime_five⟩
+  have o2 : orderOf (2 : ZMod 5) = 4 :=
+    orderOf_eq_prime_pow (p := 2) (n := 1) (by decide) (by decide)
+  have o3 : orderOf (3 : ZMod 5) = 4 :=
+    orderOf_eq_prime_pow (p := 2) (n := 1) (by decide) (by decide)
+  have o4 : orderOf (4 : ZMod 5) = 2 := orderOf_eq_prime (by decide) (by decide)
+  rw [field_count]
+  have values : ∀ a : ZMod 5, (a ≠ 0 ∧ a+1 ≠ 0 ∧ orderOf a=orderOf (a+1)) ↔ a=2 := by
+    intro a
+    have cases : a=0 ∨ a=1 ∨ a=2 ∨ a=3 ∨ a=4 := by revert a; decide
+    rcases cases with h|h|h|h|h <;> subst a
+    · simp; decide
+    · rw [one_add_one_eq_two,orderOf_one,o2]; decide
+    · rw [show (2 : ZMod 5)+1=3 by decide,o2,o3]; decide
+    · rw [show (3 : ZMod 5)+1=4 by decide,o3,o4]; decide
+    · rw [show (4 : ZMod 5)+1=0 by decide]; simp; decide
+  simp only [values,Finset.filter_eq',Finset.mem_univ,if_true,Finset.card_singleton]
+
+/-- Unified formula for every safe prime, including 5 and 7. -/
+theorem all_safe_prime_counts {p q : ℕ} (hp : p.Prime) (hq : q.Prime) (hpq : p=2*q+1) :
+    f p + (if p%8=7 then 2 else 0) = q-1 := by
+  by_cases small : q=2
+  · subst q
+    have eq : p=5 := by omega
+    subst p
+    simpa using count_five
+  · exact safe_prime_count hp hq (hq.odd_of_ne_two small) hpq
+
 end A397683Counts
 
 -- uses note #138165
