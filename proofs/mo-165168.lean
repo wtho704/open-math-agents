@@ -1,738 +1,797 @@
 import OMAStatements.S_mo_165168
+import Mathlib
 
 /-!
-Disproof of the 3-dimensional Japanese theorem question (MO 165168)
-using the 5-vertex integer triangular bipyramid on the sphere of radius 5:
-  A = (5, 0, 0), B = (-3, 4, 0), C = (-3, -4, 0), N = (0, 0, 5), S = (0, 0, -5).
-Splitting across the equator gives 2 tetrahedra (inradius sum < 28 / 9), while
-splitting around the polar axis gives 3 tetrahedra (inradius sum > 158 / 49 > 28 / 9).
+# A cube counterexample to the three-dimensional Japanese theorem
+
+One subdivision uses the regular tetrahedron on the even-parity vertices and
+the four corner cells at the odd-parity vertices. The other uses one cell for
+each ordering of the three coordinates.
+
+We compute the inradii from the altitudes of three representative cells.
+Barycentric coordinates verify coverage and the shared faces of both
+subdivisions. Coordinate reflections and permutations transfer the inradii
+from the representatives to every cell.
 -/
 
-open scoped BigOperators RealInnerProductSpace Classical
-open Affine EuclideanGeometry OMA.S_mo_165168
+open scoped BigOperators InnerProductSpace
+open Affine AffineSubspace EuclideanGeometry
 
-namespace Mo165168Disproof
+noncomputable section
 
-noncomputable def mkPt (x y z : ℝ) : Point := WithLp.toLp 2 ![x, y, z]
+namespace CubeInradii
 
-@[simp] lemma mkPt_0 (x y z : ℝ) : mkPt x y z 0 = x := rfl
-@[simp] lemma mkPt_1 (x y z : ℝ) : mkPt x y z 1 = y := rfl
-@[simp] lemma mkPt_2 (x y z : ℝ) : mkPt x y z 2 = z := rfl
-@[simp] lemma pt_add (u v : Point) (i : Fin 3) : (u + v) i = u i + v i := rfl
-@[simp] lemma pt_smul (c : ℝ) (u : Point) (i : Fin 3) : (c • u) i = c * u i := rfl
-@[simp] lemma pt_sub (u v : Point) (i : Fin 3) : (u - v) i = u i - v i := rfl
+abbrev Point := EuclideanSpace ℝ (Fin 3)
 
-lemma inner_eq (u v : Point) : ⟪u, v⟫ = u 0 * v 0 + u 1 * v 1 + u 2 * v 2 := by
-  rw [PiLp.inner_apply, Fin.sum_univ_three]
-  simp only [RCLike.inner_apply, conj_trivial]
-  ring
+def point (x y z : ℝ) : Point := !₂[x, y, z]
 
-lemma norm_sq_eq (u : Point) : ‖u‖ ^ 2 = u 0 ^ 2 + u 1 ^ 2 + u 2 ^ 2 := by
-  rw [← real_inner_self_eq_norm_sq, inner_eq]
-  ring
+@[simp] lemma point_zero (x y z : ℝ) : point x y z 0 = x := rfl
+@[simp] lemma point_one (x y z : ℝ) : point x y z 1 = y := rfl
+@[simp] lemma point_two (x y z : ℝ) : point x y z 2 = z := rfl
 
-lemma dist_sq_eq (u v : Point) :
-    dist u v ^ 2 = (u 0 - v 0) ^ 2 + (u 1 - v 1) ^ 2 + (u 2 - v 2) ^ 2 := by
-  simp [dist_eq_norm, norm_sq_eq]
+/-- The unit corner, coordinate-order, and regular tetrahedra, respectively. -/
+def vertices (shape : Fin 3) : Fin 4 → Point :=
+  ![![point 0 0 0, point 1 0 0, point 0 1 0, point 0 0 1],
+    ![point 0 0 0, point 1 0 0, point 1 1 0, point 1 1 1],
+    ![point 0 0 0, point 0 1 1, point 1 0 1, point 1 1 0]] shape
 
-noncomputable def pA : Point := mkPt 5 0 0
-noncomputable def pB : Point := mkPt (-3) 4 0
-noncomputable def pC : Point := mkPt (-3) (-4) 0
-noncomputable def pN : Point := mkPt 0 0 5
-noncomputable def pS : Point := mkPt 0 0 (-5)
+lemma sum_coord {ι : Type*} (s : Finset ι) (v : ι → Point) (i : Fin 3) :
+    (∑ j ∈ s, v j) i = ∑ j ∈ s, v j i := by
+  classical
+  induction s using Finset.induction_on with
+  | empty => rfl
+  | @insert j s hj ih => simp [Finset.sum_insert hj, PiLp.add_apply, ih]
 
-noncomputable def verts : Finset Point := {pA, pB, pC, pN, pS}
-
-lemma coords_ne {u v : Point} (h : u 0 ≠ v 0 ∨ u 1 ≠ v 1 ∨ u 2 ≠ v 2) : u ≠ v := by
-  rintro rfl; rcases h with h | h | h <;> exact h rfl
-
-lemma p_ne_AB : pA ≠ pB := coords_ne (by norm_num [pA, pB])
-lemma p_ne_AC : pA ≠ pC := coords_ne (by norm_num [pA, pC])
-lemma p_ne_AN : pA ≠ pN := coords_ne (by norm_num [pA, pN])
-lemma p_ne_AS : pA ≠ pS := coords_ne (by norm_num [pA, pS])
-lemma p_ne_BC : pB ≠ pC := coords_ne (by norm_num [pB, pC])
-lemma p_ne_BN : pB ≠ pN := coords_ne (by norm_num [pB, pN])
-lemma p_ne_BS : pB ≠ pS := coords_ne (by norm_num [pB, pS])
-lemma p_ne_CN : pC ≠ pN := coords_ne (by norm_num [pC, pN])
-lemma p_ne_CS : pC ≠ pS := coords_ne (by norm_num [pC, pS])
-lemma p_ne_NS : pN ≠ pS := coords_ne (by norm_num [pN, pS])
-
-lemma sphere_cond :
-    ∃ (center : Point) (radius : ℝ), (verts : Set Point) ⊆ Metric.sphere center radius := by
-  refine ⟨0, 5, fun x hx => ?_⟩
-  rw [Metric.mem_sphere, dist_zero_right]
-  have hsq : ‖x‖ ^ 2 = 5 ^ 2 := by
-    simp only [verts, Finset.coe_insert, Finset.coe_singleton, Set.mem_insert_iff,
-      Set.mem_singleton_iff] at hx
-    rcases hx with rfl | rfl | rfl | rfl | rfl <;>
-      · rw [norm_sq_eq]; simp [pA, pB, pC, pN, pS]; try norm_num
-  nlinarith [norm_nonneg x]
-
-lemma mem_convexHull_range_iff {k : ℕ} (f : Fin k → Point) {x : Point} :
-    x ∈ convexHull ℝ (Set.range f) ↔
-      ∃ w : Fin k → ℝ, (∀ i, 0 ≤ w i) ∧ ∑ i, w i = 1 ∧ ∑ i, w i • f i = x := by
-  constructor
-  · intro hx
-    rw [convexHull_range_eq_exists_affineCombination] at hx
-    rcases hx with ⟨s, w, hw0, hw1, hfx⟩
-    let w' : Fin k → ℝ := fun i => if i ∈ s then w i else 0
-    refine ⟨w', fun i => by by_cases hi : i ∈ s <;> simp [w', hi]; exact hw0 i hi, ?_, ?_⟩
-    · have hs : ∑ i : Fin k, w' i = ∑ i ∈ s, w i := by
-        simp [w', Finset.sum_ite_mem, Finset.univ_inter]
-      rw [hs, hw1]
-    · have hs : ∑ i : Fin k, w' i • f i = ∑ i ∈ s, w i • f i := by
-        simp [w', Finset.sum_ite_mem, Finset.univ_inter]
-      rw [hs, ← Finset.affineCombination_eq_linear_combination s f w hw1, hfx]
-  · rintro ⟨w, hw0, hw1, hx⟩
-    exact mem_convexHull_of_exists_fintype w f hw0 hw1 (fun i => ⟨i, rfl⟩) hx
-
-lemma interior_nonempty : (interior (convexHull ℝ (verts : Set Point))).Nonempty := by
-  refine ⟨0, mem_interior_iff_mem_nhds.mpr (Metric.mem_nhds_iff.mpr ⟨1 / 2, by norm_num, fun x hx => ?_⟩)⟩
-  rw [Metric.mem_ball, dist_zero_right] at hx
-  have h0 : |x 0| < 1 / 2 := (PiLp.norm_apply_le x 0).trans_lt hx
-  have h1 : |x 1| < 1 / 2 := (PiLp.norm_apply_le x 1).trans_lt hx
-  have h2 : |x 2| < 1 / 2 := (PiLp.norm_apply_le x 2).trans_lt hx
-  rcases abs_lt.mp h0 with ⟨_, _⟩
-  rcases abs_lt.mp h1 with ⟨_, _⟩
-  rcases abs_lt.mp h2 with ⟨_, _⟩
-  let pts : Fin 5 → Point := ![pA, pB, pC, pN, pS]
-  let w : Fin 5 → ℝ := ![3 / 10 + x 0 / 8, 1 / 4 - x 0 / 16 + x 1 / 8,
-    1 / 4 - x 0 / 16 - x 1 / 8, 1 / 10 + x 2 / 10, 1 / 10 - x 2 / 10]
-  refine convexHull_mono (s := Set.range pts) ?_ ?_
-  · rintro _ ⟨i, rfl⟩
-    fin_cases i <;> simp [pts, verts]
-  · rw [mem_convexHull_range_iff]
-    refine ⟨w, fun i => ?_, ?_, ?_⟩
-    · fin_cases i <;> simp [w] <;> linarith
-    · rw [Fin.sum_univ_five]; simp [w]; ring
-    · rw [Fin.sum_univ_five]
-      ext i
-      fin_cases i <;> simp [w, pts, pA, pB, pC, pN, pS] <;> ring
-
-lemma aff_indep_of_coord_eq (pts : Fin 4 → Point)
-    (hsolve : ∀ w0 w1 w2 w3 : ℝ, w0 + w1 + w2 + w3 = 0 →
-      (w0 * pts 0 0 + w1 * pts 1 0 + w2 * pts 2 0 + w3 * pts 3 0 = 0) →
-      (w0 * pts 0 1 + w1 * pts 1 1 + w2 * pts 2 1 + w3 * pts 3 1 = 0) →
-      (w0 * pts 0 2 + w1 * pts 1 2 + w2 * pts 2 2 + w3 * pts 3 2 = 0) →
-      w0 = 0 ∧ w1 = 0 ∧ w2 = 0 ∧ w3 = 0) :
-    AffineIndependent ℝ pts := by
+lemma vertices_independent (shape : Fin 3) : AffineIndependent ℝ (vertices shape) := by
   rw [affineIndependent_iff_of_fintype]
-  intro w hw0 hwx i
-  rw [Finset.univ.weightedVSub_eq_linear_combination hw0, Fin.sum_univ_four] at hwx
-  rw [Fin.sum_univ_four] at hw0
-  have h0 := congr_arg (fun p : Point => p 0) hwx
-  have h1 := congr_arg (fun p : Point => p 1) hwx
-  have h2 := congr_arg (fun p : Point => p 2) hwx
-  simp only [pt_add, pt_smul, PiLp.zero_apply] at h0 h1 h2
-  have hs := hsolve (w 0) (w 1) (w 2) (w 3) hw0 h0 h1 h2
-  fin_cases i
-  · exact hs.1
-  · exact hs.2.1
-  · exact hs.2.2.1
-  · exact hs.2.2.2
+  intro w hsum hzero i
+  rw [Finset.weightedVSub_eq_linear_combination _ hsum] at hzero
+  have hcoord (j : Fin 3) : (∑ k, w k * vertices shape k j) = 0 := by
+    simpa [sum_coord, PiLp.smul_apply] using congrArg (fun x : Point => x j) hzero
+  have h₀ := hcoord 0
+  have h₁ := hcoord 1
+  have h₂ := hcoord 2
+  fin_cases shape <;>
+    norm_num [vertices, Fin.sum_univ_four, Matrix.cons_val_two, Matrix.cons_val_three]
+      at hsum h₀ h₁ h₂
+  all_goals
+    have hw : w 0 = 0 ∧ w 1 = 0 ∧ w 2 = 0 ∧ w 3 = 0 :=
+      ⟨by linarith, by linarith, by linarith, by linarith⟩
+    fin_cases i
+    · exact hw.1
+    · exact hw.2.1
+    · exact hw.2.2.1
+    · exact hw.2.2.2
 
-noncomputable def T1 : Tetrahedron :=
-  ⟨![pA, pB, pC, pN], aff_indep_of_coord_eq ![pA, pB, pC, pN] fun w0 w1 w2 w3 hs hx hy hz => by
-    simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val, pA, pB, pC, pN,
-      mkPt_0, mkPt_1, mkPt_2] at hx hy hz
-    exact ⟨by linarith, by linarith, by linarith, by linarith⟩⟩
+def tetrahedron (shape : Fin 3) : Simplex ℝ Point 3 :=
+  ⟨vertices shape, vertices_independent shape⟩
 
-noncomputable def T2 : Tetrahedron :=
-  ⟨![pA, pB, pC, pS], aff_indep_of_coord_eq ![pA, pB, pC, pS] fun w0 w1 w2 w3 hs hx hy hz => by
-    simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val, pA, pB, pC, pS,
-      mkPt_0, mkPt_1, mkPt_2] at hx hy hz
-    exact ⟨by linarith, by linarith, by linarith, by linarith⟩⟩
+/-- Each row gives the affine weights of a vertex's perpendicular foot. -/
+def weights (shape : Fin 3) (i : Fin 4) : Fin 4 → ℝ :=
+  ![![![0, 1 / 3, 1 / 3, 1 / 3], ![1, 0, 0, 0], ![1, 0, 0, 0], ![1, 0, 0, 0]],
+    ![![0, 1, 0, 0], ![1 / 2, 0, 1 / 2, 0], ![0, 1 / 2, 0, 1 / 2], ![0, 0, 1, 0]],
+    ![![0, 1 / 3, 1 / 3, 1 / 3], ![1 / 3, 0, 1 / 3, 1 / 3],
+      ![1 / 3, 1 / 3, 0, 1 / 3], ![1 / 3, 1 / 3, 1 / 3, 0]]] shape i
 
-noncomputable def U1 : Tetrahedron :=
-  ⟨![pN, pS, pA, pB], aff_indep_of_coord_eq ![pN, pS, pA, pB] fun w0 w1 w2 w3 hs hx hy hz => by
-    simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val, pN, pS, pA, pB,
-      mkPt_0, mkPt_1, mkPt_2] at hx hy hz
-    exact ⟨by linarith, by linarith, by linarith, by linarith⟩⟩
+def foot (shape : Fin 3) (i : Fin 4) : Point :=
+  ∑ j, weights shape i j • vertices shape j
 
-noncomputable def U2 : Tetrahedron :=
-  ⟨![pN, pS, pB, pC], aff_indep_of_coord_eq ![pN, pS, pB, pC] fun w0 w1 w2 w3 hs hx hy hz => by
-    simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val, pN, pS, pB, pC,
-      mkPt_0, mkPt_1, mkPt_2] at hx hy hz
-    exact ⟨by linarith, by linarith, by linarith, by linarith⟩⟩
+lemma sum_weights (shape : Fin 3) (i : Fin 4) : ∑ j, weights shape i j = 1 := by
+  fin_cases shape <;> fin_cases i <;>
+    norm_num [weights, Fin.sum_univ_four, Matrix.cons_val_two, Matrix.cons_val_three]
 
-noncomputable def U3 : Tetrahedron :=
-  ⟨![pN, pS, pC, pA], aff_indep_of_coord_eq ![pN, pS, pC, pA] fun w0 w1 w2 w3 hs hx hy hz => by
-    simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val, pN, pS, pC, pA,
-      mkPt_0, mkPt_1, mkPt_2] at hx hy hz
-    exact ⟨by linarith, by linarith, by linarith, by linarith⟩⟩
+lemma weight_at_vertex (shape : Fin 3) (i : Fin 4) : weights shape i i = 0 := by
+  fin_cases shape <;> fin_cases i <;> norm_num [weights]
 
-noncomputable def famT : Finset Tetrahedron := {T1, T2}
-noncomputable def famU : Finset Tetrahedron := {U1, U2, U3}
+lemma foot_in_face (shape : Fin 3) (i : Fin 4) :
+    foot shape i ∈ affineSpan ℝ (vertices shape '' ({i} : Set (Fin 4))ᶜ) := by
+  have h := affineCombination_mem_affineSpan_image (s := Finset.univ)
+    (sum_weights shape i) (s' := ({i} : Set (Fin 4))ᶜ)
+    (fun j _ hj => by
+      have hji : j = i := by simpa using hj
+      subst j
+      exact weight_at_vertex shape i) (vertices shape)
+  rw [Finset.affineCombination_eq_linear_combination _ _ _ (sum_weights shape i)] at h
+  exact h
 
-lemma T1_ne_T2 : T1 ≠ T2 := fun h => by
-  have := congr_arg (fun t : Tetrahedron => t.points 3) h
-  exact p_ne_NS this
+lemma orthogonal_to_face_vertices (shape : Fin 3) (i j : Fin 4) (hji : j ≠ i) :
+    ⟪vertices shape i - foot shape i, vertices shape j - foot shape i⟫_ℝ = 0 := by
+  fin_cases shape <;> fin_cases i <;> fin_cases j <;> first
+  | exact False.elim (hji rfl)
+  | norm_num [PiLp.inner_apply, Real.inner_apply, PiLp.sub_apply, foot, sum_coord,
+      PiLp.smul_apply, vertices, weights, Fin.sum_univ_three, Fin.sum_univ_four,
+      Matrix.cons_val_two, Matrix.cons_val_three]
 
-lemma U1_ne_U2 : U1 ≠ U2 := fun h => by
-  have := congr_arg (fun t : Tetrahedron => t.points 2) h
-  exact p_ne_AB this
+lemma altitude_foot (shape : Fin 3) (i : Fin 4) :
+    (tetrahedron shape).altitudeFoot i = foot shape i := by
+  let s := tetrahedron shape
+  have hspan : Set.range (s.faceOpposite i).points = vertices shape '' ({i} : Set (Fin 4))ᶜ :=
+    s.range_faceOpposite_points i
+  have hmem : foot shape i ∈ affineSpan ℝ (Set.range (s.faceOpposite i).points) := by
+    rw [hspan]
+    exact foot_in_face shape i
+  suffices hperp : vertices shape i - foot shape i ∈
+      (affineSpan ℝ (Set.range (s.faceOpposite i).points)).directionᗮ by
+    exact coe_orthogonalProjection_eq_iff_mem.mpr
+      ⟨hmem, by simpa [s, tetrahedron, vsub_eq_sub] using hperp⟩
+  let normal := vertices shape i - foot shape i
+  have hker : (affineSpan ℝ (Set.range (s.faceOpposite i).points)).direction ≤
+      (innerSL ℝ normal).ker := by
+    rw [hspan, direction_affineSpan, vectorSpan, Submodule.span_le]
+    rintro _ ⟨_, ⟨j, hj, rfl⟩, _, ⟨k, hk, rfl⟩, rfl⟩
+    change ⟪normal, vertices shape j - vertices shape k⟫_ℝ = 0
+    have hdiff : vertices shape j - vertices shape k =
+        (vertices shape j - foot shape i) - (vertices shape k - foot shape i) := by abel
+    rw [hdiff, inner_sub_right,
+      orthogonal_to_face_vertices shape i j (by simpa using hj),
+      orthogonal_to_face_vertices shape i k (by simpa using hk), sub_self]
+  exact (Submodule.mem_orthogonal' _ _).mpr fun _ hv => hker hv
 
-lemma U1_ne_U3 : U1 ≠ U3 := fun h => by
-  have := congr_arg (fun t : Tetrahedron => t.points 2) h
-  exact p_ne_AC this
+/-- Squared lengths of the four altitude segments. -/
+def heightSq (shape : Fin 3) (i : Fin 4) : ℝ :=
+  ![![1 / 3, 1, 1, 1], ![1, 1 / 2, 1 / 2, 1], ![4 / 3, 4 / 3, 4 / 3, 4 / 3]] shape i
 
-lemma U2_ne_U3 : U2 ≠ U3 := fun h => by
-  have := congr_arg (fun t : Tetrahedron => t.points 2) h
-  exact p_ne_BC this
+lemma height_sq (shape : Fin 3) (i : Fin 4) :
+    ((tetrahedron shape).height i) ^ 2 = heightSq shape i := by
+  rw [Simplex.height, altitude_foot, dist_eq_norm, EuclideanSpace.real_norm_sq_eq]
+  change ∑ j, ((vertices shape i - foot shape i) j) ^ 2 = heightSq shape i
+  fin_cases shape <;> fin_cases i <;>
+    norm_num [PiLp.sub_apply, foot, sum_coord, PiLp.smul_apply,
+      vertices, weights, heightSq, Fin.sum_univ_three, Fin.sum_univ_four,
+      Matrix.cons_val_two, Matrix.cons_val_three]
 
-lemma range_T1_ne_T2 : Set.range T1.points ≠ Set.range T2.points := fun h => by
-  have hmem : pN ∈ Set.range T1.points := ⟨3, rfl⟩
-  rw [h] at hmem
-  rcases hmem with ⟨i, hi⟩
-  fin_cases i
-  · exact p_ne_AN hi
-  · exact p_ne_BN hi
-  · exact p_ne_CN hi
-  · exact p_ne_NS hi.symm
+lemma inradius_formula (s : Simplex ℝ Point 3) :
+    s.inradius = (∑ i, (s.height i)⁻¹)⁻¹ := by
+  rw [s.inradius_eq_abs_inv_sum]
+  simp only [Simplex.excenterWeightsUnnorm, Finset.notMem_empty, if_false, one_mul]
+  exact abs_of_nonneg (by positivity)
 
-lemma range_U1_ne_U2 : Set.range U1.points ≠ Set.range U2.points := fun h => by
-  have hmem : pA ∈ Set.range U1.points := ⟨2, rfl⟩
-  rw [h] at hmem
-  rcases hmem with ⟨i, hi⟩
-  fin_cases i
-  · exact p_ne_AN hi.symm
-  · exact p_ne_AS hi.symm
-  · exact p_ne_AB hi.symm
-  · exact p_ne_AC hi.symm
+def inverseHeight (shape : Fin 3) (i : Fin 4) : ℝ :=
+  ![![Real.sqrt 3, 1, 1, 1], ![1, Real.sqrt 2, Real.sqrt 2, 1],
+    ![Real.sqrt 3 / 2, Real.sqrt 3 / 2, Real.sqrt 3 / 2, Real.sqrt 3 / 2]] shape i
 
-lemma range_U1_ne_U3 : Set.range U1.points ≠ Set.range U3.points := fun h => by
-  have hmem : pB ∈ Set.range U1.points := ⟨3, rfl⟩
-  rw [h] at hmem
-  rcases hmem with ⟨i, hi⟩
-  fin_cases i
-  · exact p_ne_BN hi.symm
-  · exact p_ne_BS hi.symm
-  · exact p_ne_BC hi.symm
-  · exact p_ne_AB hi
+lemma inverse_height (shape : Fin 3) (i : Fin 4) :
+    ((tetrahedron shape).height i)⁻¹ = inverseHeight shape i := by
+  have hnonneg : 0 ≤ inverseHeight shape i := by
+    fin_cases shape <;> fin_cases i <;> simp [inverseHeight] <;> positivity
+  apply (sq_eq_sq₀ (by positivity) hnonneg).mp
+  rw [inv_pow, height_sq]
+  have hs₂ := Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2)
+  have hs₃ := Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 3)
+  fin_cases shape <;> fin_cases i <;>
+    norm_num [heightSq, inverseHeight, div_pow, hs₂, hs₃]
 
-lemma range_U2_ne_U3 : Set.range U2.points ≠ Set.range U3.points := fun h => by
-  have hmem : pB ∈ Set.range U2.points := ⟨2, rfl⟩
-  rw [h] at hmem
-  rcases hmem with ⟨i, hi⟩
-  fin_cases i
-  · exact p_ne_BN hi.symm
-  · exact p_ne_BS hi.symm
-  · exact p_ne_BC hi.symm
-  · exact p_ne_AB hi
+lemma inradius_from_inverse_heights (shape : Fin 3) :
+    (tetrahedron shape).inradius =
+      (inverseHeight shape 0 + inverseHeight shape 1 + inverseHeight shape 2 + inverseHeight shape 3)⁻¹ := by
+  rw [inradius_formula]
+  change (∑ i : Fin 4, ((tetrahedron shape).height i)⁻¹)⁻¹ = _
+  rw [Fin.sum_univ_four]
+  simp only [inverse_height]
 
-lemma verts_range : (verts : Set Point) = Set.range ![pA, pB, pC, pN, pS] := by
-  ext x
-  simp only [verts, Finset.coe_insert, Finset.coe_singleton, Set.mem_insert_iff,
-    Set.mem_singleton_iff, Set.mem_range]
+lemma corner_inradius : (tetrahedron 0).inradius = (3 + Real.sqrt 3)⁻¹ := by
+  rw [inradius_from_inverse_heights]
+  change (Real.sqrt 3 + 1 + 1 + 1)⁻¹ = (3 + Real.sqrt 3)⁻¹
+  congr 1
+  ring
+
+lemma chain_inradius : (tetrahedron 1).inradius = (2 * (1 + Real.sqrt 2))⁻¹ := by
+  rw [inradius_from_inverse_heights]
+  change (1 + Real.sqrt 2 + Real.sqrt 2 + 1)⁻¹ = (2 * (1 + Real.sqrt 2))⁻¹
+  congr 1
+  ring
+
+lemma regular_inradius : (tetrahedron 2).inradius = Real.sqrt 3 / 6 := by
+  rw [inradius_from_inverse_heights]
+  change (Real.sqrt 3 / 2 + Real.sqrt 3 / 2 + Real.sqrt 3 / 2 + Real.sqrt 3 / 2)⁻¹ =
+    Real.sqrt 3 / 6
+  have hs : 0 < Real.sqrt 3 := Real.sqrt_pos.2 (by norm_num)
+  have hsum : Real.sqrt 3 / 2 + Real.sqrt 3 / 2 + Real.sqrt 3 / 2 + Real.sqrt 3 / 2 =
+      2 * Real.sqrt 3 := by ring
+  rw [hsum]
+  field_simp
+  nlinarith [Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 3)]
+
+/-- The regular cell and four corner cells have a smaller inradius sum than
+the six coordinate-order cells. -/
+theorem reference_totals_differ :
+    (tetrahedron 2).inradius + 4 * (tetrahedron 0).inradius <
+      6 * (tetrahedron 1).inradius := by
+  rw [regular_inradius, corner_inradius, chain_inradius]
+  have hfive : Real.sqrt 3 / 6 + 4 * (3 + Real.sqrt 3)⁻¹ = 2 - Real.sqrt 3 / 2 := by
+    have h : 3 + Real.sqrt 3 ≠ 0 := by positivity
+    field_simp
+    nlinarith [Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 3)]
+  have hsix : 6 * (2 * (1 + Real.sqrt 2))⁻¹ = 3 * (Real.sqrt 2 - 1) := by
+    have h : 1 + Real.sqrt 2 ≠ 0 := by positivity
+    field_simp
+    nlinarith [Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2)]
+  rw [hfive, hsix]
+  have h₂ : (7 / 5 : ℝ) < Real.sqrt 2 := by
+    by_contra! h
+    have hsq := mul_le_mul h h (Real.sqrt_nonneg 2) (by norm_num : (0 : ℝ) ≤ 7 / 5)
+    nlinarith [Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 2)]
+  have h₃ : (8 / 5 : ℝ) < Real.sqrt 3 := by
+    by_contra! h
+    have hsq := mul_le_mul h h (Real.sqrt_nonneg 3) (by norm_num : (0 : ℝ) ≤ 8 / 5)
+    nlinarith [Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 3)]
+  linarith
+
+end CubeInradii
+
+namespace CubeSubdivision
+
+open CubeInradii (Point point sum_coord)
+
+def cubeVertex (i : Fin 8) : Point :=
+  match i.val with
+  | 0 => point 0 0 0
+  | 1 => point 1 0 0
+  | 2 => point 0 1 0
+  | 3 => point 1 1 0
+  | 4 => point 0 0 1
+  | 5 => point 1 0 1
+  | 6 => point 0 1 1
+  | _ => point 1 1 1
+
+def fiveIndices (cell : Fin 5) : Fin 4 → Fin 8 :=
+  ![![0, 6, 5, 3], ![1, 0, 3, 5], ![2, 3, 0, 6], ![4, 5, 6, 0], ![7, 6, 5, 3]] cell
+
+def sixIndices (cell : Fin 6) : Fin 4 → Fin 8 :=
+  ![![0, 1, 3, 7], ![0, 1, 5, 7], ![0, 2, 3, 7],
+    ![0, 2, 6, 7], ![0, 4, 5, 7], ![0, 4, 6, 7]] cell
+
+def five (cell : Fin 5) : Fin 4 → Point := cubeVertex ∘ fiveIndices cell
+
+def six (cell : Fin 6) : Fin 4 → Point := cubeVertex ∘ sixIndices cell
+
+def fiveWeights (p : Point) (cell : Fin 5) : Fin 4 → ℝ :=
+  let x := p 0
+  let y := p 1
+  let z := p 2
+  ![![1 - (x + y + z) / 2, (y + z - x) / 2, (x + z - y) / 2, (x + y - z) / 2],
+    ![x - y - z, 1 - x, y, z],
+    ![y - x - z, x, 1 - y, z],
+    ![z - x - y, x, y, 1 - z],
+    ![x + y + z - 2, 1 - x, 1 - y, 1 - z]] cell
+
+def sixWeights (p : Point) (cell : Fin 6) : Fin 4 → ℝ :=
+  let x := p 0
+  let y := p 1
+  let z := p 2
+  ![![1 - x, x - y, y - z, z],
+    ![1 - x, x - z, z - y, y],
+    ![1 - y, y - x, x - z, z],
+    ![1 - y, y - z, z - x, x],
+    ![1 - z, z - x, x - y, y],
+    ![1 - z, z - y, y - x, x]] cell
+
+def cubeBox : Set Point := {p | ∀ i, p i ∈ Set.Icc 0 1}
+
+lemma coord_cases (i : Fin 3) : i = 0 ∨ i = 1 ∨ i = 2 := by
+  fin_cases i <;> decide
+
+lemma box_of_coords {x y z : ℝ} (hx : x ∈ Set.Icc 0 1)
+    (hy : y ∈ Set.Icc 0 1) (hz : z ∈ Set.Icc 0 1) :
+    point x y z ∈ cubeBox := by
+  intro i
+  rcases coord_cases i with rfl | rfl | rfl
+  · exact hx
+  · exact hy
+  · exact hz
+
+lemma cubeBox_convex : Convex ℝ cubeBox := by
+  intro p hp q hq a b ha hb hab i
+  have hpi := hp i
+  have hqi := hq i
+  change 0 ≤ a * p i + b * q i ∧ a * p i + b * q i ≤ 1
+  exact ⟨add_nonneg (mul_nonneg ha hpi.1) (mul_nonneg hb hqi.1), by
+    simpa [hab] using add_le_add (mul_le_mul_of_nonneg_left hpi.2 ha)
+      (mul_le_mul_of_nonneg_left hqi.2 hb)⟩
+
+lemma cube_hull_in_box : convexHull ℝ (Set.range cubeVertex) ⊆ cubeBox := by
+  refine convexHull_min ?_ cubeBox_convex
+  rintro _ ⟨j, rfl⟩
+  fin_cases j <;> apply box_of_coords <;> norm_num [Set.mem_Icc]
+
+lemma mem_hull_of_weights (p : Point) (v : Fin 4 → Point) (w : Fin 4 → ℝ)
+    (hnonneg : ∀ i, 0 ≤ w i) (hweight : ∑ i, w i = 1)
+    (hpoint : ∑ i, w i • v i = p) :
+    p ∈ convexHull ℝ (Set.range v) := by
+  have h := affineCombination_mem_convexHull (s := Finset.univ) (v := v)
+    (fun i _ => hnonneg i) hweight
+  rwa [Finset.affineCombination_eq_linear_combination _ _ _ hweight, hpoint] at h
+
+lemma five_weights_sum (p : Point) (cell : Fin 5) :
+    ∑ i, fiveWeights p cell i = 1 := by
+  fin_cases cell <;>
+    simp [fiveWeights, Fin.sum_univ_four, Matrix.cons_val_two, Matrix.cons_val_three,
+      Matrix.cons_val_four] <;> ring
+
+lemma six_weights_sum (p : Point) (cell : Fin 6) :
+    ∑ i, sixWeights p cell i = 1 := by
+  fin_cases cell <;>
+    simp [sixWeights, Fin.sum_univ_four, Matrix.cons_val_two, Matrix.cons_val_three,
+      Matrix.cons_val_four, Matrix.cons_val]
+
+lemma five_weights_point (p : Point) (cell : Fin 5) :
+    ∑ i, fiveWeights p cell i • five cell i = p := by
+  ext d
+  rcases coord_cases d with rfl | rfl | rfl <;> fin_cases cell <;>
+    norm_num [fiveWeights, five, fiveIndices, cubeVertex, sum_coord, PiLp.smul_apply,
+      Fin.sum_univ_four, Matrix.cons_val_two, Matrix.cons_val_three,
+      Matrix.cons_val_four, Matrix.cons_val] <;> ring
+
+lemma six_weights_point (p : Point) (cell : Fin 6) :
+    ∑ i, sixWeights p cell i • six cell i = p := by
+  ext d
+  rcases coord_cases d with rfl | rfl | rfl <;> fin_cases cell <;>
+    norm_num [sixWeights, six, sixIndices, cubeVertex, sum_coord, PiLp.smul_apply,
+      Fin.sum_univ_four, Matrix.cons_val_two, Matrix.cons_val_three,
+      Matrix.cons_val_four, Matrix.cons_val]
+
+lemma five_nonnegative (p : Point) (hp : p ∈ cubeBox) :
+    ∃ cell, ∀ i, 0 ≤ fiveWeights p cell i := by
+  have hx := hp 0
+  have hy := hp 1
+  have hz := hp 2
+  refine ⟨if p 0 > p 1 + p 2 then 1 else if p 1 > p 0 + p 2 then 2
+    else if p 2 > p 0 + p 1 then 3 else if p 0 + p 1 + p 2 > 2 then 4 else 0, ?_⟩
+  split_ifs <;> intro i <;> fin_cases i <;>
+    simp [fiveWeights, Matrix.cons_val_two, Matrix.cons_val_three, Matrix.cons_val_four] <;>
+    linarith [hx.1, hx.2, hy.1, hy.2, hz.1, hz.2]
+
+lemma six_nonnegative (p : Point) (hp : p ∈ cubeBox) :
+    ∃ cell, ∀ i, 0 ≤ sixWeights p cell i := by
+  have hx := hp 0
+  have hy := hp 1
+  have hz := hp 2
+  refine ⟨if p 1 ≤ p 0 then
+      (if p 2 ≤ p 1 then 0 else if p 2 ≤ p 0 then 1 else 4)
+    else (if p 2 ≤ p 0 then 2 else if p 2 ≤ p 1 then 3 else 5), ?_⟩
+  split_ifs <;> intro i <;> fin_cases i <;>
+    simp [sixWeights, Matrix.cons_val_two, Matrix.cons_val_three, Matrix.cons_val_four,
+      Matrix.cons_val] <;> linarith [hx.1, hx.2, hy.1, hy.2, hz.1, hz.2]
+
+theorem five_cover_cube :
+    (⋃ cell, convexHull ℝ (Set.range (five cell))) = convexHull ℝ (Set.range cubeVertex) := by
+  refine Set.Subset.antisymm (Set.iUnion_subset fun cell => convexHull_mono ?_) ?_
+  · rintro _ ⟨j, rfl⟩
+    exact Set.mem_range_self _
+  · intro p hp
+    obtain ⟨cell, hcell⟩ := five_nonnegative p (cube_hull_in_box hp)
+    exact Set.mem_iUnion.2 ⟨cell, mem_hull_of_weights p _ _ hcell (five_weights_sum p cell)
+      (five_weights_point p cell)⟩
+
+theorem six_cover_cube :
+    (⋃ cell, convexHull ℝ (Set.range (six cell))) = convexHull ℝ (Set.range cubeVertex) := by
+  refine Set.Subset.antisymm (Set.iUnion_subset fun cell => convexHull_mono ?_) ?_
+  · rintro _ ⟨j, rfl⟩
+    exact Set.mem_range_self _
+  · intro p hp
+    obtain ⟨cell, hcell⟩ := six_nonnegative p (cube_hull_in_box hp)
+    exact Set.mem_iUnion.2 ⟨cell, mem_hull_of_weights p _ _ hcell (six_weights_sum p cell)
+      (six_weights_point p cell)⟩
+
+end CubeSubdivision
+
+
+namespace CubeSubdivision
+
+open CubeInradii (Point point)
+
+lemma independent_of_coordinates (v : Fin 4 → Point) (coord : Point → Fin 4 → ℝ)
+    (hsum : ∀ p, ∑ j, coord p j = 1) (hpoint : ∀ p, ∑ j, coord p j • v j = p) :
+    AffineIndependent ℝ v := by
+  have hspan : affineSpan ℝ (Set.range v) = ⊤ := by
+    apply top_unique
+    intro p _
+    have hp := affineCombination_mem_affineSpan (s := Finset.univ) (hsum p) v
+    rwa [Finset.affineCombination_eq_linear_combination _ _ _ (hsum p), hpoint p] at hp
+  rw [affineIndependent_iff_finrank_vectorSpan_eq ℝ v (n := 3) (by decide),
+    ← direction_affineSpan, hspan, direction_top]
+  simp
+
+lemma five_independent (c : Fin 5) : AffineIndependent ℝ (five c) :=
+  independent_of_coordinates _ (fun p => fiveWeights p c)
+    (fun p => five_weights_sum p c) (fun p => five_weights_point p c)
+
+lemma six_independent (c : Fin 6) : AffineIndependent ℝ (six c) :=
+  independent_of_coordinates _ (fun p => sixWeights p c)
+    (fun p => six_weights_sum p c) (fun p => six_weights_point p c)
+
+lemma nonnegative_of_mem_hull {v : Fin 4 → Point} (hv : AffineIndependent ℝ v)
+    {p : Point} {w : Fin 4 → ℝ} (hsum : ∑ j, w j = 1)
+    (hpoint : ∑ j, w j • v j = p) (hp : p ∈ convexHull ℝ (Set.range v)) :
+    ∀ j, 0 ≤ w j := by
+  classical
+  rw [convexHull_range_eq_exists_affineCombination] at hp
+  obtain ⟨s, u, hu, hsu, hup⟩ := hp
+  let padded := (s : Set (Fin 4)).indicator u
+  have hpad : ∑ j, padded j = 1 := by
+    rw [Finset.sum_indicator_subset _ (Finset.subset_univ s)]
+    exact hsu
+  have hsame : Finset.univ.affineCombination ℝ v w =
+      Finset.univ.affineCombination ℝ v padded := by
+    rw [Finset.affineCombination_eq_linear_combination _ _ _ hsum, hpoint]
+    change p = (Finset.univ : Finset (Fin 4)).affineCombination ℝ v ((s : Set (Fin 4)).indicator u)
+    rw [← Finset.affineCombination_indicator_subset _ _ (Finset.subset_univ s)]
+    exact hup.symm
+  have heq := (affineIndependent_iff_eq_of_fintype_affineCombination_eq ℝ v).mp hv
+    w padded hsum hpad hsame
+  rw [heq]
+  intro j
+  by_cases hj : j ∈ s
+  · simpa [padded, hj] using hu j hj
+  · simp [padded, hj]
+
+/-- A convex combination supported on common vertices belongs to their hull. -/
+lemma mem_shared_hull {v u : Fin 4 → Point} {p : Point} {w : Fin 4 → ℝ}
+    (hsum : ∑ j, w j = 1) (hpoint : ∑ j, w j • v j = p) (hnonneg : ∀ j, 0 ≤ w j)
+    (hzero : ∀ j, v j ∉ Set.range u → w j = 0) :
+    p ∈ convexHull ℝ (Set.range v ∩ Set.range u) := by
+  classical
+  let shared := (Finset.univ : Finset (Fin 4)).filter fun j => v j ∈ Set.range u
+  have hsum' : ∑ j ∈ shared, w j = 1 := by
+    rw [Finset.sum_subset (Finset.subset_univ shared)]
+    · exact hsum
+    · intro j _ hj
+      exact hzero j (by simpa [shared] using hj)
+  have hpoint' : ∑ j ∈ shared, w j • v j = p := by
+    rw [Finset.sum_subset (Finset.subset_univ shared)]
+    · exact hpoint
+    · intro j _ hj
+      rw [hzero j (by simpa [shared] using hj), zero_smul]
+  have h := shared.centerMass_mem_convexHull (s := Set.range v ∩ Set.range u)
+    (fun j _ => hnonneg j) (hsum'.symm ▸ zero_lt_one) (fun j hj =>
+      ⟨Set.mem_range_self j, (Finset.mem_filter.mp hj).2⟩)
+  simpa [Finset.centerMass, hsum', hpoint'] using h
+
+set_option maxHeartbeats 16000000 in
+lemma five_weights_on_shared (p : Point) (a b : Fin 5) (i : Fin 4)
+    (ha : ∀ j, 0 ≤ fiveWeights p a j) (hb : ∀ j, 0 ≤ fiveWeights p b j)
+    (hnot : ∀ j, fiveIndices a i ≠ fiveIndices b j) :
+    fiveWeights p a i = 0 := by
+  have a₀ := ha 0
+  have a₁ := ha 1
+  have a₂ := ha 2
+  have a₃ := ha 3
+  have b₀ := hb 0
+  have b₁ := hb 1
+  have b₂ := hb 2
+  have b₃ := hb 3
+  have hn := And.intro (hnot 0) (And.intro (hnot 1) (And.intro (hnot 2) (hnot 3)))
+  fin_cases a <;> fin_cases b <;> fin_cases i <;>
+    norm_num [fiveIndices, Matrix.cons_val, Matrix.cons_val_two, Matrix.cons_val_three,
+      Matrix.cons_val_four, Fin.ext_iff] at hn <;>
+    norm_num [fiveWeights, Matrix.cons_val, Matrix.cons_val_two, Matrix.cons_val_three,
+      Matrix.cons_val_four] at a₀ a₁ a₂ a₃ b₀ b₁ b₂ b₃ ⊢ <;>
+    linarith only [a₀, a₁, a₂, a₃, b₀, b₁, b₂, b₃]
+
+set_option maxHeartbeats 16000000 in
+lemma six_weights_on_shared (p : Point) (a b : Fin 6) (i : Fin 4)
+    (ha : ∀ j, 0 ≤ sixWeights p a j) (hb : ∀ j, 0 ≤ sixWeights p b j)
+    (hnot : ∀ j, sixIndices a i ≠ sixIndices b j) :
+    sixWeights p a i = 0 := by
+  have a₀ := ha 0
+  have a₁ := ha 1
+  have a₂ := ha 2
+  have a₃ := ha 3
+  have b₀ := hb 0
+  have b₁ := hb 1
+  have b₂ := hb 2
+  have b₃ := hb 3
+  have hn := And.intro (hnot 0) (And.intro (hnot 1) (And.intro (hnot 2) (hnot 3)))
+  fin_cases a <;> fin_cases b <;> fin_cases i <;>
+    norm_num [sixIndices, Matrix.cons_val, Matrix.cons_val_two, Matrix.cons_val_three,
+      Matrix.cons_val_four, Fin.ext_iff] at hn <;>
+    norm_num [sixWeights, Matrix.cons_val, Matrix.cons_val_two, Matrix.cons_val_three,
+      Matrix.cons_val_four] at a₀ a₁ a₂ a₃ b₀ b₁ b₂ b₃ ⊢ <;>
+    linarith only [a₀, a₁, a₂, a₃, b₀, b₁, b₂, b₃]
+
+theorem five_meet_in_face (a b : Fin 5) :
+    convexHull ℝ (Set.range (five a)) ∩ convexHull ℝ (Set.range (five b)) =
+      convexHull ℝ (Set.range (five a) ∩ Set.range (five b)) := by
+  refine Set.Subset.antisymm ?_ (Set.subset_inter
+    (convexHull_mono Set.inter_subset_left) (convexHull_mono Set.inter_subset_right))
+  rintro p ⟨ha, hb⟩
+  have hna := nonnegative_of_mem_hull (five_independent a) (five_weights_sum p a)
+    (five_weights_point p a) ha
+  have hnb := nonnegative_of_mem_hull (five_independent b) (five_weights_sum p b)
+    (five_weights_point p b) hb
+  apply mem_shared_hull (five_weights_sum p a) (five_weights_point p a) hna
+  intro i hi
+  apply five_weights_on_shared p a b i hna hnb
+  intro j hj
+  exact hi ⟨j, congrArg cubeVertex hj.symm⟩
+
+theorem six_meet_in_face (a b : Fin 6) :
+    convexHull ℝ (Set.range (six a)) ∩ convexHull ℝ (Set.range (six b)) =
+      convexHull ℝ (Set.range (six a) ∩ Set.range (six b)) := by
+  refine Set.Subset.antisymm ?_ (Set.subset_inter
+    (convexHull_mono Set.inter_subset_left) (convexHull_mono Set.inter_subset_right))
+  rintro p ⟨ha, hb⟩
+  have hna := nonnegative_of_mem_hull (six_independent a) (six_weights_sum p a)
+    (six_weights_point p a) ha
+  have hnb := nonnegative_of_mem_hull (six_independent b) (six_weights_sum p b)
+    (six_weights_point p b) hb
+  apply mem_shared_hull (six_weights_sum p a) (six_weights_point p a) hna
+  intro i hi
+  apply six_weights_on_shared p a b i hna hnb
+  intro j hj
+  exact hi ⟨j, congrArg cubeVertex hj.symm⟩
+
+end CubeSubdivision
+
+
+namespace CubeSubdivision
+
+open CubeInradii (Point point)
+
+def fiveSimplex (c : Fin 5) : Simplex ℝ Point 3 := ⟨five c, five_independent c⟩
+
+def sixSimplex (c : Fin 6) : Simplex ℝ Point 3 := ⟨six c, six_independent c⟩
+
+lemma cube_vertex_bit (v : Fin 8) (d : Fin 3) :
+    cubeVertex v d = 0 ∨ cubeVertex v d = 1 := by
+  fin_cases v <;> rcases coord_cases d with rfl | rfl | rfl <;>
+    first | exact Or.inl rfl | exact Or.inr rfl
+
+/-- Negate the coordinates whose corner coordinate is one. -/
+def reflectLinear (v : Fin 8) : Point →ₗᵢ[ℝ] Point where
+  toLinearMap :=
+    { toFun := fun x => WithLp.toLp 2 fun d => (1 - 2 * cubeVertex v d) * x d
+      map_add' := by
+        intro x y
+        ext d
+        change (1 - 2 * cubeVertex v d) * (x d + y d) =
+          (1 - 2 * cubeVertex v d) * x d + (1 - 2 * cubeVertex v d) * y d
+        ring
+      map_smul' := by
+        intro t x
+        ext d
+        change (1 - 2 * cubeVertex v d) * (t * x d) = t * ((1 - 2 * cubeVertex v d) * x d)
+        ring }
+  norm_map' x := by
+    apply (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).mp
+    simp only [EuclideanSpace.real_norm_sq_eq]
+    apply Finset.sum_congr rfl
+    intro d _
+    change ((1 - 2 * cubeVertex v d) * x d) ^ 2 = (x d) ^ 2
+    rcases cube_vertex_bit v d with h | h <;> rw [h] <;> ring
+
+def reflectIntoCorner (v : Fin 8) : Point →ᵃⁱ[ℝ] Point :=
+  (AffineIsometryEquiv.vaddConst ℝ (cubeVertex v)).toAffineIsometry.comp
+    (reflectLinear v).toAffineIsometry
+
+lemma reflectIntoCorner_coord (v : Fin 8) (x : Point) (d : Fin 3) :
+    reflectIntoCorner v x d = (1 - 2 * cubeVertex v d) * x d + cubeVertex v d := rfl
+
+def axisOrder (c : Fin 6) : Fin 3 ≃ Fin 3 :=
+  ![Equiv.refl (Fin 3), Equiv.swap 1 2, Equiv.swap 0 1,
+    (Equiv.swap 0 1).trans (Equiv.swap 0 2), (Equiv.swap 0 2).trans (Equiv.swap 0 1),
+    Equiv.swap 0 2] c
+
+def permuteAxes (c : Fin 6) : Point →ᵃⁱ[ℝ] Point :=
+  (LinearIsometryEquiv.piLpCongrLeft 2 ℝ ℝ (axisOrder c)).toLinearIsometry.toAffineIsometry
+
+lemma six_isometric_to_chain (c : Fin 6) :
+    sixSimplex c = (CubeInradii.tetrahedron 1).map
+      (permuteAxes c).toAffineMap (permuteAxes c).injective := by
+  apply Simplex.ext
+  intro i
+  ext d
+  fin_cases c <;> fin_cases i <;> fin_cases d <;> rfl
+
+lemma five_isometric_to_corner (c : Fin 5) (hc : c ≠ 0) :
+    fiveSimplex c = (CubeInradii.tetrahedron 0).map
+      (reflectIntoCorner (fiveIndices c 0)).toAffineMap (reflectIntoCorner (fiveIndices c 0)).injective := by
+  apply Simplex.ext
+  intro i
+  ext d
+  change five c i d =
+    reflectIntoCorner (fiveIndices c 0) (CubeInradii.vertices 0 i) d
+  rw [reflectIntoCorner_coord]
+  fin_cases c
+  · exact (hc rfl).elim
+  all_goals
+    fin_cases i <;> rcases coord_cases d with rfl | rfl | rfl <;>
+      norm_num [five, fiveIndices, cubeVertex, CubeInradii.vertices, Matrix.cons_val,
+        Matrix.cons_val_two, Matrix.cons_val_three, Matrix.cons_val_four]
+
+lemma five_regular_cell : fiveSimplex 0 = CubeInradii.tetrahedron 2 := by
+  apply Simplex.ext
+  intro i
+  fin_cases i <;> rfl
+
+lemma five_cell_inradius (c : Fin 5) :
+    (fiveSimplex c).inradius = if c = 0 then (CubeInradii.tetrahedron 2).inradius
+      else (CubeInradii.tetrahedron 0).inradius := by
+  split_ifs with hc
+  · subst c
+    rw [five_regular_cell]
+  · rw [five_isometric_to_corner c hc, Simplex.inradius_map]
+
+lemma six_cell_inradius (c : Fin 6) :
+    (sixSimplex c).inradius = (CubeInradii.tetrahedron 1).inradius := by
+  rw [six_isometric_to_chain, Simplex.inradius_map]
+
+end CubeSubdivision
+
+
+namespace CubeSubdivision
+
+open scoped Classical
+open CubeInradii (Point point)
+open OMA.S_mo_165168 (IsTetrahedralization region)
+
+lemma cube_vertex_injective : Function.Injective cubeVertex := by
+  intro a b h
+  have hz := And.intro (congrArg (fun p : Point => p 0) h)
+    (And.intro (congrArg (fun p : Point => p 1) h) (congrArg (fun p : Point => p 2) h))
+  fin_cases a <;> fin_cases b <;> first | rfl | norm_num [cubeVertex] at hz
+
+lemma indexed_ranges_injective {ι : Type*} (I : ι → Fin 4 → Fin 8)
+    (hI : Function.Injective fun a => Finset.univ.image (I a)) :
+    Function.Injective fun a => Set.range (cubeVertex ∘ I a) := by
+  have subset_of_range_eq (a b : ι) (h : Set.range (cubeVertex ∘ I a) = Set.range (cubeVertex ∘ I b)) :
+      Finset.univ.image (I a) ⊆ Finset.univ.image (I b) := by
+    intro k hk
+    obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp hk
+    have hm : (cubeVertex ∘ I a) i ∈ Set.range (cubeVertex ∘ I b) := by
+      rw [← h]
+      exact Set.mem_range_self i
+    obtain ⟨j, hj⟩ := hm
+    exact Finset.mem_image.mpr ⟨j, Finset.mem_univ _, cube_vertex_injective hj⟩
+  intro a b h
+  apply hI
+  exact Finset.Subset.antisymm (subset_of_range_eq a b h) (subset_of_range_eq b a h.symm)
+
+lemma five_index_sets_distinct :
+    ∀ a b : Fin 5, Finset.univ.image (fiveIndices a) = Finset.univ.image (fiveIndices b) → a = b := by
+  decide +kernel
+
+lemma six_index_sets_distinct :
+    ∀ a b : Fin 6, Finset.univ.image (sixIndices a) = Finset.univ.image (sixIndices b) → a = b := by
+  decide +kernel
+
+lemma five_ranges_distinct : Function.Injective fun a => Set.range (fiveSimplex a).points :=
+  indexed_ranges_injective fiveIndices (fun a b => five_index_sets_distinct a b)
+
+lemma six_ranges_distinct : Function.Injective fun a => Set.range (sixSimplex a).points :=
+  indexed_ranges_injective sixIndices (fun a b => six_index_sets_distinct a b)
+
+def cubeVertices : Finset Point := by
+  classical
+  exact Finset.univ.image cubeVertex
+
+lemma cube_vertices_range : (cubeVertices : Set Point) = Set.range cubeVertex := by
+  ext p
+  simp [cubeVertices]
+
+def cubeCenter : Point := point (1 / 2) (1 / 2) (1 / 2)
+
+lemma center_coord (d : Fin 3) : cubeCenter d = 1 / 2 := by
+  rcases coord_cases d with rfl | rfl | rfl <;> rfl
+
+lemma cube_cospherical :
+    ∃ (center : Point) (radius : ℝ), (cubeVertices : Set Point) ⊆ Metric.sphere center radius := by
+  refine ⟨cubeCenter, Real.sqrt 3 / 2, ?_⟩
+  rw [cube_vertices_range]
+  rintro _ ⟨v, rfl⟩
+  rw [Metric.mem_sphere, dist_eq_norm]
+  apply (sq_eq_sq₀ (norm_nonneg _) (by positivity)).mp
+  rw [EuclideanSpace.real_norm_sq_eq]
+  have hs (d : Fin 3) : ((cubeVertex v - cubeCenter) d) ^ 2 = (1 / 4 : ℝ) := by
+    rcases cube_vertex_bit v d with h | h <;> norm_num [PiLp.sub_apply, h, center_coord]
+  simp_rw [hs]
+  norm_num [Fin.sum_univ_three, div_pow, Real.sq_sqrt (by norm_num : (0 : ℝ) ≤ 3)]
+
+lemma box_in_cube_hull : cubeBox ⊆ convexHull ℝ (Set.range cubeVertex) := by
+  intro p hp
+  obtain ⟨c, hc⟩ := five_nonnegative p hp
+  rw [← five_cover_cube]
+  exact Set.mem_iUnion.mpr ⟨c, mem_hull_of_weights p _ _ hc (five_weights_sum p c)
+    (five_weights_point p c)⟩
+
+lemma cube_full_dimensional : (interior (convexHull ℝ (cubeVertices : Set Point))).Nonempty := by
+  rw [cube_vertices_range]
+  let openBox : Set Point := ⋂ d : Fin 3, (fun p : Point => p d) ⁻¹' Set.Ioo 0 1
+  have hopen : IsOpen openBox :=
+    isOpen_iInter_of_finite fun d =>
+      isOpen_Ioo.preimage (PiLp.continuous_apply 2 (fun _ : Fin 3 => ℝ) d)
+  have hsub : openBox ⊆ cubeBox := by
+    intro p hp d
+    have hd : p d ∈ Set.Ioo (0 : ℝ) 1 := Set.mem_iInter.mp hp d
+    exact ⟨hd.1.le, hd.2.le⟩
+  refine ⟨cubeCenter, mem_interior.mpr ⟨openBox, hsub.trans box_in_cube_hull, hopen, ?_⟩⟩
+  apply Set.mem_iInter.mpr
+  intro d
+  change cubeCenter d ∈ Set.Ioo (0 : ℝ) 1
+  norm_num [center_coord, Set.mem_Ioo]
+
+lemma tetrahedralization_of_cells {ι : Type*} [Fintype ι] (cells : ι → Simplex ℝ Point 3)
+    (hvertices : ∀ c, Set.range (cells c).points ⊆ (cubeVertices : Set Point))
+    (hcover : (⋃ c, convexHull ℝ (Set.range (cells c).points)) =
+      convexHull ℝ (cubeVertices : Set Point))
+    (hsets : Function.Injective fun c => Set.range (cells c).points)
+    (hfaces : ∀ a b, convexHull ℝ (Set.range (cells a).points) ∩
+        convexHull ℝ (Set.range (cells b).points) =
+          convexHull ℝ (Set.range (cells a).points ∩ Set.range (cells b).points)) :
+    IsTetrahedralization cubeVertices (Finset.univ.image cells) := by
+  classical
   constructor
-  · rintro (rfl | rfl | rfl | rfl | rfl)
-    · exact ⟨0, rfl⟩
-    · exact ⟨1, rfl⟩
-    · exact ⟨2, rfl⟩
-    · exact ⟨3, rfl⟩
-    · exact ⟨4, rfl⟩
-  · rintro ⟨i, rfl⟩
-    fin_cases i <;> simp
-
-lemma mem_verts_convexHull_iff {x : Point} :
-    x ∈ convexHull ℝ (verts : Set Point) ↔
-      ∃ wA wB wC wN wS : ℝ, 0 ≤ wA ∧ 0 ≤ wB ∧ 0 ≤ wC ∧ 0 ≤ wN ∧ 0 ≤ wS ∧
-        wA + wB + wC + wN + wS = 1 ∧
-        wA • pA + wB • pB + wC • pC + wN • pN + wS • pS = x := by
-  rw [verts_range, mem_convexHull_range_iff]
+  · intro t ht
+    obtain ⟨c, _, rfl⟩ := Finset.mem_image.mp ht
+    exact hvertices c
   constructor
-  · rintro ⟨w, hw0, hw1, hx⟩
-    refine ⟨w 0, w 1, w 2, w 3, w 4, hw0 0, hw0 1, hw0 2, hw0 3, hw0 4, ?_, ?_⟩
-    · rw [Fin.sum_univ_five] at hw1; linarith
-    · rw [Fin.sum_univ_five] at hx; simpa [add_assoc] using hx
-  · rintro ⟨wA, wB, wC, wN, wS, hA, hB, hC, hN, hS, hs, hx⟩
-    refine ⟨![wA, wB, wC, wN, wS], fun i => by fin_cases i <;> assumption, ?_, ?_⟩
-    · rw [Fin.sum_univ_five]; simpa [add_assoc] using hs
-    · rw [Fin.sum_univ_five]; simpa [add_assoc] using hx
+  · have hu : (⋃ t ∈ Finset.univ.image cells, region t) =
+        ⋃ c, convexHull ℝ (Set.range (cells c).points) := by
+      ext p
+      constructor
+      · intro hp
+        obtain ⟨t, ht⟩ := Set.mem_iUnion.mp hp
+        obtain ⟨hs, hm⟩ := Set.mem_iUnion.mp ht
+        obtain ⟨c, _, rfl⟩ := Finset.mem_image.mp hs
+        exact Set.mem_iUnion.mpr ⟨c, hm⟩
+      · intro hp
+        obtain ⟨c, hc⟩ := Set.mem_iUnion.mp hp
+        exact Set.mem_iUnion.mpr ⟨cells c, Set.mem_iUnion.mpr
+          ⟨Finset.mem_image.mpr ⟨c, Finset.mem_univ _, rfl⟩, hc⟩⟩
+    exact hu.trans hcover
+  · intro t ht u hu hne
+    obtain ⟨a, _, rfl⟩ := Finset.mem_image.mp ht
+    obtain ⟨b, _, rfl⟩ := Finset.mem_image.mp hu
+    exact ⟨fun eq => hne (congrArg cells (hsets eq)), hfaces a b⟩
 
-lemma mem_region_iff (t : Tetrahedron) {x : Point} :
-    x ∈ region t ↔
-      ∃ w0 w1 w2 w3 : ℝ, 0 ≤ w0 ∧ 0 ≤ w1 ∧ 0 ≤ w2 ∧ 0 ≤ w3 ∧
-        w0 + w1 + w2 + w3 = 1 ∧
-        w0 • t.points 0 + w1 • t.points 1 + w2 • t.points 2 + w3 • t.points 3 = x := by
-  rw [region, mem_convexHull_range_iff]
-  constructor
-  · rintro ⟨w, hw0, hw1, hx⟩
-    refine ⟨w 0, w 1, w 2, w 3, hw0 0, hw0 1, hw0 2, hw0 3, ?_, ?_⟩
-    · rw [Fin.sum_univ_four] at hw1; linarith
-    · rw [Fin.sum_univ_four] at hx; simpa [add_assoc] using hx
-  · rintro ⟨w0, w1, w2, w3, h0, h1, h2, h3, hs, hx⟩
-    refine ⟨![w0, w1, w2, w3], fun i => by fin_cases i <;> assumption, ?_, ?_⟩
-    · rw [Fin.sum_univ_four]; simpa [add_assoc] using hs
-    · rw [Fin.sum_univ_four]; simpa [add_assoc] using hx
+lemma five_is_tetrahedralization :
+    IsTetrahedralization cubeVertices (Finset.univ.image fiveSimplex) := by
+  apply tetrahedralization_of_cells fiveSimplex
+    (hsets := five_ranges_distinct) (hfaces := five_meet_in_face)
+  · intro c
+    rw [cube_vertices_range]
+    rintro _ ⟨j, rfl⟩
+    exact Set.mem_range_self _
+  · simpa only [cube_vertices_range, fiveSimplex] using five_cover_cube
 
-lemma isTet_T : IsTetrahedralization verts famT := by
-  refine ⟨?_, ?_, ?_⟩
-  · rintro t ht _ ⟨i, rfl⟩
-    simp only [famT, Finset.mem_insert, Finset.mem_singleton] at ht
-    rcases ht with rfl | rfl <;> fin_cases i <;> simp [T1, T2, verts]
-  · refine Set.Subset.antisymm ?_ ?_
-    · refine Set.iUnion₂_subset fun t ht => convexHull_mono ?_
-      rintro _ ⟨i, rfl⟩
-      simp only [famT, Finset.mem_insert, Finset.mem_singleton] at ht
-      rcases ht with rfl | rfl <;> fin_cases i <;> simp [T1, T2, verts]
-    · intro x hx
-      rw [mem_verts_convexHull_iff] at hx
-      rcases hx with ⟨wA, wB, wC, wN, wS, hA, hB, hC, hN, hS, hs, hx⟩
-      rcases le_total wS wN with hSN | hNS
-      · refine Set.mem_iUnion₂.mpr ⟨T1, by simp [famT], (mem_region_iff T1).mpr ?_⟩
-        refine ⟨wA + 3 / 4 * wS, wB + 5 / 8 * wS, wC + 5 / 8 * wS, wN - wS,
-          by linarith, by linarith, by linarith, by linarith, by linarith, ?_⟩
-        ext i; fin_cases i <;> simp [T1, ← hx, pA, pB, pC, pN, pS] <;> ring
-      · refine Set.mem_iUnion₂.mpr ⟨T2, by simp [famT], (mem_region_iff T2).mpr ?_⟩
-        refine ⟨wA + 3 / 4 * wN, wB + 5 / 8 * wN, wC + 5 / 8 * wN, wS - wN,
-          by linarith, by linarith, by linarith, by linarith, by linarith, ?_⟩
-        ext i; fin_cases i <;> simp [T2, ← hx, pA, pB, pC, pN, pS] <;> ring
-  · intro t ht u hu htu
-    have sub_inter : ∀ {x : Point}, x ∈ region T1 → x ∈ region T2 →
-        x ∈ convexHull ℝ (Set.range T1.points ∩ Set.range T2.points) := by
-      intro x hx1 hx2
-      rw [mem_region_iff] at hx1 hx2
-      rcases hx1 with ⟨w0, w1, w2, w3, h0, h1, h2, h3, hs, hx⟩
-      rcases hx2 with ⟨u0, u1, u2, u3, hu0, hu1, hu2, hu3, hus, hux⟩
-      have hz1 : x 2 = 5 * w3 := by rw [← hx]; simp [T1, pA, pB, pC, pN]; ring
-      have hz2 : x 2 = -5 * u3 := by rw [← hux]; simp [T2, pA, pB, pC, pS]; ring
-      have hw3 : w3 = 0 := by linarith
-      refine convexHull_mono (s := Set.range ![pA, pB, pC]) ?_ ?_
-      · rintro _ ⟨i, rfl⟩
-        fin_cases i
-        · exact ⟨⟨0, rfl⟩, ⟨0, rfl⟩⟩
-        · exact ⟨⟨1, rfl⟩, ⟨1, rfl⟩⟩
-        · exact ⟨⟨2, rfl⟩, ⟨2, rfl⟩⟩
-      · rw [mem_convexHull_range_iff]
-        refine ⟨![w0, w1, w2], fun i => by fin_cases i <;> assumption, ?_, ?_⟩
-        · rw [Fin.sum_univ_three]; simp; linarith
-        · rw [Fin.sum_univ_three, ← hx, hw3]; simp [T1, zero_smul, add_zero, add_assoc]
-    simp only [famT, Finset.mem_insert, Finset.mem_singleton] at ht hu
-    rcases ht with rfl | rfl <;> rcases hu with rfl | rfl
-    · exact absurd rfl htu
-    · exact ⟨range_T1_ne_T2, Set.Subset.antisymm (fun x ⟨hx1, hx2⟩ => sub_inter hx1 hx2)
-        (Set.subset_inter (convexHull_mono Set.inter_subset_left) (convexHull_mono Set.inter_subset_right))⟩
-    · refine ⟨range_T1_ne_T2.symm, Set.Subset.antisymm (fun x ⟨hx2, hx1⟩ => ?_)
-        (Set.subset_inter (convexHull_mono Set.inter_subset_left) (convexHull_mono Set.inter_subset_right))⟩
-      rw [Set.inter_comm]; exact sub_inter hx1 hx2
-    · exact absurd rfl htu
+lemma six_is_tetrahedralization :
+    IsTetrahedralization cubeVertices (Finset.univ.image sixSimplex) := by
+  apply tetrahedralization_of_cells sixSimplex
+    (hsets := six_ranges_distinct) (hfaces := six_meet_in_face)
+  · intro c
+    rw [cube_vertices_range]
+    rintro _ ⟨j, rfl⟩
+    exact Set.mem_range_self _
+  · simpa only [cube_vertices_range, sixSimplex] using six_cover_cube
 
-lemma isTet_U : IsTetrahedralization verts famU := by
-  refine ⟨?_, ?_, ?_⟩
-  · rintro t ht _ ⟨i, rfl⟩
-    simp only [famU, Finset.mem_insert, Finset.mem_singleton] at ht
-    rcases ht with rfl | rfl | rfl <;> fin_cases i <;> simp [U1, U2, U3, verts]
-  · refine Set.Subset.antisymm ?_ ?_
-    · refine Set.iUnion₂_subset fun t ht => convexHull_mono ?_
-      rintro _ ⟨i, rfl⟩
-      simp only [famU, Finset.mem_insert, Finset.mem_singleton] at ht
-      rcases ht with rfl | rfl | rfl <;> fin_cases i <;> simp [U1, U2, U3, verts]
-    · intro x hx
-      rw [mem_verts_convexHull_iff] at hx
-      rcases hx with ⟨wA, wB, wC, wN, wS, hA, hB, hC, hN, hS, hs, hx⟩
-      set m := min (4 / 3 * wA) (min (8 / 5 * wB) (8 / 5 * wC))
-      have hmA : 3 / 4 * m ≤ wA := by
-        have := min_le_left (4 / 3 * wA) (min (8 / 5 * wB) (8 / 5 * wC)); linarith
-      have hmB : 5 / 8 * m ≤ wB := by
-        have := (min_le_right (4 / 3 * wA) (min (8 / 5 * wB) (8 / 5 * wC))).trans
-          (min_le_left (8 / 5 * wB) (8 / 5 * wC)); linarith
-      have hmC : 5 / 8 * m ≤ wC := by
-        have := (min_le_right (4 / 3 * wA) (min (8 / 5 * wB) (8 / 5 * wC))).trans
-          (min_le_right (8 / 5 * wB) (8 / 5 * wC)); linarith
-      have hm0 : 0 ≤ m := le_min (by linarith) (le_min (by linarith) (by linarith))
-      rcases min_cases (4 / 3 * wA) (min (8 / 5 * wB) (8 / 5 * wC)) with ⟨hm_eq, _⟩ | ⟨hm_eq, _⟩
-      · refine Set.mem_iUnion₂.mpr ⟨U2, by simp [famU], (mem_region_iff U2).mpr ?_⟩
-        have hwA : wA = 3 / 4 * m := by linarith
-        refine ⟨wN + m, wS + m, wB - 5 / 8 * m, wC - 5 / 8 * m,
-          by linarith, by linarith, by linarith, by linarith, by linarith, ?_⟩
-        ext i; fin_cases i <;> simp [U2, ← hx, hwA, pA, pB, pC, pN, pS] <;> ring
-      · rcases min_cases (8 / 5 * wB) (8 / 5 * wC) with ⟨hmB_eq, _⟩ | ⟨hmC_eq, _⟩
-        · refine Set.mem_iUnion₂.mpr ⟨U3, by simp [famU], (mem_region_iff U3).mpr ?_⟩
-          have hwB : wB = 5 / 8 * m := by linarith
-          refine ⟨wN + m, wS + m, wC - 5 / 8 * m, wA - 3 / 4 * m,
-            by linarith, by linarith, by linarith, by linarith, by linarith, ?_⟩
-          ext i; fin_cases i <;> simp [U3, ← hx, hwB, pA, pB, pC, pN, pS] <;> ring
-        · refine Set.mem_iUnion₂.mpr ⟨U1, by simp [famU], (mem_region_iff U1).mpr ?_⟩
-          have hwC : wC = 5 / 8 * m := by linarith
-          refine ⟨wN + m, wS + m, wA - 3 / 4 * m, wB - 5 / 8 * m,
-            by linarith, by linarith, by linarith, by linarith, by linarith, ?_⟩
-          ext i; fin_cases i <;> simp [U1, ← hx, hwC, pA, pB, pC, pN, pS] <;> ring
-  · have sub_12 : ∀ {x : Point}, x ∈ region U1 → x ∈ region U2 →
-        x ∈ convexHull ℝ (Set.range U1.points ∩ Set.range U2.points) := by
-      intro x hx1 hx2
-      rw [mem_region_iff] at hx1 hx2
-      rcases hx1 with ⟨w0, w1, w2, w3, h0, h1, h2, h3, hs, hx⟩
-      rcases hx2 with ⟨u0, u1, u2, u3, hu0, hu1, hu2, hu3, hus, hux⟩
-      have hl1 : 4 * x 0 + 3 * x 1 = 20 * w2 := by
-        rw [← hx]; simp [U1, pN, pS, pA, pB]; ring
-      have hl2 : 4 * x 0 + 3 * x 1 = -24 * u3 := by
-        rw [← hux]; simp [U2, pN, pS, pB, pC]; ring
-      have hw2 : w2 = 0 := by linarith
-      refine convexHull_mono (s := Set.range ![pN, pS, pB]) ?_ ?_
-      · rintro _ ⟨i, rfl⟩
-        fin_cases i
-        · exact ⟨⟨0, rfl⟩, ⟨0, rfl⟩⟩
-        · exact ⟨⟨1, rfl⟩, ⟨1, rfl⟩⟩
-        · exact ⟨⟨3, rfl⟩, ⟨2, rfl⟩⟩
-      · rw [mem_convexHull_range_iff]
-        refine ⟨![w0, w1, w3], fun i => by fin_cases i <;> assumption, ?_, ?_⟩
-        · rw [Fin.sum_univ_three]; simp; linarith
-        · rw [Fin.sum_univ_three, ← hx, hw2]; simp [U1, zero_smul, add_zero, add_assoc]
-    have sub_23 : ∀ {x : Point}, x ∈ region U2 → x ∈ region U3 →
-        x ∈ convexHull ℝ (Set.range U2.points ∩ Set.range U3.points) := by
-      intro x hx2 hx3
-      rw [mem_region_iff] at hx2 hx3
-      rcases hx2 with ⟨w0, w1, w2, w3, h0, h1, h2, h3, hs, hx⟩
-      rcases hx3 with ⟨u0, u1, u2, u3, hu0, hu1, hu2, hu3, hus, hux⟩
-      have hl2 : 4 * x 0 - 3 * x 1 = -24 * w2 := by
-        rw [← hx]; simp [U2, pN, pS, pB, pC]; ring
-      have hl3 : 4 * x 0 - 3 * x 1 = 20 * u3 := by
-        rw [← hux]; simp [U3, pN, pS, pC, pA]; ring
-      have hw2 : w2 = 0 := by linarith
-      refine convexHull_mono (s := Set.range ![pN, pS, pC]) ?_ ?_
-      · rintro _ ⟨i, rfl⟩
-        fin_cases i
-        · exact ⟨⟨0, rfl⟩, ⟨0, rfl⟩⟩
-        · exact ⟨⟨1, rfl⟩, ⟨1, rfl⟩⟩
-        · exact ⟨⟨3, rfl⟩, ⟨2, rfl⟩⟩
-      · rw [mem_convexHull_range_iff]
-        refine ⟨![w0, w1, w3], fun i => by fin_cases i <;> assumption, ?_, ?_⟩
-        · rw [Fin.sum_univ_three]; simp; linarith
-        · rw [Fin.sum_univ_three, ← hx, hw2]; simp [U2, zero_smul, add_zero, add_assoc]
-    have sub_13 : ∀ {x : Point}, x ∈ region U1 → x ∈ region U3 →
-        x ∈ convexHull ℝ (Set.range U1.points ∩ Set.range U3.points) := by
-      intro x hx1 hx3
-      rw [mem_region_iff] at hx1 hx3
-      rcases hx1 with ⟨w0, w1, w2, w3, h0, h1, h2, h3, hs, hx⟩
-      rcases hx3 with ⟨u0, u1, u2, u3, hu0, hu1, hu2, hu3, hus, hux⟩
-      have hl1 : x 1 = 4 * w3 := by rw [← hx]; simp [U1, pN, pS, pA, pB]; ring
-      have hl3 : x 1 = -4 * u2 := by rw [← hux]; simp [U3, pN, pS, pC, pA]; ring
-      have hw3 : w3 = 0 := by linarith
-      refine convexHull_mono (s := Set.range ![pN, pS, pA]) ?_ ?_
-      · rintro _ ⟨i, rfl⟩
-        fin_cases i
-        · exact ⟨⟨0, rfl⟩, ⟨0, rfl⟩⟩
-        · exact ⟨⟨1, rfl⟩, ⟨1, rfl⟩⟩
-        · exact ⟨⟨2, rfl⟩, ⟨3, rfl⟩⟩
-      · rw [mem_convexHull_range_iff]
-        refine ⟨![w0, w1, w2], fun i => by fin_cases i <;> assumption, ?_, ?_⟩
-        · rw [Fin.sum_univ_three]; simp; linarith
-        · rw [Fin.sum_univ_three, ← hx, hw3]; simp [U1, zero_smul, add_zero, add_assoc]
-    intro t ht u hu htu
-    simp only [famU, Finset.mem_insert, Finset.mem_singleton] at ht hu
-    rcases ht with rfl | rfl | rfl <;> rcases hu with rfl | rfl | rfl
-    · exact absurd rfl htu
-    · exact ⟨range_U1_ne_U2, Set.Subset.antisymm (fun x ⟨hx1, hx2⟩ => sub_12 hx1 hx2)
-        (Set.subset_inter (convexHull_mono Set.inter_subset_left) (convexHull_mono Set.inter_subset_right))⟩
-    · exact ⟨range_U1_ne_U3, Set.Subset.antisymm (fun x ⟨hx1, hx3⟩ => sub_13 hx1 hx3)
-        (Set.subset_inter (convexHull_mono Set.inter_subset_left) (convexHull_mono Set.inter_subset_right))⟩
-    · refine ⟨range_U1_ne_U2.symm, Set.Subset.antisymm (fun x ⟨hx2, hx1⟩ => ?_)
-        (Set.subset_inter (convexHull_mono Set.inter_subset_left) (convexHull_mono Set.inter_subset_right))⟩
-      rw [Set.inter_comm]; exact sub_12 hx1 hx2
-    · exact absurd rfl htu
-    · exact ⟨range_U2_ne_U3, Set.Subset.antisymm (fun x ⟨hx2, hx3⟩ => sub_23 hx2 hx3)
-        (Set.subset_inter (convexHull_mono Set.inter_subset_left) (convexHull_mono Set.inter_subset_right))⟩
-    · refine ⟨range_U1_ne_U3.symm, Set.Subset.antisymm (fun x ⟨hx3, hx1⟩ => ?_)
-        (Set.subset_inter (convexHull_mono Set.inter_subset_left) (convexHull_mono Set.inter_subset_right))⟩
-      rw [Set.inter_comm]; exact sub_13 hx1 hx3
-    · refine ⟨range_U2_ne_U3.symm, Set.Subset.antisymm (fun x ⟨hx3, hx2⟩ => ?_)
-        (Set.subset_inter (convexHull_mono Set.inter_subset_left) (convexHull_mono Set.inter_subset_right))⟩
-      rw [Set.inter_comm]; exact sub_23 hx2 hx3
-    · exact absurd rfl htu
+lemma five_sum :
+    (∑ t ∈ Finset.univ.image fiveSimplex, t.inradius) =
+      (CubeInradii.tetrahedron 2).inradius + 4 * (CubeInradii.tetrahedron 0).inradius := by
+  classical
+  rw [Finset.sum_image]
+  · simp_rw [five_cell_inradius]
+    simp [Fin.sum_univ_succ]
+  · intro a _ b _ hab
+    exact five_ranges_distinct (congrArg (fun t : Simplex ℝ Point 3 => Set.range t.points) hab)
 
-lemma inradius_eq (s : Tetrahedron) : s.inradius = (∑ i : Fin 4, (s.height i)⁻¹)⁻¹ := by
-  rw [Simplex.inradius_eq_abs_inv_sum]
-  simp_rw [Simplex.excenterWeightsUnnorm_empty_apply]
-  exact abs_of_pos (inv_pos.mpr (Finset.sum_pos (fun i _ => inv_pos.mpr (s.height_pos i)) Finset.univ_nonempty))
+lemma six_sum :
+    (∑ t ∈ Finset.univ.image sixSimplex, t.inradius) =
+      6 * (CubeInradii.tetrahedron 1).inradius := by
+  classical
+  rw [Finset.sum_image]
+  · simp [six_cell_inradius, nsmul_eq_mul]
+  · intro a _ b _ hab
+    exact six_ranges_distinct (congrArg (fun t : Simplex ℝ Point 3 => Set.range t.points) hab)
 
-lemma height_le_dist_bary (s : Tetrahedron) (i j0 j1 j2 : Fin 4)
-    (hj0 : j0 ≠ i) (hj1 : j1 ≠ i) (hj2 : j2 ≠ i) (w0 w1 w2 : ℝ) (hw : w0 + w1 + w2 = 1) :
-    s.height i ≤ dist (s.points i) (w0 • s.points j0 + w1 • s.points j1 + w2 • s.points j2) := by
-  let f : Fin 3 → Point := ![s.points j0, s.points j1, s.points j2]
-  let w : Fin 3 → ℝ := ![w0, w1, w2]
-  have hw1 : ∑ k : Fin 3, w k = 1 := by rw [Fin.sum_univ_three]; simpa [w] using hw
-  have hq_aff : Finset.univ.affineCombination ℝ f w =
-      w0 • s.points j0 + w1 • s.points j1 + w2 • s.points j2 := by
-    rw [Finset.univ.affineCombination_eq_linear_combination f w hw1, Fin.sum_univ_three]
-    simp [f, w, add_assoc]
-  have hq_mem : w0 • s.points j0 + w1 • s.points j1 + w2 • s.points j2 ∈
-      affineSpan ℝ (Set.range (s.faceOpposite i).points) := by
-    rw [← hq_aff]
-    refine affineSpan_mono ℝ ?_ (affineCombination_mem_affineSpan hw1 f)
-    rintro _ ⟨k, rfl⟩
-    rw [Simplex.range_faceOpposite_points]
-    fin_cases k
-    · exact ⟨j0, hj0, rfl⟩
-    · exact ⟨j1, hj1, rfl⟩
-    · exact ⟨j2, hj2, rfl⟩
-  haveI : Nonempty (affineSpan ℝ (Set.range (s.faceOpposite i).points)) :=
-    ⟨⟨(s.faceOpposite i).points 0, subset_affineSpan ℝ _ ⟨0, rfl⟩⟩⟩
-  rw [Simplex.height, Simplex.altitudeFoot, Simplex.orthogonalProjectionSpan,
-    EuclideanGeometry.dist_orthogonalProjection_eq_infDist]
-  exact Metric.infDist_le_dist_of_mem hq_mem
+end CubeSubdivision
 
-lemma inv_height_gt_bary (s : Tetrahedron) (i j0 j1 j2 : Fin 4)
-    (hj0 : j0 ≠ i) (hj1 : j1 ≠ i) (hj2 : j2 ≠ i) (w0 w1 w2 r : ℝ) (hw : w0 + w1 + w2 = 1)
-    (hr : 0 < r)
-    (hdist : dist (s.points i) (w0 • s.points j0 + w1 • s.points j1 + w2 • s.points j2) ^ 2 < r ^ 2) :
-    r⁻¹ < (s.height i)⁻¹ := by
-  have hlt : s.height i < r := by
-    have hle := height_le_dist_bary s i j0 j1 j2 hj0 hj1 hj2 w0 w1 w2 hw
-    have hdlt : dist (s.points i) (w0 • s.points j0 + w1 • s.points j1 + w2 • s.points j2) < r := by
-      nlinarith [dist_nonneg (x := s.points i) (y := w0 • s.points j0 + w1 • s.points j1 + w2 • s.points j2)]
-    exact hle.trans_lt hdlt
-  exact (inv_lt_inv₀ hr (s.height_pos i)).mpr hlt
-
-lemma inv_height_ge_bary (s : Tetrahedron) (i j0 j1 j2 : Fin 4)
-    (hj0 : j0 ≠ i) (hj1 : j1 ≠ i) (hj2 : j2 ≠ i) (w0 w1 w2 r : ℝ) (hw : w0 + w1 + w2 = 1)
-    (hr : 0 < r)
-    (hdist : dist (s.points i) (w0 • s.points j0 + w1 • s.points j1 + w2 • s.points j2) ^ 2 ≤ r ^ 2) :
-    r⁻¹ ≤ (s.height i)⁻¹ := by
-  have hle_r : s.height i ≤ r := by
-    have hle := height_le_dist_bary s i j0 j1 j2 hj0 hj1 hj2 w0 w1 w2 hw
-    have hdle : dist (s.points i) (w0 • s.points j0 + w1 • s.points j1 + w2 • s.points j2) ≤ r := by
-      nlinarith [dist_nonneg (x := s.points i) (y := w0 • s.points j0 + w1 • s.points j1 + w2 • s.points j2)]
-    exact hle.trans hdle
-  exact (inv_le_inv₀ hr (s.height_pos i)).mpr hle_r
-
-lemma height_ge_of_normal (s : Tetrahedron) (i : Fin 4) (n : Point) (hn : 0 < ‖n‖)
-    (d : ℝ) (hface : ∀ j : Fin 4, j ≠ i → ⟪s.points j, n⟫ = d) :
-    |⟪s.points i, n⟫ - d| / ‖n‖ ≤ s.height i := by
-  have hfoot_mem := s.altitudeFoot_mem_affineSpan_faceOpposite i
-  rw [mem_affineSpan_iff_eq_affineCombination] at hfoot_mem
-  obtain ⟨fs, w, hw1, hfq⟩ := hfoot_mem
-  have hpt : ∀ k, ⟪(s.faceOpposite i).points k, n⟫ = d := fun k => by
-    have hk : (s.faceOpposite i).points k ∈ Set.range (s.faceOpposite i).points := ⟨k, rfl⟩
-    rw [Simplex.range_faceOpposite_points] at hk
-    obtain ⟨j, hj, hjk⟩ := hk
-    rw [← hjk]; exact hface j hj
-  have hfoot_dot : ⟪s.altitudeFoot i, n⟫ = d := by
-    rw [hfq, Finset.affineCombination_eq_linear_combination fs _ w hw1, sum_inner]
-    simp_rw [real_inner_smul_left, hpt, ← Finset.sum_mul, hw1, one_mul]
-  have hineq : |⟪s.points i, n⟫ - d| ≤ s.height i * ‖n‖ := by
-    rw [← hfoot_dot, ← inner_sub_left, Simplex.height, dist_eq_norm]
-    exact abs_real_inner_le_norm (s.points i - s.altitudeFoot i) n
-  exact (div_le_iff₀ hn).mpr hineq
-
-lemma inv_height_lt_of_normal (s : Tetrahedron) (i : Fin 4) (n : Point) (d r c : ℝ)
-    (hr : 0 < r) (hc : 0 < c) (hface : ∀ j : Fin 4, j ≠ i → ⟪s.points j, n⟫ = d)
-    (hdot : |⟪s.points i, n⟫ - d| = c) (hn_sq : r ^ 2 * ‖n‖ ^ 2 < c ^ 2) :
-    (s.height i)⁻¹ < r⁻¹ := by
-  have hn_pos : 0 < ‖n‖ := by
-    by_contra h
-    have hn0 : n = 0 := norm_eq_zero.mp (le_antisymm (not_lt.mp h) (norm_nonneg n))
-    have hd0 : d = 0 := by
-      obtain ⟨j, hj⟩ : ∃ j : Fin 4, j ≠ i := by
-        fin_cases i
-        · exact ⟨1, by decide⟩
-        · exact ⟨0, by decide⟩
-        · exact ⟨0, by decide⟩
-        · exact ⟨0, by decide⟩
-      have := hface j hj
-      simp [hn0] at this
-      exact this.symm
-    simp [hn0, hd0] at hdot
-    linarith
-  have h1 : r * ‖n‖ < c := by
-    have hsq : (r * ‖n‖) ^ 2 < c ^ 2 := by nlinarith
-    nlinarith [mul_pos hr hn_pos]
-  have h2 : r < s.height i := by
-    have hge := height_ge_of_normal s i n hn_pos d hface
-    rw [hdot] at hge
-    exact ((lt_div_iff₀ hn_pos).mpr h1).trans_le hge
-  exact (inv_lt_inv₀ (s.height_pos i) hr).mpr h2
-
-lemma inv_height_le_of_normal (s : Tetrahedron) (i : Fin 4) (n : Point) (d r c : ℝ)
-    (hr : 0 < r) (hc : 0 < c) (hface : ∀ j : Fin 4, j ≠ i → ⟪s.points j, n⟫ = d)
-    (hdot : |⟪s.points i, n⟫ - d| = c) (hn_sq : r ^ 2 * ‖n‖ ^ 2 ≤ c ^ 2) :
-    (s.height i)⁻¹ ≤ r⁻¹ := by
-  have hn_pos : 0 < ‖n‖ := by
-    by_contra h
-    have hn0 : n = 0 := norm_eq_zero.mp (le_antisymm (not_lt.mp h) (norm_nonneg n))
-    have hd0 : d = 0 := by
-      obtain ⟨j, hj⟩ : ∃ j : Fin 4, j ≠ i := by
-        fin_cases i
-        · exact ⟨1, by decide⟩
-        · exact ⟨0, by decide⟩
-        · exact ⟨0, by decide⟩
-        · exact ⟨0, by decide⟩
-      have := hface j hj
-      simp [hn0] at this
-      exact this.symm
-    simp [hn0, hd0] at hdot
-    linarith
-  have h1 : r * ‖n‖ ≤ c := by
-    have hsq : (r * ‖n‖) ^ 2 ≤ c ^ 2 := by nlinarith
-    nlinarith [mul_pos hr hn_pos]
-  have h2 : r ≤ s.height i := by
-    have hge := height_ge_of_normal s i n hn_pos d hface
-    rw [hdot] at hge
-    exact ((le_div_iff₀ hn_pos).mpr h1).trans hge
-  exact (inv_le_inv₀ (s.height_pos i) hr).mpr h2
-
-lemma T1_inradius_lt : T1.inradius < 14 / 9 := by
-  have h0 : (7 : ℝ)⁻¹ < (T1.height 0)⁻¹ := by
-    refine inv_height_gt_bary T1 0 1 2 3 (by decide) (by decide) (by decide)
-      (5 / 34) (5 / 34) (12 / 17) 7 (by norm_num) (by norm_num) ?_
-    rw [dist_sq_eq]; simp [T1, pA, pB, pC, pN]; norm_num
-  have h1 : (20 / 3 : ℝ)⁻¹ < (T1.height 1)⁻¹ := by
-    refine inv_height_gt_bary T1 1 0 2 3 (by decide) (by decide) (by decide)
-      (2 / 15) (1 / 3) (8 / 15) (20 / 3) (by norm_num) (by norm_num) ?_
-    rw [dist_sq_eq]; simp [T1, pA, pB, pC, pN]; norm_num
-  have h2 : (20 / 3 : ℝ)⁻¹ < (T1.height 2)⁻¹ := by
-    refine inv_height_gt_bary T1 2 0 1 3 (by decide) (by decide) (by decide)
-      (2 / 15) (1 / 3) (8 / 15) (20 / 3) (by norm_num) (by norm_num) ?_
-    rw [dist_sq_eq]; simp [T1, pA, pB, pC, pN]; norm_num
-  have h3 : (5 : ℝ)⁻¹ ≤ (T1.height 3)⁻¹ := by
-    refine inv_height_ge_bary T1 3 0 1 2 (by decide) (by decide) (by decide)
-      (3 / 8) (5 / 16) (5 / 16) 5 (by norm_num) (by norm_num) ?_
-    rw [dist_sq_eq]; simp [T1, pA, pB, pC, pN]; norm_num
-  have hsum : (9 / 14 : ℝ) < ∑ i : Fin 4, (T1.height i)⁻¹ := by
-    rw [Fin.sum_univ_four]
-    linarith
-  have hpos : 0 < ∑ i : Fin 4, (T1.height i)⁻¹ := by linarith
-  rw [inradius_eq]
-  simpa using (inv_lt_inv₀ hpos (by norm_num : (0 : ℝ) < 9 / 14)).mpr hsum
-
-lemma T2_inradius_lt : T2.inradius < 14 / 9 := by
-  have h0 : (7 : ℝ)⁻¹ < (T2.height 0)⁻¹ := by
-    refine inv_height_gt_bary T2 0 1 2 3 (by decide) (by decide) (by decide)
-      (5 / 34) (5 / 34) (12 / 17) 7 (by norm_num) (by norm_num) ?_
-    rw [dist_sq_eq]; simp [T2, pA, pB, pC, pS]; norm_num
-  have h1 : (20 / 3 : ℝ)⁻¹ < (T2.height 1)⁻¹ := by
-    refine inv_height_gt_bary T2 1 0 2 3 (by decide) (by decide) (by decide)
-      (2 / 15) (1 / 3) (8 / 15) (20 / 3) (by norm_num) (by norm_num) ?_
-    rw [dist_sq_eq]; simp [T2, pA, pB, pC, pS]; norm_num
-  have h2 : (20 / 3 : ℝ)⁻¹ < (T2.height 2)⁻¹ := by
-    refine inv_height_gt_bary T2 2 0 1 3 (by decide) (by decide) (by decide)
-      (2 / 15) (1 / 3) (8 / 15) (20 / 3) (by norm_num) (by norm_num) ?_
-    rw [dist_sq_eq]; simp [T2, pA, pB, pC, pS]; norm_num
-  have h3 : (5 : ℝ)⁻¹ ≤ (T2.height 3)⁻¹ := by
-    refine inv_height_ge_bary T2 3 0 1 2 (by decide) (by decide) (by decide)
-      (3 / 8) (5 / 16) (5 / 16) 5 (by norm_num) (by norm_num) ?_
-    rw [dist_sq_eq]; simp [T2, pA, pB, pC, pS]; norm_num
-  have hsum : (9 / 14 : ℝ) < ∑ i : Fin 4, (T2.height i)⁻¹ := by
-    rw [Fin.sum_univ_four]
-    linarith
-  have hpos : 0 < ∑ i : Fin 4, (T2.height i)⁻¹ := by linarith
-  rw [inradius_eq]
-  simpa using (inv_lt_inv₀ hpos (by norm_num : (0 : ℝ) < 9 / 14)).mpr hsum
-
-lemma U1_inradius_gt : (1 : ℝ) < U1.inradius := by
-  have h0 : (U1.height 0)⁻¹ < (4 : ℝ)⁻¹ := by
-    refine inv_height_lt_of_normal U1 0 (mkPt (-1) (-2) 1) (-5) 4 10
-      (by norm_num) (by norm_num) (fun j hj => ?_) ?_ ?_
-    · fin_cases j <;> first | exact absurd rfl hj | norm_num [inner_eq, U1, pN, pS, pA, pB, pC]
-    · norm_num [inner_eq, U1, pN]
-    · norm_num [norm_sq_eq]
-  have h1 : (U1.height 1)⁻¹ < (4 : ℝ)⁻¹ := by
-    refine inv_height_lt_of_normal U1 1 (mkPt 1 2 1) 5 4 10
-      (by norm_num) (by norm_num) (fun j hj => ?_) ?_ ?_
-    · fin_cases j <;> first | exact absurd rfl hj | norm_num [inner_eq, U1, pN, pS, pA, pB, pC]
-    · norm_num [inner_eq, U1, pS]
-    · norm_num [norm_sq_eq]
-  have h2 : (U1.height 2)⁻¹ ≤ (4 : ℝ)⁻¹ := by
-    refine inv_height_le_of_normal U1 2 (mkPt 4 3 0) 0 4 20
-      (by norm_num) (by norm_num) (fun j hj => ?_) ?_ ?_
-    · fin_cases j <;> first | exact absurd rfl hj | norm_num [inner_eq, U1, pN, pS, pA, pB, pC]
-    · simp [inner_eq, U1, pA]; try norm_num
-    · norm_num [norm_sq_eq]
-  have h3 : (U1.height 3)⁻¹ ≤ (4 : ℝ)⁻¹ := by
-    refine inv_height_le_of_normal U1 3 (mkPt 0 (-1) 0) 0 4 4
-      (by norm_num) (by norm_num) (fun j hj => ?_) ?_ ?_
-    · fin_cases j <;> first | exact absurd rfl hj | norm_num [inner_eq, U1, pN, pS, pA, pB, pC]
-    · simp [inner_eq, U1, pB]; try norm_num
-    · norm_num [norm_sq_eq]
-  have hpos : 0 < ∑ i : Fin 4, (U1.height i)⁻¹ :=
-    Finset.sum_pos (fun i _ => inv_pos.mpr (U1.height_pos i)) Finset.univ_nonempty
-  have hsum : ∑ i : Fin 4, (U1.height i)⁻¹ < 1 := by
-    rw [Fin.sum_univ_four]; linarith
-  rw [inradius_eq]
-  simpa using (inv_lt_inv₀ (by norm_num : (0 : ℝ) < 1) hpos).mpr hsum
-
-lemma U2_inradius_gt : (60 / 49 : ℝ) < U2.inradius := by
-  have h0 : (U2.height 0)⁻¹ < (5 : ℝ)⁻¹ := by
-    refine inv_height_lt_of_normal U2 0 (mkPt 5 0 3) (-15) 5 30
-      (by norm_num) (by norm_num) (fun j hj => ?_) ?_ ?_
-    · fin_cases j <;> first | exact absurd rfl hj | norm_num [inner_eq, U2, pN, pS, pA, pB, pC]
-    · norm_num [inner_eq, U2, pN]
-    · norm_num [norm_sq_eq]
-  have h1 : (U2.height 1)⁻¹ < (5 : ℝ)⁻¹ := by
-    refine inv_height_lt_of_normal U2 1 (mkPt (-5) 0 3) 15 5 30
-      (by norm_num) (by norm_num) (fun j hj => ?_) ?_ ?_
-    · fin_cases j <;> first | exact absurd rfl hj | norm_num [inner_eq, U2, pN, pS, pA, pB, pC]
-    · norm_num [inner_eq, U2, pS]
-    · norm_num [norm_sq_eq]
-  have h2 : (U2.height 2)⁻¹ ≤ (24 / 5 : ℝ)⁻¹ := by
-    refine inv_height_le_of_normal U2 2 (mkPt (-4) 3 0) 0 (24 / 5) 24
-      (by norm_num) (by norm_num) (fun j hj => ?_) ?_ ?_
-    · fin_cases j <;> first | exact absurd rfl hj | norm_num [inner_eq, U2, pN, pS, pA, pB, pC]
-    · simp [inner_eq, U2, pB]; try norm_num
-    · norm_num [norm_sq_eq]
-  have h3 : (U2.height 3)⁻¹ ≤ (24 / 5 : ℝ)⁻¹ := by
-    refine inv_height_le_of_normal U2 3 (mkPt 4 3 0) 0 (24 / 5) 24
-      (by norm_num) (by norm_num) (fun j hj => ?_) ?_ ?_
-    · fin_cases j <;> first | exact absurd rfl hj | norm_num [inner_eq, U2, pN, pS, pA, pB, pC]
-    · simp [inner_eq, U2, pC]; try norm_num
-    · norm_num [norm_sq_eq]
-  have hpos : 0 < ∑ i : Fin 4, (U2.height i)⁻¹ :=
-    Finset.sum_pos (fun i _ => inv_pos.mpr (U2.height_pos i)) Finset.univ_nonempty
-  have hsum : ∑ i : Fin 4, (U2.height i)⁻¹ < 49 / 60 := by
-    rw [Fin.sum_univ_four]; linarith
-  rw [inradius_eq]
-  simpa using (inv_lt_inv₀ (by norm_num : (0 : ℝ) < 49 / 60) hpos).mpr hsum
-
-lemma U3_inradius_gt : (1 : ℝ) < U3.inradius := by
-  have h0 : (U3.height 0)⁻¹ < (4 : ℝ)⁻¹ := by
-    refine inv_height_lt_of_normal U3 0 (mkPt (-1) 2 1) (-5) 4 10
-      (by norm_num) (by norm_num) (fun j hj => ?_) ?_ ?_
-    · fin_cases j <;> first | exact absurd rfl hj | norm_num [inner_eq, U3, pN, pS, pA, pB, pC]
-    · norm_num [inner_eq, U3, pN]
-    · norm_num [norm_sq_eq]
-  have h1 : (U3.height 1)⁻¹ < (4 : ℝ)⁻¹ := by
-    refine inv_height_lt_of_normal U3 1 (mkPt 1 (-2) 1) 5 4 10
-      (by norm_num) (by norm_num) (fun j hj => ?_) ?_ ?_
-    · fin_cases j <;> first | exact absurd rfl hj | norm_num [inner_eq, U3, pN, pS, pA, pB, pC]
-    · norm_num [inner_eq, U3, pS]
-    · norm_num [norm_sq_eq]
-  have h2 : (U3.height 2)⁻¹ ≤ (4 : ℝ)⁻¹ := by
-    refine inv_height_le_of_normal U3 2 (mkPt 0 (-1) 0) 0 4 4
-      (by norm_num) (by norm_num) (fun j hj => ?_) ?_ ?_
-    · fin_cases j <;> first | exact absurd rfl hj | norm_num [inner_eq, U3, pN, pS, pA, pB, pC]
-    · simp [inner_eq, U3, pC]; try norm_num
-    · norm_num [norm_sq_eq]
-  have h3 : (U3.height 3)⁻¹ ≤ (4 : ℝ)⁻¹ := by
-    refine inv_height_le_of_normal U3 3 (mkPt (-4) 3 0) 0 4 20
-      (by norm_num) (by norm_num) (fun j hj => ?_) ?_ ?_
-    · fin_cases j <;> first | exact absurd rfl hj | norm_num [inner_eq, U3, pN, pS, pA, pB, pC]
-    · simp [inner_eq, U3, pA]; try norm_num
-    · norm_num [norm_sq_eq]
-  have hpos : 0 < ∑ i : Fin 4, (U3.height i)⁻¹ :=
-    Finset.sum_pos (fun i _ => inv_pos.mpr (U3.height_pos i)) Finset.univ_nonempty
-  have hsum : ∑ i : Fin 4, (U3.height i)⁻¹ < 1 := by
-    rw [Fin.sum_univ_four]; linarith
-  rw [inradius_eq]
-  simpa using (inv_lt_inv₀ (by norm_num : (0 : ℝ) < 1) hpos).mpr hsum
-
-end Mo165168Disproof
+open CubeSubdivision
 
 theorem OMA.disproof : ¬ (type_of% @OMA.S_mo_165168.main) := by
-  intro hmain
-  have heq := hmain Mo165168Disproof.verts Mo165168Disproof.sphere_cond
-    Mo165168Disproof.interior_nonempty Mo165168Disproof.famT Mo165168Disproof.famU
-    Mo165168Disproof.isTet_T Mo165168Disproof.isTet_U
-  have hsumT : (∑ t ∈ Mo165168Disproof.famT, t.inradius) =
-      Mo165168Disproof.T1.inradius + Mo165168Disproof.T2.inradius := by
-    rw [Mo165168Disproof.famT, Finset.sum_pair Mo165168Disproof.T1_ne_T2]
-  have hsumU : (∑ u ∈ Mo165168Disproof.famU, u.inradius) =
-      Mo165168Disproof.U1.inradius + (Mo165168Disproof.U2.inradius + Mo165168Disproof.U3.inradius) := by
-    rw [Mo165168Disproof.famU,
-      Finset.sum_insert (by rw [Finset.mem_insert, Finset.mem_singleton]; push Not; exact ⟨Mo165168Disproof.U1_ne_U2, Mo165168Disproof.U1_ne_U3⟩),
-      Finset.sum_pair Mo165168Disproof.U2_ne_U3]
-  have hlt := Mo165168Disproof.T1_inradius_lt
-  have hlt2 := Mo165168Disproof.T2_inradius_lt
-  have hgt1 := Mo165168Disproof.U1_inradius_gt
-  have hgt2 := Mo165168Disproof.U2_inradius_gt
-  have hgt3 := Mo165168Disproof.U3_inradius_gt
-  linarith
+  classical
+  intro h
+  have eq := h cubeVertices cube_cospherical cube_full_dimensional
+    (Finset.univ.image fiveSimplex) (Finset.univ.image sixSimplex)
+    five_is_tetrahedralization six_is_tetrahedralization
+  rw [five_sum, six_sum] at eq
+  exact CubeInradii.reference_totals_differ.ne eq
