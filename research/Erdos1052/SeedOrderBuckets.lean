@@ -13,6 +13,10 @@ divisors of `n` outside `2 ^ v₂(n) + 1` and on the number of prime factors
 of `b` counted with multiplicity gives uniform bounds on `v₂(n)` and `n`.
 The proof enlarges a divisor of `b` by adjoining a bounded missing order
 class. Each enlargement consumes at least one prime factor of `b`.
+
+The weighted tail estimate also works with a bound on the distinct prime
+factors of `b`. Adjoining their full powers either bounds the exponent or
+finds a bounded prime whose multiplicity exceeds a chosen threshold.
 -/
 
 namespace Erdos1052SeedOrder
@@ -154,31 +158,32 @@ private theorem logWeight {t d : ℕ} (hd : 0 < d) :
   exact (logDecay hd).trans (mul_le_mul_of_nonneg_left
     (pow_le_pow_of_le_one (by norm_num) (by norm_num) hΩ) (by positivity))
 
-private def decay : ArithmeticFunction ℚ :=
-  ⟨fun n => if n = 0 then 0 else (2/3:ℚ) ^ Ω n, by simp⟩
+private def decay (x : ℚ) : ArithmeticFunction ℚ :=
+  ⟨fun n => if n = 0 then 0 else x ^ Ω n, by simp⟩
 
-private theorem decayApply {n : ℕ} (hn : n ≠ 0) : decay n = (2/3:ℚ) ^ Ω n := by
-  change (if n = 0 then 0 else (2/3:ℚ) ^ Ω n) = _
+private theorem decayApply (x : ℚ) {n : ℕ} (hn : n ≠ 0) : decay x n = x ^ Ω n := by
+  change (if n = 0 then 0 else x ^ Ω n) = _
   rw [if_neg hn]
 
-private theorem decayMultiplicative : decay.IsMultiplicative := by
+private theorem decayMultiplicative (x : ℚ) : (decay x).IsMultiplicative := by
   refine ⟨by simp [decayApply], ?_⟩
   intro m n _
   by_cases hm : m = 0
   · simp [hm]
   by_cases hn : n = 0
   · simp [hn]
-  rw [decayApply hm, decayApply hn, decayApply (Nat.mul_ne_zero hm hn),
+  rw [decayApply x hm, decayApply x hn, decayApply x (Nat.mul_ne_zero hm hn),
     cardFactors_mul hm hn, pow_add]
 
-private theorem divisorDecay (b : ℕ) :
-    ∑ d ∈ b.divisors, (2/3:ℚ) ^ Ω d ≤ (3:ℚ) ^ b.primeFactors.card := by
-  let f := decay * (ArithmeticFunction.zeta : ArithmeticFunction ℚ)
-  have hf : f.IsMultiplicative := decayMultiplicative.mul isMultiplicative_zeta.natCast
-  have hsum (n : ℕ) : f n = ∑ d ∈ n.divisors, (2/3:ℚ) ^ Ω d := by
-    change (decay * (ArithmeticFunction.zeta : ArithmeticFunction ℚ)) n = _
+private theorem divisorDecay {x : ℚ} (hx0 : 0 ≤ x) (hx1 : x < 1) (b : ℕ) :
+    ∑ d ∈ b.divisors, x ^ Ω d ≤ (1 / (1 - x)) ^ b.primeFactors.card := by
+  let f := decay x * (ArithmeticFunction.zeta : ArithmeticFunction ℚ)
+  have hf : f.IsMultiplicative := (decayMultiplicative x).mul isMultiplicative_zeta.natCast
+  have hsum (n : ℕ) : f n = ∑ d ∈ n.divisors, x ^ Ω d := by
+    change (decay x * (ArithmeticFunction.zeta : ArithmeticFunction ℚ)) n = _
     rw [coe_mul_zeta_apply]
-    exact Finset.sum_congr rfl fun d hd => decayApply (Nat.pos_of_mem_divisors hd).ne'
+    exact Finset.sum_congr rfl fun d hd => decayApply x (Nat.pos_of_mem_divisors hd).ne'
+  have hden := sub_pos.mpr hx1
   induction b using Nat.recOnPrimeCoprime with
   | zero => simp
   | prime_pow p j hp =>
@@ -187,20 +192,21 @@ private theorem divisorDecay (b : ℕ) :
     | succ j =>
       rw [Nat.sum_divisors_prime_pow hp]
       simp only [cardFactors_apply_prime_pow hp]
-      have hg := geom_sum_eq (x := (2/3:ℚ)) (by norm_num) (j + 1 + 1)
-      rw [hg]
-      have hnonneg : 0 ≤ (2/3:ℚ) ^ (j + 1 + 1) := by positivity
+      rw [geom_sum_eq (ne_of_lt hx1)]
       have hsingleton : (p ^ (j + 1)).primeFactors = {p} := by
         rw [Nat.primeFactors_pow_succ, hp.primeFactors]
       rw [hsingleton, Finset.card_singleton, pow_one]
-      have heq : ((2/3:ℚ) ^ (j + 1 + 1) - 1) / (2/3 - 1) =
-          3 - 3 * (2/3:ℚ) ^ (j + 1 + 1) := by ring
+      have heq : (x ^ (j + 1 + 1) - 1) / (x - 1) =
+          (1 - x ^ (j + 1 + 1)) / (1 - x) := by
+        field_simp [sub_ne_zero.mpr (ne_of_lt hx1), hden.ne']
+        ring
       rw [heq]
-      linarith only [hnonneg]
+      exact div_le_div_of_nonneg_right (sub_le_self _ (pow_nonneg hx0 _)) hden.le
   | coprime m n hm hn hc ihm ihn =>
     rw [← hsum (m*n), hf.map_mul_of_coprime hc, hsum m, hsum n,
       hc.primeFactors_mul, Finset.card_union_of_disjoint hc.disjoint_primeFactors, pow_add]
-    exact mul_le_mul ihm ihn (Finset.sum_nonneg (fun _ _ => by positivity)) (by positivity)
+    exact mul_le_mul ihm ihn (Finset.sum_nonneg (fun _ _ => pow_nonneg hx0 _))
+      (pow_nonneg (div_nonneg zero_le_one hden.le) _)
 
 private theorem seedClassReciprocal {Q : Finset ℕ} {t b d : ℕ} (hbpos : 0 < b)
     (hQ : ∀ p ∈ Q, p.Prime ∧ p ≠ 2 ∧ p ∣ 2 ^ (2 ^ t * b) + 1) (hdpos : 0 < d) :
@@ -250,7 +256,10 @@ theorem seedReciprocal {Q : Finset ℕ} {t b : ℕ} (hb : Odd b)
     _ = ((t:ℚ) + 3) * (∑ d ∈ b.divisors, (2/3:ℚ) ^ Ω d) / 2 ^ (t + 1) := by
       rw [← Finset.sum_div, ← Finset.mul_sum]
     _ ≤ _ := div_le_div_of_nonneg_right
-      (mul_le_mul_of_nonneg_left (divisorDecay b) (by positivity)) (by positivity)
+      (mul_le_mul_of_nonneg_left (by
+        simpa [show (1:ℚ) / (1 - 2/3) = 3 by norm_num] using
+          divisorDecay (x := (2/3:ℚ)) (by norm_num) (by norm_num) b) (by positivity))
+      (by positivity)
 
 open OMA.R_Erdos1052_erdos_1052_R1
 open OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H2_R1_H1_R1_H1_R1.Erdos1052C7
@@ -433,41 +442,41 @@ theorem boundDyadicExponentOfSimple {n t b k m r : ℕ} (h : Erdos1052.IsUnitary
   exact (Finset.card_le_card hsub).trans
     ((Finset.card_union_le simple S).trans (Nat.add_le_add hcount hs))
 
-private theorem cardDivisorsLe (b : ℕ) : b.divisors.card ≤ 2 ^ Ω b := by
-  induction b using Nat.recOnPrimeCoprime with
-  | zero => simp
-  | prime_pow p j hp =>
-    rw [Nat.divisors_prime_pow hp, Finset.card_map, Finset.card_range, cardFactors_apply_prime_pow hp]
-    exact Nat.lt_two_pow_self
-  | coprime m n hm hn hmn ihm ihn =>
-    rw [hmn.card_divisors_mul, cardFactors_mul (by omega) (by omega), pow_add]
-    exact Nat.mul_le_mul ihm ihn
-
-private theorem logDecayPast {t T d M : ℕ} (ht : t ≤ T) (hd : 2 ^ (2 * M) < d) :
-    ((((2 ^ t * d + 1).log2:ℚ) + 2) / d) / 2 ^ (t + 1) ≤ ((T:ℚ) + 3) / (M + 1:ℕ) := by
+private theorem logDecayPast {t T d M : ℕ} (ht : t ≤ T) (hd : 2 ^ (6 * M) < d) :
+    ((((2 ^ t * d + 1).log2:ℚ) + 2) / d) / 2 ^ (t + 1) ≤
+      ((T:ℚ) + 3) * (3/4:ℚ) ^ Ω d / (M + 1:ℕ) := by
   have hdpos : 0 < d := Nat.zero_lt_of_lt hd
-  have hlog : 2 * M ≤ d.log2 := (Nat.le_log2 hdpos.ne').mpr hd.le
-  have hdecay : (2/3:ℚ) ^ d.log2 ≤ 1 / (M + 1:ℕ) := calc
-    _ ≤ (2/3:ℚ) ^ (2 * M) := pow_le_pow_of_le_one (by norm_num) (by norm_num) hlog
-    _ = (4/9:ℚ) ^ M := by rw [pow_mul]; norm_num
+  have hlog : 6 * M ≤ d.log2 := (Nat.le_log2 hdpos.ne').mpr hd.le
+  have hΩ : Ω d ≤ d.log2 := (Nat.le_log2 hdpos.ne').mpr (twoPowOmega hdpos.ne')
+  have hdecay : (8/9:ℚ) ^ d.log2 ≤ 1 / (M + 1:ℕ) := calc
+    _ ≤ (8/9:ℚ) ^ (6 * M) := pow_le_pow_of_le_one (by norm_num) (by norm_num) hlog
+    _ = ((8/9:ℚ) ^ 6) ^ M := pow_mul _ _ _
     _ ≤ (1/2:ℚ) ^ M := pow_le_pow_left₀ (by norm_num) (by norm_num) _
     _ = 1 / (2:ℚ) ^ M := by rw [div_pow, one_pow]
     _ ≤ _ := one_div_le_one_div_of_le (by positivity)
       (by exact_mod_cast (show M + 1 ≤ 2 ^ M from Nat.lt_two_pow_self))
+  have hratio : (3/4:ℚ) ^ d.log2 ≤ (3/4:ℚ) ^ Ω d :=
+    pow_le_pow_of_le_one (by norm_num) (by norm_num) hΩ
+  have hcast : (t:ℚ) + 3 ≤ (T:ℚ) + 3 := by
+    exact_mod_cast Nat.add_le_add_right ht 3
   calc
     _ ≤ (((t:ℚ) + 3) * (2/3:ℚ) ^ d.log2) / 2 ^ (t + 1) :=
       div_le_div_of_nonneg_right (logDecay hdpos) (by positivity)
     _ ≤ ((t:ℚ) + 3) * (2/3:ℚ) ^ d.log2 :=
       div_le_self (by positivity) (one_le_pow₀ (by norm_num))
-    _ ≤ ((T:ℚ) + 3) * (1 / (M + 1:ℕ)) := mul_le_mul
-      (by exact_mod_cast (Nat.add_le_add_right ht 3)) hdecay (by positivity) (by positivity)
-    _ = _ := by rw [← mul_div_assoc, mul_one]
+    _ = ((t:ℚ) + 3) * ((8/9:ℚ) ^ d.log2 * (3/4:ℚ) ^ d.log2) := by
+      rw [← mul_pow]
+      norm_num
+    _ ≤ ((T:ℚ) + 3) * ((1 / (M + 1:ℕ)) * (3/4:ℚ) ^ Ω d) := mul_le_mul
+      hcast (mul_le_mul hdecay hratio (by positivity) (by positivity))
+      (by positivity) (by positivity)
+    _ = _ := by ring
 
 private theorem tailReciprocal {Q : Finset ℕ} {t T b c M r : ℕ} (hb : 0 < b)
-    (ht : t ≤ T) (hr : Ω b ≤ r)
+    (ht : t ≤ T) (hr : b.primeFactors.card ≤ r)
     (hQ : ∀ p ∈ Q, p.Prime ∧ p ≠ 2 ∧ p ∣ 2 ^ (2 ^ t * b) + 1 ∧ ¬ orderPart t p ∣ c)
-    (hs : ∀ d, d ∣ b → ¬ d ∣ c → 2 ^ (2 * M) < d) :
-    ∑ p ∈ Q, (1:ℚ) / p ≤ ((T:ℚ) + 3) * 2 ^ r / (M + 1:ℕ) := by
+    (hs : ∀ d, d ∣ b → ¬ d ∣ c → 2 ^ (6 * M) < d) :
+    ∑ p ∈ Q, (1:ℚ) / p ≤ ((T:ℚ) + 3) * 4 ^ r / (M + 1:ℕ) := by
   classical
   let D := b.divisors.filter fun d => ¬ d ∣ c
   have hseed (p : ℕ) (hp : p ∈ Q) : p.Prime ∧ p ≠ 2 ∧ p ∣ 2 ^ (2 ^ t * b) + 1 :=
@@ -475,23 +484,25 @@ private theorem tailReciprocal {Q : Finset ℕ} {t T b c M r : ℕ} (hb : 0 < b)
   have hdmap (p : ℕ) (hp : p ∈ Q) : orderPart t p ∈ D := by
     have horder := seedOrder hb (hseed p hp).1 (hseed p hp).2.1 (hseed p hp).2.2
     exact Finset.mem_filter.mpr ⟨Nat.mem_divisors.mpr ⟨horder.1, hb.ne'⟩, (hQ p hp).2.2.2⟩
-  have hD : D.card ≤ 2 ^ r :=
-    (Finset.card_le_card (Finset.filter_subset _ _)).trans
-      ((cardDivisorsLe b).trans (Nat.pow_le_pow_right (by decide) hr))
+  have hweights : ∑ d ∈ D, (3/4:ℚ) ^ Ω d ≤ (4:ℚ) ^ r := calc
+    _ ≤ ∑ d ∈ b.divisors, (3/4:ℚ) ^ Ω d :=
+      Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _) (fun _ _ _ => by positivity)
+    _ ≤ (4:ℚ) ^ b.primeFactors.card := by
+      simpa [show (1:ℚ) / (1 - 3/4) = 4 by norm_num] using
+        divisorDecay (x := (3/4:ℚ)) (by norm_num) (by norm_num) b
+    _ ≤ _ := pow_le_pow_right₀ (by norm_num) hr
   rw [← Finset.sum_fiberwise_of_maps_to hdmap (fun p => (1:ℚ) / p)]
   calc
-    _ ≤ ∑ _d ∈ D, ((T:ℚ) + 3) / (M + 1:ℕ) := by
+    _ ≤ ∑ d ∈ D, ((T:ℚ) + 3) * (3/4:ℚ) ^ Ω d / (M + 1:ℕ) := by
       apply Finset.sum_le_sum
       intro d hd
       obtain ⟨hbdiv, hnc⟩ := Finset.mem_filter.mp hd
       exact (seedClassReciprocal hb hseed (Nat.pos_of_mem_divisors hbdiv)).trans
         (logDecayPast ht (hs d (Nat.mem_divisors.mp hbdiv).1 hnc))
-    _ = (D.card:ℚ) * ((T:ℚ) + 3) / (M + 1:ℕ) := by
-      rw [Finset.sum_const, nsmul_eq_mul, ← mul_div_assoc]
-    _ ≤ _ := by
-      rw [mul_comm ((T:ℚ) + 3)]
-      exact div_le_div_of_nonneg_right
-        (mul_le_mul_of_nonneg_right (by exact_mod_cast hD) (by positivity)) (by positivity)
+    _ = ((T:ℚ) + 3) * (∑ d ∈ D, (3/4:ℚ) ^ Ω d) / (M + 1:ℕ) := by
+      rw [← Finset.sum_div, ← Finset.mul_sum]
+    _ ≤ _ := div_le_div_of_nonneg_right
+      (mul_le_mul_of_nonneg_left hweights (by positivity)) (by positivity)
 
 private theorem seedOfDivisor {t c d p : ℕ} (hpc : p ∣ 2 ^ (2 ^ t * d) + 1)
     (hc : Odd c) (hdc : d ∣ c) : p ∣ 2 ^ (2 ^ t * c) + 1 := by
@@ -503,15 +514,15 @@ private theorem seedOfDivisor {t c d p : ℕ} (hpc : p ∣ 2 ^ (2 ^ t * d) + 1)
 
 private theorem smallMissingOrder (k r T C : ℕ) :
     ∃ B : ℕ, ∀ {n t b c : ℕ}, Erdos1052.IsUnitaryPerfect n →
-      padicValNat 2 n = 2 ^ t * b → Odd b → Ω b ≤ r → t ≤ T →
+      padicValNat 2 n = 2 ^ t * b → Odd b → b.primeFactors.card ≤ r → t ≤ T →
       (n.primeFactors.filter (fun p => p ≠ 2 ∧ ¬ p ∣ 2 ^ (2 ^ t * b) + 1)).card ≤ k →
       c ∣ b → c ≤ C →
       2 ^ t * b ≤ B ∨ ∃ d : ℕ, d ∣ b ∧ ¬ d ∣ c ∧ d ≤ B := by
   let K := k + (2 ^ T * C + 1)
   let G := gapDenominator K
-  let R := (T + 3) * 2 ^ r + 1
+  let R := (T + 3) * 4 ^ r + 1
   let M := 2 * G * R
-  let B := 2 ^ (2 * M)
+  let B := 2 ^ (6 * M)
   refine ⟨B, ?_⟩
   intro n t b c h ha hb hr ht hcount hcb hcC
   by_cases haB : 2 ^ t * b ≤ B
@@ -563,7 +574,7 @@ private theorem smallMissingOrder (k r T C : ℕ) :
   have qbound := (Finset.sum_le_sum (fun p hp =>
     reciprocalPrimePower (Finset.sdiff_subset (Finset.erase_subset _ _ hp)))).trans
       (tailReciprocal hbpos ht hr hpQ hlarge)
-  change ∑ p ∈ Q, x p ≤ ((T:ℚ) + 3) * 2 ^ r / (M + 1:ℕ) at qbound
+  change ∑ p ∈ Q, x p ≤ ((T:ℚ) + 3) * 4 ^ r / (M + 1:ℕ) at qbound
   have hbinary : M + 1 ≤ 2 ^ n.factorization 2 := by
     have hab : B < a := Nat.lt_of_not_ge haB
     have hval : n.factorization 2 = a := (Nat.factorization_def n Nat.prime_two).trans ha
@@ -579,7 +590,7 @@ private theorem smallMissingOrder (k r T C : ℕ) :
   have hm : (0:ℚ) < (M + 1:ℕ) := by positivity
   have clash : (1:ℚ) / (G:ℕ) ≤ (2 * (R:ℚ)) / (M + 1:ℕ) := by
     have equ : (2 * (R:ℚ)) / (M + 1:ℕ) =
-        2 * ((((T:ℚ) + 3) * 2 ^ r) / (M + 1:ℕ) + 1 / (M + 1:ℕ)) := by
+        2 * ((((T:ℚ) + 3) * 4 ^ r) / (M + 1:ℕ) + 1 / (M + 1:ℕ)) := by
       rw [← add_div, ← mul_div_assoc]
       push_cast [R]
       ring
@@ -590,50 +601,134 @@ private theorem smallMissingOrder (k r T C : ℕ) :
   have heq : (2 * R) * G = M := by dsimp [M]; ring
   omega
 
-private theorem omegaStrict {m n : ℕ} (hn : n ≠ 0) (hd : m ∣ n) (hne : m ≠ n) : Ω m < Ω n := by
-  obtain ⟨e, he⟩ := hd
-  have hne0 : m * e ≠ 0 := he ▸ hn
-  have hm := Nat.ne_zero_of_mul_ne_zero_left hne0
-  have he0 := Nat.ne_zero_of_mul_ne_zero_right hne0
-  have he1 : e ≠ 1 := by
-    intro heq
-    apply hne
-    simp [he, heq]
-  have hepos := cardFactors_pos_iff_one_lt.mpr (show 1 < e by omega)
-  rw [he, cardFactors_mul hm he0]
-  omega
+private theorem distinctLeOmega (b : ℕ) : b.primeFactors.card ≤ Ω b := by
+  rw [← Nat.toFinset_factors, cardFactors_apply]
+  exact List.toFinset_card_le _
 
-private theorem boundedWithDivisor (k r T l C : ℕ) :
-    ∃ A : ℕ, ∀ {n t b c : ℕ}, Erdos1052.IsUnitaryPerfect n →
-      padicValNat 2 n = 2 ^ t * b → Odd b → Ω b ≤ r → t ≤ T →
+private theorem factorizationLeOmega (b p : ℕ) : b.factorization p ≤ Ω b := by
+  rw [cardFactors_eq_sum_factorization, Finsupp.sum]
+  by_cases hp : p ∈ b.factorization.support
+  · exact Finset.single_le_sum (fun q _ => Nat.zero_le (b.factorization q)) hp
+  · rw [Finsupp.notMem_support_iff.mp hp]
+    exact Nat.zero_le _
+
+private def factorProduct (b : ℕ) (S : Finset ℕ) : ℕ := ∏ p ∈ S, p ^ b.factorization p
+
+private theorem factorProductDvd {b : ℕ} {S : Finset ℕ} (hb : b ≠ 0)
+    (hS : S ⊆ b.primeFactors) : factorProduct b S ∣ b := by
+  have hd := Finset.prod_dvd_prod_of_subset S b.primeFactors (fun p => p ^ b.factorization p) hS
+  rw [prod_primeFactors_pow_self hb] at hd
+  exact hd
+
+private theorem primeOfMissingOrder {b d : ℕ} {S : Finset ℕ} (hb : 0 < b)
+    (hdb : d ∣ b) (hmissing : ¬ d ∣ factorProduct b S) :
+    ∃ p ∈ d.primeFactors, p ∉ S := by
+  by_contra! hsubset
+  apply hmissing
+  have hd := (Nat.pos_of_dvd_of_pos hdb hb).ne'
+  have hval := (Nat.factorization_le_iff_dvd hd hb.ne').mpr hdb
+  have hdvd := Finset.prod_dvd_prod_of_dvd (s := d.primeFactors)
+    (fun p => p ^ d.factorization p) (fun p => p ^ b.factorization p)
+    (fun p _ => pow_dvd_pow p (hval p))
+  rw [prod_primeFactors_pow_self hd] at hdvd
+  exact hdvd.trans (Finset.prod_dvd_prod_of_subset d.primeFactors S _ hsubset)
+
+private theorem boundedOrHighFromFactors (k r T e l C : ℕ) :
+    ∃ B : ℕ, ∀ {n t b : ℕ} {S : Finset ℕ}, Erdos1052.IsUnitaryPerfect n →
+      padicValNat 2 n = 2 ^ t * b → Odd b → b.primeFactors.card ≤ r → t ≤ T →
       (n.primeFactors.filter (fun p => p ≠ 2 ∧ ¬ p ∣ 2 ^ (2 ^ t * b) + 1)).card ≤ k →
-      c ∣ b → c ≤ C → Ω b ≤ Ω c + l → padicValNat 2 n ≤ A := by
+      S ⊆ b.primeFactors → factorProduct b S ≤ C → b.primeFactors.card ≤ S.card + l →
+      padicValNat 2 n ≤ B ∨ ∃ p ∈ b.primeFactors, p ≤ B ∧ e < b.factorization p := by
   induction l generalizing C with
   | zero =>
     refine ⟨2 ^ T * C, ?_⟩
-    intro n t b c _ ha hb _ ht _ hcb hcC hremain
+    intro n t b S _ ha hb _ ht _ hS hc hremain
     have hb0 : b ≠ 0 := by obtain ⟨j, hj⟩ := hb; omega
-    have heq : c = b := by
-      by_contra hne
-      have hlt := omegaStrict hb0 hcb hne
-      omega
-    rw [ha, ← heq]
-    exact Nat.mul_le_mul (Nat.pow_le_pow_right (by decide) ht) hcC
+    have hfull := Finset.eq_of_subset_of_card_le hS (by simpa using hremain)
+    have hbC : b ≤ C := by
+      rw [hfull, factorProduct, prod_primeFactors_pow_self hb0] at hc
+      exact hc
+    exact Or.inl (ha ▸ Nat.mul_le_mul (Nat.pow_le_pow_right (by decide) ht) hbC)
   | succ l ih =>
-    obtain ⟨B, hstep⟩ := smallMissingOrder k r T C
-    obtain ⟨A, hrec⟩ := ih (C * B)
-    refine ⟨max B A, ?_⟩
-    intro n t b c h ha hb hr ht hcount hcb hcC hremain
-    rcases hstep h ha hb hr ht hcount hcb hcC with hsmall | ⟨d, hdb, hnd, hdB⟩
-    · exact ha ▸ (hsmall.trans (le_max_left _ _))
-    · let c' := c.lcm d
-      have hbpos : 0 < b := by obtain ⟨j, hj⟩ := hb; omega
-      have hcb' : c' ∣ b := Nat.lcm_dvd hcb hdb
-      have hne : c ≠ c' := fun heq => hnd (heq.symm ▸ Nat.dvd_lcm_right c d)
-      have hlt := omegaStrict (Nat.pos_of_dvd_of_pos hcb' hbpos).ne' (Nat.dvd_lcm_left c d) hne
-      have hsize : c' ≤ C * B := (Nat.lcm_le_mul (Nat.pos_of_dvd_of_pos hcb hbpos)
-        (Nat.pos_of_dvd_of_pos hdb hbpos)).trans (Nat.mul_le_mul hcC hdB)
-      exact (hrec h ha hb hr ht hcount hcb' hsize (by omega)).trans (le_max_right _ _)
+    obtain ⟨D, hstep⟩ := smallMissingOrder k r T C
+    obtain ⟨A, hrec⟩ := ih (C * D ^ e)
+    refine ⟨max D A, ?_⟩
+    intro n t b S h ha hb hr ht hcount hS hc hremain
+    have hbpos : 0 < b := by obtain ⟨j, hj⟩ := hb; omega
+    have hcb := factorProductDvd hbpos.ne' hS
+    rcases hstep h ha hb hr ht hcount hcb hc with hsmall | ⟨d, hdb, hmissing, hdD⟩
+    · exact Or.inl (ha ▸ hsmall.trans (le_max_left _ _))
+    · obtain ⟨p, hpd, hpS⟩ := primeOfMissingOrder hbpos hdb hmissing
+      have hp := Nat.prime_of_mem_primeFactors hpd
+      have hpdvd := Nat.dvd_of_mem_primeFactors hpd
+      have hpb : p ∈ b.primeFactors := Nat.mem_primeFactors.mpr ⟨hp, hpdvd.trans hdb, hbpos.ne'⟩
+      have hpD := (Nat.le_of_dvd (Nat.pos_of_dvd_of_pos hdb hbpos) hpdvd).trans hdD
+      by_cases hlarge : e < b.factorization p
+      · exact Or.inr ⟨p, hpb, hpD.trans (le_max_left _ _), hlarge⟩
+      have hcost : p ^ b.factorization p ≤ D ^ e :=
+        (Nat.pow_le_pow_left hpD _).trans (Nat.pow_le_pow_right (hp.pos.trans_le hpD)
+          (Nat.le_of_not_gt hlarge))
+      have hnew : factorProduct b (insert p S) ≤ C * D ^ e := by
+        rw [factorProduct, Finset.prod_insert hpS, Nat.mul_comm]
+        exact Nat.mul_le_mul hc hcost
+      have hnewS : insert p S ⊆ b.primeFactors := Finset.insert_subset_iff.mpr ⟨hpb, hS⟩
+      have hnewCount : b.primeFactors.card ≤ (insert p S).card + l := by
+        rw [Finset.card_insert_of_notMem hpS]
+        omega
+      rcases hrec h ha hb hr ht hcount hnewS hnew hnewCount with hA | ⟨q, hqb, hqA, hqexp⟩
+      · exact Or.inl (hA.trans (le_max_right _ _))
+      · exact Or.inr ⟨q, hqb, hqA.trans (le_max_right _ _), hqexp⟩
+
+/-- With bounded outside support and bounded distinct odd prime count, a large
+exponent forces a bounded odd prime whose multiplicity exceeds the threshold. -/
+theorem boundedOrSmallHighMultiplicity (k r e : ℕ) :
+    ∃ B : ℕ, ∀ {n t b : ℕ}, Erdos1052.IsUnitaryPerfect n →
+      padicValNat 2 n = 2 ^ t * b → Odd b → b.primeFactors.card ≤ r →
+      (n.primeFactors.filter (fun p => p ≠ 2 ∧ ¬ p ∣ 2 ^ (2 ^ t * b) + 1)).card ≤ k →
+      padicValNat 2 n ≤ B ∨ ∃ p ∈ b.primeFactors, p ≤ B ∧ e < b.factorization p := by
+  let T := max 3 (gapDenominator k * (2 + 4 * 3 ^ r))
+  obtain ⟨B, hB⟩ := boundedOrHighFromFactors k r T e r 1
+  refine ⟨B, ?_⟩
+  intro n t b h ha hb hr hcount
+  have ht : t ≤ T := boundDyadicExponent h ha hb hcount hr
+  exact hB (S := ∅) h ha hb hr ht hcount (Finset.empty_subset _) (by simp [factorProduct])
+    (by simpa using hr)
+
+/-- A prime whose smaller companions have bounded multiplicity is uniformly
+bounded, independently of its own multiplicity. -/
+theorem boundPrimeWithSmallerMultiplicities (k r e : ℕ) :
+    ∃ B : ℕ, ∀ {n t b p : ℕ}, Erdos1052.IsUnitaryPerfect n →
+      padicValNat 2 n = 2 ^ t * b → Odd b → b.primeFactors.card ≤ r →
+      (n.primeFactors.filter (fun q => q ≠ 2 ∧ ¬ q ∣ 2 ^ (2 ^ t * b) + 1)).card ≤ k →
+      p ∈ b.primeFactors →
+      (∀ q ∈ b.primeFactors, q < p → b.factorization q ≤ e) → p ≤ B := by
+  obtain ⟨B, hB⟩ := boundedOrSmallHighMultiplicity k r e
+  refine ⟨B, ?_⟩
+  intro n t b p h ha hb hr hcount hp hsmaller
+  rcases hB h ha hb hr hcount with hA | ⟨q, hqb, hqB, he⟩
+  · have hbpos : 0 < b := by obtain ⟨j, hj⟩ := hb; omega
+    have hp_b := Nat.le_of_dvd hbpos (Nat.dvd_of_mem_primeFactors hp)
+    have hb_a : b ≤ padicValNat 2 n := by
+      rw [ha]
+      exact Nat.le_mul_of_pos_left _ (Nat.two_pow_pos _)
+    exact hp_b.trans (hb_a.trans hA)
+  · have hpq : p ≤ q := le_of_not_gt fun hqp => (not_le_of_gt he) (hsmaller q hqb hqp)
+    exact hpq.trans hqB
+
+/-- An odd prime-power cofactor has a bounded base for fixed outside support. -/
+theorem boundOddPrimePowerBase (k : ℕ) :
+    ∃ B : ℕ, ∀ {n t p u : ℕ}, Erdos1052.IsUnitaryPerfect n → p.Prime → p ≠ 2 → 0 < u →
+      padicValNat 2 n = 2 ^ t * p ^ u →
+      (n.primeFactors.filter (fun q => q ≠ 2 ∧ ¬ q ∣ 2 ^ (2 ^ t * p ^ u) + 1)).card ≤ k →
+      p ≤ B := by
+  obtain ⟨B, hB⟩ := boundPrimeWithSmallerMultiplicities k 1 0
+  refine ⟨B, ?_⟩
+  intro n t p u h hp hp2 hu ha hcount
+  have hsingle := Nat.primeFactors_prime_pow hu.ne' hp
+  apply hB h ha (hp.odd_of_ne_two hp2).pow _ hcount
+  · simp [hsingle]
+  · simp [hsingle]
+  · simp [hsingle]
 
 /-- A bound on the total multiplicity of odd prime factors of the exponent,
 together with bounded odd support outside the seed, bounds the full exponent. -/
@@ -642,15 +737,12 @@ theorem boundedWithFewOddFactors (k r : ℕ) :
       padicValNat 2 n = 2 ^ t * b → Odd b → Ω b ≤ r →
       (n.primeFactors.filter (fun p => p ≠ 2 ∧ ¬ p ∣ 2 ^ (2 ^ t * b) + 1)).card ≤ k →
       padicValNat 2 n ≤ A := by
-  let T := max 3 (gapDenominator k * (2 + 4 * 3 ^ r))
-  obtain ⟨A, hbound⟩ := boundedWithDivisor k r T r 1
+  obtain ⟨A, hA⟩ := boundedOrSmallHighMultiplicity k r r
   refine ⟨A, ?_⟩
   intro n t b h ha hb hr hcount
-  have hdistinct : b.primeFactors.card ≤ Ω b := by
-    rw [← Nat.toFinset_factors, cardFactors_apply]
-    exact List.toFinset_card_le _
-  have ht : t ≤ T := boundDyadicExponent h ha hb hcount (hdistinct.trans hr)
-  exact hbound h ha hb hr ht hcount (one_dvd b) le_rfl (by simpa using hr)
+  rcases hA h ha hb ((distinctLeOmega b).trans hr) hcount with hsmall | ⟨p, _, _, hp⟩
+  · exact hsmall
+  · exact ((not_le_of_gt hp) ((factorizationLeOmega b p).trans hr)).elim
 
 private theorem numberBoundWithFewPrimes {n k : ℕ} (h : Erdos1052.IsUnitaryPerfect n)
     (hk : n.primeFactors.card ≤ k) : n ≤ (2 * k * gapDenominator k + 1) ^ k := by
@@ -729,5 +821,8 @@ end Erdos1052SeedOrder
 #print axioms Erdos1052SeedOrder.boundDyadicExponent
 #print axioms Erdos1052SeedOrder.boundDyadicExponentOfSimple
 #print axioms Erdos1052SeedOrder.smallMissingOrder
+#print axioms Erdos1052SeedOrder.boundedOrSmallHighMultiplicity
+#print axioms Erdos1052SeedOrder.boundPrimeWithSmallerMultiplicities
+#print axioms Erdos1052SeedOrder.boundOddPrimePowerBase
 #print axioms Erdos1052SeedOrder.boundedWithFewOddFactors
 #print axioms Erdos1052SeedOrder.boundedNumbersWithFewOddFactors
