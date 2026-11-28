@@ -1,527 +1,301 @@
 import OMAStatements.S_arxiv_1812_11360
-import Mathlib
 
-namespace OddPrism
+/-!
+The square parities determine the lower cycle signs once the rung and upper cycle
+signs are chosen. Each early pair of squares needs at most one negative edge.
+The last three squares need at most two, including the parity of the upper cycle.
+-/
 
-open SimpleGraph
+namespace OMA.OddPrism
 
-abbrev V (n : ℕ) := Fin (2 * n + 1) × Fin 2
+abbrev Col (k : ℕ) := Fin (2 * k + 3)
+abbrev Bit := ZMod 2
 
-abbrev graph (n : ℕ) : SimpleGraph (V n) := cycleGraph (2 * n + 1) □ ⊤
+private abbrev nextCol {k : ℕ} (i : Col k) : Col k := i + (1 : Col k)
 
-def top {n : ℕ} (i : Fin (2 * n + 1)) : Sym2 (V n) := s((i, 0), (i + 1, 0))
+private def early {k : ℕ} (j : Fin k) (i : Fin 2) : Col k :=
+  Fin.castAdd 3 (finCongr (Nat.mul_comm k 2) (finProdFinEquiv (j, i)))
 
-def bottom {n : ℕ} (i : Fin (2 * n + 1)) : Sym2 (V n) := s((i, 1), (i + 1, 1))
+private def finalCol (k : ℕ) (i : Fin 3) : Col k :=
+  Fin.natAdd (2 * k) i
 
-def rung {n : ℕ} (i : Fin (2 * n + 1)) : Sym2 (V n) := s((i, 0), (i, 1))
+private lemma early_val {k : ℕ} (j : Fin k) (i : Fin 2) :
+    (early j i).val = j.val * 2 + i.val := by
+  change i.val + 2 * j.val = j.val * 2 + i.val
+  omega
 
-private theorem cycle_adj_iff {N : ℕ} [NeZero N] (h : 2 ≤ N) {i j : Fin N} :
-    (cycleGraph N).Adj i j ↔ j = i + 1 ∨ i = j + 1 := by
-  cases N with
-  | zero => omega
-  | succ N =>
-    cases N with
-    | zero => omega
-    | succ N =>
-      rw [cycleGraph_adj, sub_eq_iff_eq_add', sub_eq_iff_eq_add', or_comm]
+private lemma finalCol_val (k : ℕ) (i : Fin 3) :
+    (finalCol k i).val = 2 * k + i.val := rfl
 
-theorem top_mem {n : ℕ} (hn : 1 ≤ n) (i : Fin (2 * n + 1)) : top i ∈ (graph n).edgeSet := by
-  rw [top, mem_edgeSet, boxProd_adj_left]
-  exact (cycle_adj_iff (by omega)).mpr (Or.inl rfl)
+private lemma next_val {k : ℕ} (i : Col k) (hi : i.val + 1 < 2 * k + 3) :
+    (i + 1).val = i.val + 1 := by
+  rw [Fin.val_add, Fin.val_one, Nat.mod_eq_of_lt hi]
 
-theorem bottom_mem {n : ℕ} (hn : 1 ≤ n) (i : Fin (2 * n + 1)) : bottom i ∈ (graph n).edgeSet := by
-  rw [bottom, mem_edgeSet, boxProd_adj_left]
-  exact (cycle_adj_iff (by omega)).mpr (Or.inl rfl)
+private lemma sum_blocks {k : ℕ} (f : Col k → ℕ) :
+    (∑ i, f i) = (∑ j : Fin k, (f (early j 0) + f (early j 1))) +
+      (f (finalCol k 0) + f (finalCol k 1) + f (finalCol k 2)) := by
+  let e : (Fin k × Fin 2) ⊕ Fin 3 ≃ Col k :=
+    (Equiv.sumCongr (finProdFinEquiv.trans (finCongr (Nat.mul_comm k 2)))
+      (Equiv.refl (Fin 3))).trans finSumFinEquiv
+  rw [← Equiv.sum_comp e f, Fintype.sum_sum_type, Fintype.sum_prod_type]
+  simp [e, early, finalCol, Fin.sum_univ_two, Fin.sum_univ_three, add_assoc]
 
-theorem rung_mem {n : ℕ} (i : Fin (2 * n + 1)) : rung i ∈ (graph n).edgeSet := by
-  rw [rung, mem_edgeSet, boxProd_adj_right]
+private def pairRung (a b : Bit) : Bit := if a = 1 ∧ b = 1 then 1 else 0
+
+private def tripleRung (a b c : Bit) : Bit := if a = 1 ∧ b = 1 ∧ c = 1 then 1 else 0
+
+private def triplePivot (a b c : Bit) : Fin 3 :=
+  if a + tripleRung a b c = 1 then 0 else if b + tripleRung a b c = 1 then 1 else 2
+
+private lemma pair_cost : ∀ a b : Bit,
+    (a + pairRung a b).val + ((pairRung a b).val + (b + pairRung a b).val) ≤ 1 := by
   decide
 
-theorem edge_cases {n : ℕ} (hn : 1 ≤ n) : ∀ e ∈ (graph n).edgeSet,
-    ∃ i : Fin (2 * n + 1), e = top i ∨ e = bottom i ∨ e = rung i := by
-  rw [Sym2.forall]
-  rintro ⟨i, a⟩ ⟨j, b⟩ he
-  have hadj : (graph n).Adj (i,a) (j,b) := he
-  rcases boxProd_adj.mp hadj with ⟨hij, hab⟩ | ⟨hab, hij⟩
-  · change a = b at hab
-    subst b
-    rcases (cycle_adj_iff (by omega : 2 ≤ 2 * n + 1)).mp hij with rfl | rfl
-    · fin_cases a
-      · exact ⟨i, Or.inl rfl⟩
-      · exact ⟨i, Or.inr (Or.inl rfl)⟩
-    · fin_cases a
-      · exact ⟨j, Or.inl Sym2.eq_swap⟩
-      · exact ⟨j, Or.inr (Or.inl Sym2.eq_swap)⟩
-  · change i = j at hij
-    subst j
-    have ne : a ≠ b := by simpa using hab
-    fin_cases a <;> fin_cases b
-    · exact (ne rfl).elim
-    · exact ⟨i, Or.inr (Or.inr rfl)⟩
-    · exact ⟨i, Or.inr (Or.inr Sym2.eq_swap)⟩
-    · exact (ne rfl).elim
-
-def neg {W : Type*} (marks : Sym2 W → Bool) (x : W → Bool) (u v : W) : Bool :=
-  Bool.xor (Bool.xor (marks s(u, v)) (x u)) (x v)
-
-def switchedEdges {W : Type*} (G : SimpleGraph W) (S : Set (Sym2 W)) (x : W → Bool) :
-    Set (Sym2 W) :=
-  {e | e ∈ G.edgeSet ∧ ∃ u v, e = s(u, v) ∧ (e ∈ S ↔ (x u = true ↔ x v = true))}
-
-private theorem xor_true_iff (a b c : Bool) :
-    (a = true ↔ (b = true ↔ c = true)) ↔ Bool.xor (Bool.xor a b) c = true := by
-  cases a <;> cases b <;> cases c <;> decide
-
-theorem mem_switchedEdges_iff {W : Type*} (G : SimpleGraph W) {S : Set (Sym2 W)}
-    {marks : Sym2 W → Bool} (hmarks : ∀ e, e ∈ S ↔ marks e = true)
-    (x : W → Bool) (u v : W) :
-    s(u, v) ∈ switchedEdges G S x ↔ G.Adj u v ∧ neg marks x u v = true := by
-  change (_ ∧ (∃ a b, s(u, v) = s(a, b) ∧ _)) ↔ _
-  rw [mem_edgeSet]
-  constructor
-  · rintro ⟨hadj, a, b, he, hs⟩
-    refine ⟨hadj, (xor_true_iff _ _ _).mp ?_⟩
-    rw [← hmarks]
-    rcases Sym2.eq_iff.mp he with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-    · exact hs
-    · exact hs.trans Iff.comm
-  · rintro ⟨hadj, hneg⟩
-    refine ⟨hadj, u, v, rfl, ?_⟩
-    rw [hmarks]
-    exact (xor_true_iff _ _ _).mpr hneg
-
-theorem switched_ncard_le_of_edges {W : Type*} (G : SimpleGraph W) {S : Set (Sym2 W)}
-    {marks : Sym2 W → Bool} (hmarks : ∀ e, e ∈ S ↔ marks e = true) (x : W → Bool)
-    (edges : Finset (Sym2 W))
-    (hcover : ∀ u v, G.Adj u v → neg marks x u v = true → s(u, v) ∈ edges) :
-    (switchedEdges G S x).ncard ≤ edges.card := by
-  have subset : switchedEdges G S x ⊆ (edges : Set (Sym2 W)) := by
-    change ∀ e, e ∈ switchedEdges G S x → e ∈ (edges : Set (Sym2 W))
-    rw [Sym2.forall]
-    intro u v he
-    obtain ⟨hadj, hneg⟩ := (mem_switchedEdges_iff G hmarks x u v).mp he
-    exact hcover u v hadj hneg
-  simpa using Set.ncard_le_ncard subset edges.finite_toSet
-
-theorem switched_ncard_le_of_prism_edges {n : ℕ} (hn : 1 ≤ n)
-    {S : Set (Sym2 (V n))} {marks : Sym2 (V n) → Bool}
-    (hmarks : ∀ e, e ∈ S ↔ marks e = true) (x : V n → Bool)
-    (edges : Finset (Sym2 (V n)))
-    (htop : ∀ i : Fin (2 * n + 1),
-      neg marks x (i, 0) (i + 1, 0) = true → top i ∈ edges)
-    (hbottom : ∀ i : Fin (2 * n + 1),
-      neg marks x (i, 1) (i + 1, 1) = true → bottom i ∈ edges)
-    (hrung : ∀ i : Fin (2 * n + 1),
-      neg marks x (i, 0) (i, 1) = true → rung i ∈ edges) :
-    (switchedEdges (graph n) S x).ncard ≤ edges.card := by
-  apply switched_ncard_le_of_edges (graph n) hmarks x edges
-  intro u v hadj hneg
-  have he : s(u, v) ∈ switchedEdges (graph n) S x :=
-    (mem_switchedEdges_iff (graph n) hmarks x u v).mpr ⟨hadj, hneg⟩
-  have hgraph : s(u, v) ∈ (graph n).edgeSet := hadj
-  obtain ⟨i, hi | hi | hi⟩ := edge_cases hn _ hgraph
-  · rw [hi] at he ⊢
-    exact htop i ((mem_switchedEdges_iff (graph n) hmarks x (i, 0) (i + 1, 0)).mp he).2
-  · rw [hi] at he ⊢
-    exact hbottom i ((mem_switchedEdges_iff (graph n) hmarks x (i, 1) (i + 1, 1)).mp he).2
-  · rw [hi] at he ⊢
-    exact hrung i ((mem_switchedEdges_iff (graph n) hmarks x (i, 0) (i, 1)).mp he).2
-
-theorem switched_ncard_le_count {n : ℕ} (hn : 1 ≤ n)
-    {S : Set (Sym2 (V n))} {marks : Sym2 (V n) → Bool}
-    (hmarks : ∀ e, e ∈ S ↔ marks e = true) (x : V n → Bool)
-    (topMark bottomMark rungMark : Fin (2 * n + 1) → Bool)
-    (htop : ∀ i, topMark i = neg marks x (i, 0) (i + 1, 0))
-    (hbottom : ∀ i, bottomMark i = neg marks x (i, 1) (i + 1, 1))
-    (hrung : ∀ i, rungMark i = neg marks x (i, 0) (i, 1)) :
-    (switchedEdges (graph n) S x).ncard ≤
-      ∑ i, ((topMark i).toNat + (bottomMark i).toNat + (rungMark i).toNat) := by
-  classical
-  let cols (mark : Fin (2 * n + 1) → Bool) : Finset (Fin (2 * n + 1)) :=
-    Finset.univ.filter fun i => mark i = true
-  let edges := (cols topMark).image top ∪ (cols bottomMark).image bottom ∪
-    (cols rungMark).image rung
-  have memImage (mark : Fin (2 * n + 1) → Bool) (edge : Fin (2 * n + 1) → Sym2 (V n))
-      (i : Fin (2 * n + 1)) (hi : mark i = true) : edge i ∈ (cols mark).image edge :=
-    Finset.mem_image.mpr ⟨i, Finset.mem_filter.mpr ⟨Finset.mem_univ i, hi⟩, rfl⟩
-  have countCols (mark : Fin (2 * n + 1) → Bool) : (cols mark).card = ∑ i, (mark i).toNat := by
-    dsimp only [cols]
-    rw [Finset.card_filter]
-    apply Finset.sum_congr rfl
-    intro i _
-    cases mark i <;> decide
-  calc
-    _ ≤ edges.card := by
-      apply switched_ncard_le_of_prism_edges hn hmarks x edges
-      · intro i hi
-        exact Finset.mem_union_left _ (Finset.mem_union_left _ (memImage topMark top i
-          ((htop i).trans hi)))
-      · intro i hi
-        exact Finset.mem_union_left _ (Finset.mem_union_right _ (memImage bottomMark bottom i
-          ((hbottom i).trans hi)))
-      · intro i hi
-        exact Finset.mem_union_right _ (memImage rungMark rung i ((hrung i).trans hi))
-    _ ≤ ((cols topMark).image top).card + ((cols bottomMark).image bottom).card +
-        ((cols rungMark).image rung).card :=
-      (Finset.card_union_le _ _).trans (Nat.add_le_add_right (Finset.card_union_le _ _) _)
-    _ ≤ (cols topMark).card + (cols bottomMark).card + (cols rungMark).card :=
-      Nat.add_le_add (Nat.add_le_add Finset.card_image_le Finset.card_image_le) Finset.card_image_le
-    _ = _ := by simp only [countCols, Finset.sum_add_distrib]
-
-end OddPrism
-
-namespace OddPrism
-
-open scoped BigOperators
-
-def edgeCost (face upper : Bool) : ℕ :=
-  upper.toNat + (face ^^ upper).toNat
-
-def pairCost (left right middle upperLeft upperRight : Bool) : ℕ :=
-  middle.toNat + edgeCost (left ^^ middle) upperLeft + edgeCost (right ^^ middle) upperRight
-
-def upperAt {n : ℕ} (parity : Bool) (anchor spot : Option (Fin n × Bool)) : Bool :=
-  if anchor = spot then parity else false
-
-private theorem pair_stable : ∀ (f g a b : Bool),
-    (a = true → (f ^^ (f && g)) = true) →
-    (b = true → (g ^^ (f && g)) = true) → pairCost f g (f && g) a b ≤ 1 := by
+private lemma triple_cost : ∀ a b c parity : Bit,
+    let r := tripleRung a b c
+    let t (i : Fin 3) := if i = triplePivot a b c then parity else 0
+    ((t 0).val + (t 0 + a + r).val) +
+      (r.val + (t 1).val + (t 1 + b + r).val) +
+      ((t 2).val + (t 2 + c).val) ≤ 2 := by
   decide
 
-private theorem edge_stable : ∀ (f a : Bool), (a = true → f = true) → edgeCost f a ≤ 1 := by
-  decide
+private def signCount {k : ℕ} (rung top mismatch : Col k → Bit) (i : Col k) : ℕ :=
+  (rung i).val + (top i).val + (top i + mismatch i + rung i + rung (nextCol (k := k) i)).val
 
-private theorem paired : ∀ (f g : Bool), (f ^^ (f && g)) = false →
-    (g ^^ (f && g)) = false → f = (f && g) ∧ g = (f && g) := by
-  decide
-
-private theorem pivot_cost : ∀ (a b : Bool), pairCost true true false a b = 2 := by
-  decide
-
-private theorem edge_cost_bound : ∀ (f a : Bool), edgeCost f a ≤ 2 := by
-  decide
-
-theorem chooseSwitches (n : ℕ) (hn : 1 ≤ n) (left right : Fin n → Bool) (last parity : Bool) :
-    ∃ middle : Fin n → Bool, ∃ anchor : Option (Fin n × Bool),
-      (∑ j, pairCost (left j) (right j) (middle j)
-        (upperAt parity anchor (some (j, false))) (upperAt parity anchor (some (j, true)))) +
-        edgeCost last (upperAt parity anchor none) ≤ n+1 := by
-  classical
-  let both (j : Fin n) := left j && right j
-  let visible : Option (Fin n × Bool) → Bool
-    | none => last
-    | some (j, false) => left j ^^ both j
-    | some (j, true) => right j ^^ both j
-  by_cases existsVisible : ∃ spot, visible spot = true
-  · obtain ⟨anchor, ha⟩ := existsVisible
-    refine ⟨both, anchor, ?_⟩
-    have available (spot) (hu : upperAt parity anchor spot = true) : visible spot = true := by
-      by_cases he : anchor = spot
-      · exact he ▸ ha
-      · simp [upperAt, he] at hu
-    have hp (j : Fin n) : pairCost (left j) (right j) (both j)
-        (upperAt parity anchor (some (j, false))) (upperAt parity anchor (some (j, true))) ≤ 1 :=
-      pair_stable _ _ _ _ (available (some (j, false))) (available (some (j, true)))
-    have hl : edgeCost last (upperAt parity anchor none) ≤ 1 := edge_stable _ _ (available none)
-    have hs := Finset.sum_le_sum (s := (Finset.univ : Finset (Fin n))) fun j _ => hp j
-    have hn' : (∑ _j : Fin n, (1 : ℕ)) = n := by simp
-    rw [hn'] at hs
+/-- Use one negative edge per early pair and at most two in the final block. -/
+private lemma exists_bounded_signs (k : ℕ) (mismatch : Col k → Bit) (parity : Bit) :
+    ∃ (rung top : Col k → Bit), (∑ i : Col k, top i) = parity ∧
+      (∑ i : Col k, signCount (k := k) rung top mismatch i) ≤ k + 2 := by
+  let a := mismatch (finalCol k 0)
+  let b := mismatch (finalCol k 1)
+  let c := mismatch (finalCol k 2)
+  let r := tripleRung a b c
+  let p := triplePivot a b c
+  let rung (i : Col k) : Bit :=
+    if i.val % 2 = 0 then 0
+    else if h : i.val / 2 < k then
+      pairRung (mismatch (early ⟨i.val / 2, h⟩ 0)) (mismatch (early ⟨i.val / 2, h⟩ 1))
+    else r
+  let top (i : Col k) : Bit := if i = finalCol k p then parity else 0
+  refine ⟨rung, top, by simp [top], ?_⟩
+  have wr_even (i : Col k) (hi : i.val % 2 = 0) : rung i = 0 := by simp [rung, hi]
+  have wr0 (j : Fin k) : rung (early j 0) = 0 := wr_even _ (by simp [early_val])
+  have wr1 (j : Fin k) :
+      rung (early j 1) = pairRung (mismatch (early j 0)) (mismatch (early j 1)) := by
+    have he : (early j 1).val / 2 = j.val := by simp [early_val]; omega
+    have ho : (early j 1).val % 2 ≠ 0 := by simp [early_val]
+    simp only [rung, if_neg ho]
+    have h : (early j 1).val / 2 < k := he ▸ j.isLt
+    rw [dif_pos h]
+    have hj : (⟨(early j 1).val / 2, h⟩ : Fin k) = j := Fin.ext he
+    rw [hj]
+  have wrR0 : rung (finalCol k 0) = 0 := wr_even _ (by simp [finalCol_val])
+  have wrR1 : rung (finalCol k 1) = r := by
+    have ho : (finalCol k 1).val % 2 ≠ 0 := by simp [finalCol_val]
+    have he : ¬ (finalCol k 1).val / 2 < k := by simp [finalCol_val]; omega
+    simp only [rung, if_neg ho, dif_neg he]
+  have wrR2 : rung (finalCol k 2) = 0 := wr_even _ (by simp [finalCol_val])
+  have nextE0 (j : Fin k) : early j 0 + 1 = early j 1 := by
+    apply Fin.ext
+    rw [next_val _ (by simp [early_val]; omega)]
+    simp [early_val]
+  have wrNextE1 (j : Fin k) : rung (early j 1 + 1) = 0 := by
+    apply wr_even
+    rw [next_val _ (by simp [early_val]; omega)]
+    simp only [early_val, Fin.val_one]
     omega
-  · have invisible (spot) : visible spot = false := by
-      cases he : visible spot
-      · rfl
-      · exact (existsVisible ⟨spot, he⟩).elim
-    have hlast : last = false := invisible none
-    have hpaired (j : Fin n) : left j = both j ∧ right j = both j :=
-      paired _ _ (invisible (some (j, false))) (invisible (some (j, true)))
-    by_cases existsPair : ∃ j, both j = true
-    · obtain ⟨pivot, hpivot⟩ := existsPair
-      let anchor : Option (Fin n × Bool) := some (pivot, false)
-      let middle (j : Fin n) := if j = pivot then false else both j
-      refine ⟨middle, anchor, ?_⟩
-      have bound (j : Fin n) : pairCost (left j) (right j) (middle j)
-          (upperAt parity anchor (some (j, false))) (upperAt parity anchor (some (j, true))) ≤
-          1 + (if j = pivot then 1 else 0) := by
-        by_cases hj : j = pivot
-        · subst j
-          rw [(hpaired pivot).1, (hpaired pivot).2, hpivot]
-          simp only [middle, if_pos rfl, pivot_cost]
-          decide
-        · have hne : pivot ≠ j := Ne.symm hj
-          simpa [middle, hj, upperAt, anchor, hne] using pair_stable (left j) (right j)
-            false false (by simp) (by simp)
-      have hs := Finset.sum_le_sum (s := (Finset.univ : Finset (Fin n))) fun j _ => bound j
-      have hsum : (∑ j : Fin n, (1 + if j = pivot then 1 else 0)) = n+1 := by
-        rw [Finset.sum_add_distrib]
-        simp
-      have hzero : edgeCost last (upperAt parity anchor none) = 0 := by
-        simp [edgeCost, hlast, upperAt, anchor]
-      rw [hzero, Nat.add_zero]
-      exact hs.trans_eq hsum
-    · have middleFalse (j : Fin n) : both j = false := by
-        cases he : both j
-        · rfl
-        · exact (existsPair ⟨j, he⟩).elim
-      refine ⟨fun _ => false, none, ?_⟩
-      have zero (j : Fin n) : pairCost (left j) (right j) false
-          (upperAt parity none (some (j, false))) (upperAt parity none (some (j, true))) = 0 := by
-        rw [(hpaired j).1, (hpaired j).2, middleFalse]
-        simp [pairCost, edgeCost, upperAt]
-      simp only [zero, Finset.sum_const_zero, zero_add]
-      exact (edge_cost_bound _ _).trans (by omega)
-
-end OddPrism
-
-namespace OddPrism
-
-def position (n : ℕ) : Option (Fin n × Bool) → Fin (2*n+1)
-  | none => ⟨2*n, by omega⟩
-  | some (j, b) => ⟨2*j.val+b.toNat, by
-      have := j.isLt
-      cases b <;> simp⟩
-
-theorem position_injective (n : ℕ) : Function.Injective (position n) := by
-  rintro (_ | ⟨i, a⟩) (_ | ⟨j, b⟩) h
-  · rfl
-  · have hv : 2*n = 2*j.val+b.toNat := congrArg Fin.val h
+  have nextR0 : finalCol k 0 + 1 = finalCol k 1 := by
+    apply Fin.ext
+    rw [next_val _ (by simp [finalCol_val])]
+    simp [finalCol_val]
+  have nextR1 : finalCol k 1 + 1 = finalCol k 2 := by
+    apply Fin.ext
+    rw [next_val _ (by simp [finalCol_val])]
+    simp [finalCol_val]
+  have wrNextR2 : rung (finalCol k 2 + 1) = 0 := by
+    apply wr_even
+    simp [Fin.val_add, finalCol_val, Nat.add_assoc]
+  have topE (j : Fin k) (i : Fin 2) : top (early j i) = 0 := by
+    apply if_neg
+    intro he
+    have hv := congrArg Fin.val he
+    simp only [early_val, finalCol_val] at hv
     have := j.isLt
-    cases b <;> simp at hv <;> omega
-  · have hv : 2*i.val+a.toNat = 2*n := congrArg Fin.val h
     have := i.isLt
-    cases a <;> simp at hv <;> omega
-  · have hv : 2*i.val+a.toNat = 2*j.val+b.toNat := congrArg Fin.val h
-    cases a <;> cases b <;> simp at hv ⊢
-    all_goals first | exact Fin.ext (by omega) | omega
-
-theorem position_surjective (n : ℕ) : Function.Surjective (position n) := by
-  intro i
-  have hi := i.isLt
-  by_cases h : i.val = 2*n
-  · exact ⟨none, Fin.ext h.symm⟩
-  let j : Fin n := ⟨i.val/2, by omega⟩
-  rcases Nat.mod_two_eq_zero_or_one i.val with e | o
-  · exact ⟨some (j, false), Fin.ext (by change 2*(i.val/2)+0 = i.val; omega)⟩
-  · exact ⟨some (j, true), Fin.ext (by change 2*(i.val/2)+1 = i.val; omega)⟩
-
-noncomputable def positionEquiv (n : ℕ) : Option (Fin n × Bool) ≃ Fin (2*n+1) :=
-  Equiv.ofBijective (position n) ⟨position_injective n, position_surjective n⟩
-
-private theorem oneVal {n : ℕ} (hn : 1 ≤ n) : (1 : Fin (2*n+1)).val = 1 := by
-  have h : 1 < 2*n+1 := by omega
-  simp [Nat.mod_eq_of_lt h]
-
-theorem cyclicNext {n : ℕ} (hn : 1 ≤ n) (i : Fin (2*n+1)) :
-    (i+1).val = if i.val < 2*n then i.val+1 else 0 := by
-  rw [Fin.val_add, oneVal hn]
-  split
-  · exact Nat.mod_eq_of_lt (by omega)
-  · have hi := i.isLt
-    have eq : i.val+1 = 2*n+1 := by omega
-    rw [eq, Nat.mod_self]
-
-def middleAt {n : ℕ} (middle : Fin n → Bool) (i : Fin (2*n+1)) : Bool :=
-  if h : i.val%2 = 1 ∧ i.val/2 < n then middle ⟨i.val/2, h.2⟩ else false
-
-theorem middle_close {n : ℕ} (middle : Fin n → Bool) :
-    middleAt middle (position n none) = false := by
-  simp [middleAt, position]
-
-theorem middle_close_succ {n : ℕ} (hn : 1 ≤ n) (middle : Fin n → Bool) :
-    middleAt middle (position n none+1) = false := by
-  have hi : (position n none : Fin (2*n+1)).val = 2*n := rfl
-  have hh : (position n none+1).val = 0 := by simp [cyclicNext hn, hi]
-  simp [middleAt, hh]
-
-theorem middle_left {n : ℕ} (middle : Fin n → Bool) (j : Fin n) :
-    middleAt middle (position n (some (j, false))) = false := by
-  simp [middleAt, position]
-
-theorem middle_right {n : ℕ} (middle : Fin n → Bool) (j : Fin n) :
-    middleAt middle (position n (some (j, true))) = middle j := by
-  have hi : (position n (some (j, true))).val = 2*j.val+1 := rfl
-  have hm : (2*j.val+1)%2 = 1 := by omega
-  have hd : (2*j.val+1)/2 = j.val := by omega
-  simp [middleAt, hi, hm, hd, j.isLt]
-
-theorem left_succ {n : ℕ} (hn : 1 ≤ n) (j : Fin n) :
-    position n (some (j, false))+1 = position n (some (j, true)) := by
-  apply Fin.ext
-  rw [cyclicNext hn]
-  have hi : (position n (some (j, false))).val = 2*j.val := rfl
-  have hj : (position n (some (j, true))).val = 2*j.val+1 := rfl
-  rw [hi, hj, if_pos (by have := j.isLt; omega)]
-
-theorem middle_right_succ {n : ℕ} (hn : 1 ≤ n) (middle : Fin n → Bool) (j : Fin n) :
-    middleAt middle (position n (some (j, true))+1) = false := by
-  have hi : (position n (some (j, true))).val = 2*j.val+1 := rfl
-  have hh : (position n (some (j, true))+1).val = 2*j.val+2 := by
-    rw [cyclicNext hn, hi, if_pos (by have := j.isLt; omega)]
-  simp [middleAt, hh]
-
-def pathMark {n : ℕ} (top : Fin (2*n+1) → Bool) : ℕ → Bool
-  | 0 => false
-  | k+1 => if h : k < 2*n+1 then pathMark top k ^^ top ⟨k,h⟩ else false
-
-def period {n : ℕ} (top : Fin (2*n+1) → Bool) : Bool :=
-  top (position n none) ^^ pathMark top (2*n)
-
-def upperGauge {n : ℕ} (top : Fin (2*n+1) → Bool) (target i : Fin (2*n+1)) : Bool :=
-  pathMark top i.val ^^ (period top && decide (target.val < i.val))
-
-private theorem compareXor (s i : ℕ) :
-    (decide (s < i) ^^ decide (s < i+1)) = decide (s = i) := by
-  rcases lt_trichotomy s i with lt | eq | gt
-  · have hs : s < i+1 := by omega
-    simp [lt, hs, ne_of_lt lt]
-  · subst s
-    simp
-  · have hy : ¬ s < i+1 := by omega
-    simp [not_lt_of_gt gt, hy, ne_of_gt gt]
-
-private theorem combine : ∀ a u v p b c : Bool,
-    ((a ^^ (u ^^ (p && b))) ^^ (v ^^ (p && c))) =
-      (((a ^^ u) ^^ v) ^^ (p && (b ^^ c))) := by decide
-
-private theorem cancel_path : ∀ a u : Bool, ((a ^^ u) ^^ (u ^^ a)) = false := by decide
-
-theorem upperGauge_mark {n : ℕ} (hn : 1 ≤ n) (top : Fin (2*n+1) → Bool)
-    (target i : Fin (2*n+1)) :
-    ((top i ^^ upperGauge top target i) ^^ upperGauge top target (i+1)) =
-      if target = i then period top else false := by
-  rw [upperGauge, upperGauge, combine]
-  have same : (target.val = i.val) ↔ target = i := Fin.val_inj
-  by_cases hi : i.val < 2*n
-  · have h : (i+1).val = i.val+1 := by simp [cyclicNext hn, hi]
-    have hp : pathMark top (i.val+1) = (pathMark top i.val ^^ top i) := by
-      simp [pathMark, i.isLt]
-    rw [h, hp, cancel_path, compareXor]
-    by_cases eq : target = i <;> simp [same, eq]
-  · have h : (i+1).val = 0 := by simp [cyclicNext hn, hi]
-    have hn' := i.isLt
-    have he : i.val = 2*n := by omega
-    have close : position n none = i := Fin.ext he.symm
-    have hperiod : ((top i ^^ pathMark top i.val) ^^ pathMark top 0) = period top := by
-      simp [period, close, he, pathMark]
-    rw [h, hperiod]
-    have hlt : target.val < i.val ↔ target ≠ i := by
-      have ht := target.isLt
-      constructor
-      · exact fun lt eq => (ne_of_lt lt) (congrArg Fin.val eq)
-      · intro neq
-        have hne : target.val ≠ i.val := fun hh => neq (Fin.ext hh)
-        omega
-    by_cases eq : target = i <;> simp [hlt, eq]
-
-end OddPrism
-
-namespace OddPrism
-
-open scoped BigOperators
-
-private def faceAt {n : ℕ} (a b c : Fin (2*n+1) → Bool) (i : Fin (2*n+1)) : Bool :=
-  ((a i ^^ b i) ^^ c i) ^^ c (i+1)
-
-private def upperMark {n : ℕ} (parity : Bool) (anchor : Option (Fin n × Bool))
-    (i : Fin (2*n+1)) : Bool :=
-  if position n anchor = i then parity else false
-
-private theorem upperMark_position {n : ℕ} (parity : Bool) (anchor spot : Option (Fin n × Bool)) :
-    upperMark parity anchor (position n spot) = upperAt parity anchor spot := by
-  simp [upperMark, upperAt, (position_injective n).eq_iff]
-
-private def lowerMark {n : ℕ} (face : Fin (2*n+1) → Bool) (middle : Fin n → Bool)
-    (parity : Bool) (anchor : Option (Fin n × Bool)) (i : Fin (2*n+1)) : Bool :=
-  ((face i ^^ middleAt middle i) ^^ middleAt middle (i+1)) ^^ upperMark parity anchor i
-
-private theorem sum_positions {n : ℕ} (f : Fin (2*n+1) → ℕ) :
-    (∑ i, f i) = (∑ j : Fin n,
-      (f (position n (some (j, false))) + f (position n (some (j, true))))) +
-      f (position n none) := by
-  have h : (∑ s : Option (Fin n × Bool), f (position n s)) = ∑ i, f i :=
-    Fintype.sum_equiv (positionEquiv n) _ f (fun _ => rfl)
-  rw [← h, Fintype.sum_option, Fintype.sum_prod_type]
-  simp [Nat.add_comm]
-
-private theorem total_bound {n : ℕ} (hn : 1 ≤ n)
-    (face : Fin (2*n+1) → Bool) (parity : Bool) :
-    ∃ middle : Fin n → Bool, ∃ anchor : Option (Fin n × Bool),
-      (∑ i, ((upperMark parity anchor i).toNat +
-        (lowerMark face middle parity anchor i).toNat + (middleAt middle i).toNat)) ≤ n+1 := by
-  obtain ⟨middle, anchor, bound⟩ := chooseSwitches n hn
-    (fun j => face (position n (some (j, false))))
-    (fun j => face (position n (some (j, true))))
-    (face (position n none)) parity
-  refine ⟨middle, anchor, ?_⟩
-  rw [sum_positions]
-  have hpair (j : Fin n) :
-      (upperMark parity anchor (position n (some (j, false)))).toNat +
-        (lowerMark face middle parity anchor (position n (some (j, false)))).toNat +
-        (middleAt middle (position n (some (j, false)))).toNat +
-      ((upperMark parity anchor (position n (some (j, true)))).toNat +
-        (lowerMark face middle parity anchor (position n (some (j, true)))).toNat +
-        (middleAt middle (position n (some (j, true)))).toNat) =
-      pairCost (face (position n (some (j, false)))) (face (position n (some (j, true)))) (middle j)
-        (upperAt parity anchor (some (j, false))) (upperAt parity anchor (some (j, true))) := by
-    simp only [lowerMark, left_succ hn, middle_left, middle_right, middle_right_succ hn,
-      upperMark_position, pairCost, edgeCost, Bool.xor_false, Bool.toNat_false,
-      Nat.add_zero]
     omega
-  have hclose :
-      (upperMark parity anchor (position n none)).toNat +
-        (lowerMark face middle parity anchor (position n none)).toNat +
-        (middleAt middle (position n none)).toNat =
-      edgeCost (face (position n none)) (upperAt parity anchor none) := by
-    simp [lowerMark, middle_close, middle_close_succ hn, upperMark_position, edgeCost]
-  simpa only [hpair, hclose] using bound
+  have topR (i : Fin 3) : top (finalCol k i) = (if i = p then parity else 0) := by
+    simp [top, Fin.ext_iff, finalCol_val]
+  let cost := signCount (k := k) rung top mismatch
+  have hpair (j : Fin k) : cost (early j 0) + cost (early j 1) ≤ 1 := by
+    simpa only [cost, signCount, nextCol, wr0, wr1, nextE0, wrNextE1, topE,
+      zero_add, add_zero, ZMod.val_zero]
+      using pair_cost (mismatch (early j 0)) (mismatch (early j 1))
+  have htriple : cost (finalCol k 0) + cost (finalCol k 1) + cost (finalCol k 2) ≤ 2 := by
+    simpa only [cost, signCount, nextCol, wrR0, wrR1, wrR2, wrNextR2, nextR0, nextR1, topR,
+      zero_add, add_zero, ZMod.val_zero, a, b, c, r, p] using triple_cost a b c parity
+  change (∑ i, cost i) ≤ k + 2
+  rw [sum_blocks]
+  refine Nat.add_le_add ?_ htriple
+  calc
+    (∑ j : Fin k, (cost (early j 0) + cost (early j 1))) ≤ ∑ _ : Fin k, (1 : ℕ) :=
+      Finset.sum_le_sum (fun j _ => hpair j)
+    _ = k := by simp
 
-private def assignment {n : ℕ} (a c : Fin (2*n+1) → Bool)
-    (middle : Fin n → Bool) (anchor : Option (Fin n × Bool)) (v : V n) : Bool :=
-  let u := upperGauge a (position n anchor) v.1
-  if v.2 = 0 then u else (u ^^ c v.1) ^^ middleAt middle v.1
 
-private theorem lower_switch :
-    ∀ a b c d g h r s : Bool,
-      ((b ^^ ((g ^^ c) ^^ r)) ^^ ((h ^^ d) ^^ s)) =
-        ((((((a ^^ b) ^^ c) ^^ d) ^^ r) ^^ s) ^^ ((a ^^ g) ^^ h)) := by
-  decide
+private lemma bit_double : ∀ a : Bit, a + a = 0 := by decide
 
-private theorem rung_switch : ∀ c g r : Bool, ((c ^^ g) ^^ ((g ^^ c) ^^ r)) = r := by decide
+private lemma bit_count : ∀ a : Bit, (if a = 1 then (1 : ℕ) else 0) = a.val := by decide
 
-theorem solution : type_of% @OMA.S_arxiv_1812_11360.main := by
+private lemma bit_switch : ∀ old a b : Bit,
+    old + a + b = 1 ↔ (old = 1 ↔ (a = 1 ↔ b = 1)) := by decide
+
+/-- An even total edge parity is the change of vertex bits around the cycle. -/
+private lemma vertex_bits (k : ℕ) (δ : Col k → Bit) (hδ : (∑ i, δ i) = 0) :
+    ∃ x : Col k → Bit, ∀ i : Col k, x i + x (i + 1) = δ i := by
+  let partialSum (t : ℕ) : Bit := ∑ j ∈ (Finset.univ.filter (fun j : Col k => j.val < t)), δ j
+  have hstep (i : Col k) : partialSum (i.val + 1) = partialSum i.val + δ i := by
+    have he : (Finset.univ.filter (fun j : Col k => j.val < i.val + 1)) =
+        insert i (Finset.univ.filter (fun j : Col k => j.val < i.val)) := by
+      ext j
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert, Fin.ext_iff]
+      omega
+    dsimp [partialSum]
+    rw [he, Finset.sum_insert (by simp), add_comm (δ i)]
+  have hfull : partialSum (2 * k + 3) = 0 := by
+    simpa [partialSum, Finset.filter_true_of_mem (fun _ _ => Fin.isLt _)] using hδ
+  have hzero : partialSum 0 = 0 := by simp [partialSum]
+  refine ⟨fun i => partialSum i.val, fun i => ?_⟩
+  change partialSum i.val + partialSum (i + 1).val = δ i
+  by_cases h : i.val + 1 < 2 * k + 3
+  · rw [next_val _ h, hstep, ← add_assoc, bit_double, zero_add]
+  · have he : i.val + 1 = 2 * k + 3 := by have := i.isLt; omega
+    have hi : (i + 1).val = 0 := by
+      rw [Fin.val_add, Fin.val_one, he, Nat.mod_self]
+    have hs := hstep i
+    rw [he, hfull] at hs
+    rw [hi, hzero, add_zero]
+    calc
+      partialSum i.val = (partialSum i.val + δ i) + δ i := by rw [add_assoc, bit_double, add_zero]
+      _ = δ i := by rw [← hs, zero_add]
+
+open SimpleGraph OMA.S_arxiv_1812_11360
+
+private def horizontal {k : ℕ} (i : Col k) (l : Fin 2) : Sym2 (Col k × Fin 2) :=
+  s((i, l), (i + 1, l))
+
+private def spoke {k : ℕ} (i : Col k) : Sym2 (Col k × Fin 2) :=
+  s((i, 0), (i, 1))
+
+private lemma layer_cases (l : Fin 2) : l = 0 ∨ l = 1 := by fin_cases l <;> decide
+
+private theorem switch_bound (k : ℕ) (S : Set (Sym2 (Col k × Fin 2))) :
+    ∃ X : Set (Col k × Fin 2), (switch (prism (2 * k + 3)) S X).ncard ≤ k + 2 := by
   classical
-  intro n hn S _hS
-  let marks : Sym2 (V n) → Bool := fun e => if e ∈ S then true else false
-  have hmarks (e : Sym2 (V n)) : e ∈ S ↔ marks e = true := by
-    by_cases h : e ∈ S <;> simp [marks, h]
-  let a (i : Fin (2*n+1)) := marks (top i)
-  let b (i : Fin (2*n+1)) := marks (bottom i)
-  let c (i : Fin (2*n+1)) := marks (rung i)
-  obtain ⟨middle, anchor, count⟩ := total_bound hn (faceAt a b c) (period a)
-  let x := assignment a c middle anchor
-  have htop (i : Fin (2*n+1)) :
-      neg marks x (i, 0) (i+1, 0) = upperMark (period a) anchor i := by
-    simpa only [neg, x, assignment, if_true, a, top, upperMark] using
-      upperGauge_mark hn a (position n anchor) i
-  have hbottom (i : Fin (2*n+1)) :
-      neg marks x (i, 1) (i+1, 1) = lowerMark (faceAt a b c) middle (period a) anchor i := by
-    have hno : (1 : Fin 2) ≠ 0 := by decide
-    simp only [neg, x, assignment, if_neg hno, lowerMark, faceAt]
-    change ((b i ^^ ((upperGauge a (position n anchor) i ^^ c i) ^^ middleAt middle i)) ^^
-        ((upperGauge a (position n anchor) (i+1) ^^ c (i+1)) ^^ middleAt middle (i+1))) = _
-    rw [lower_switch (a i), upperGauge_mark hn, upperMark]
-  have hrung (i : Fin (2*n+1)) :
-      neg marks x (i, 0) (i, 1) = middleAt middle i := by
-    have hno : (1 : Fin 2) ≠ 0 := by decide
-    simp only [neg, x, assignment, if_true, if_neg hno]
-    change ((c i ^^ upperGauge a (position n anchor) i) ^^
-      ((upperGauge a (position n anchor) i ^^ c i) ^^ middleAt middle i)) = _
-    exact rung_switch _ _ _
-  refine ⟨{v | x v = true}, ?_⟩
-  change (switchedEdges (graph n) S x).ncard ≤ n+1
-  exact (switched_ncard_le_count hn hmarks x _ _ _ (fun i => (htop i).symm)
-    (fun i => (hbottom i).symm) (fun i => (hrung i).symm)).trans count
+  let neg (e : Sym2 (Col k × Fin 2)) : Bit := if e ∈ S then 1 else 0
+  let a (i : Col k) := neg (horizontal i 0)
+  let b (i : Col k) := neg (horizontal i 1)
+  let c (i : Col k) := neg (spoke i)
+  let χ (i : Col k) := a i + b i + c i + c (i + 1)
+  obtain ⟨w, u, hu, hbound⟩ := exists_bounded_signs k χ (∑ i, a i)
+  let delta (i : Col k) := a i + u i
+  have hdelta : (∑ i, delta i) = 0 := by
+    simp only [delta, Finset.sum_add_distrib, hu, bit_double]
+  obtain ⟨x, hx⟩ := vertex_bits k delta hdelta
+  let τ (v : Col k × Fin 2) := if v.2 = 0 then x v.1 else x v.1 + c v.1 + w v.1
+  let X : Set (Col k × Fin 2) := {v | τ v = 1}
+  let lower (i : Col k) := u i + χ i + w i + w (i + 1)
+  have top_sign (i : Col k) : neg (horizontal i 0) + τ (i, 0) + τ (i + 1, 0) = u i := by
+    change a i + x i + x (i + 1) = u i
+    rw [add_assoc, hx]
+    simp only [delta, ← add_assoc, bit_double, zero_add]
+  have lower_sign (i : Col k) : neg (horizontal i 1) + τ (i, 1) + τ (i + 1, 1) = lower i := by
+    simp only [τ, show (1 : Fin 2) ≠ 0 by decide, if_false]
+    change b i + (x i + c i + w i) + (x (i + 1) + c (i + 1) + w (i + 1)) = lower i
+    calc
+      _ = (x i + x (i + 1)) + (b i + c i + c (i + 1)) + w i + w (i + 1) := by ring
+      _ = _ := by rw [hx]; dsimp [delta, lower, χ]; ring
+  have rung_sign (i : Col k) : neg (spoke i) + τ (i, 0) + τ (i, 1) = w i := by
+    simp only [τ, if_true, show (1 : Fin 2) ≠ 0 by decide, if_false]
+    change c i + x i + (x i + c i + w i) = w i
+    calc
+      _ = (c i + c i) + (x i + x i) + w i := by ring
+      _ = _ := by simp only [bit_double, zero_add]
 
-end OddPrism
+  let label (p : Col k × Fin 3) : Sym2 (Col k × Fin 2) :=
+    if p.2 = 0 then spoke p.1 else if p.2 = 1 then horizontal p.1 0 else horizontal p.1 1
+  let sign (p : Col k × Fin 3) : Bit :=
+    if p.2 = 0 then w p.1 else if p.2 = 1 then u p.1 else lower p.1
+  let I := Finset.univ.filter (fun p : Col k × Fin 3 => sign p = 1)
+  let F := I.image label
+  have mem_spoke (i : Col k) (h : neg (spoke i) + τ (i, 0) + τ (i, 1) = 1) :
+      spoke i ∈ F := by
+    rw [rung_sign] at h
+    exact Finset.mem_image.mpr ⟨(i, 0), by simp [I, sign, h], by simp [label]⟩
+  have mem_horizontal (i : Col k) (l : Fin 2)
+      (h : neg (horizontal i l) + τ (i, l) + τ (i + 1, l) = 1) :
+      horizontal i l ∈ F := by
+    rcases layer_cases l with rfl | rfl
+    · rw [top_sign] at h
+      refine Finset.mem_image.mpr ⟨(i, 1), ?_, ?_⟩
+      · simp [I, sign, h]
+      · simp [label]
+    · rw [lower_sign] at h
+      refine Finset.mem_image.mpr ⟨(i, 2), ?_, ?_⟩
+      · simp [I, sign, h, show (2 : Fin 3) ≠ 1 by decide, show (2 : Fin 3) ≠ 0 by decide]
+      · simp [label, show (2 : Fin 3) ≠ 1 by decide, show (2 : Fin 3) ≠ 0 by decide]
+  have reversed (p q : Col k × Fin 2) (h : neg s(p, q) + τ p + τ q = 1) :
+      neg s(q, p) + τ q + τ p = 1 := by
+    rw [Sym2.eq_swap]
+    rwa [add_right_comm]
+  have cover : switch (prism (2 * k + 3)) S X ⊆ (F : Set (Sym2 (Col k × Fin 2))) := by
+    rintro e ⟨he, ⟨i, l⟩, ⟨j, r⟩, rfl, htruth⟩
+    change s((i, l), (j, r)) ∈ F
+    have hbit : neg s((i, l), (j, r)) + τ (i, l) + τ (j, r) = 1 := by
+      apply (bit_switch _ _ _).mpr
+      simpa [neg, X, show (0 : Bit) ≠ 1 by decide] using htruth
+    rw [SimpleGraph.mem_edgeSet, SimpleGraph.boxProd_adj] at he
+    rcases he with ⟨hcycle, hl⟩ | ⟨hspoke, hij⟩
+    · change l = r at hl
+      subst r
+      rcases cycleGraph_adj.mp hcycle with hji | hij
+      · have hval : i = j + 1 := by
+          simpa only [add_comm] using sub_eq_iff_eq_add.mp hji
+        subst i
+        rw [Sym2.eq_swap]
+        exact mem_horizontal j l (reversed _ _ hbit)
+      · have hval : j = i + 1 := by
+          simpa only [add_comm] using sub_eq_iff_eq_add.mp hij
+        subst j
+        exact mem_horizontal i l hbit
+    · change i = j at hij
+      subst j
+      have hl : l ≠ r := by simpa only [top_adj] using hspoke
+      rcases layer_cases l with rfl | rfl
+      · rcases layer_cases r with rfl | rfl
+        · exact (hl rfl).elim
+        · exact mem_spoke i hbit
+      · rcases layer_cases r with rfl | rfl
+        · rw [Sym2.eq_swap]
+          exact mem_spoke i (reversed _ _ hbit)
+        · exact (hl rfl).elim
 
-theorem OMA.solution : type_of% @OMA.S_arxiv_1812_11360.main :=
-  OddPrism.solution
+  refine ⟨X, ?_⟩
+  calc
+    (switch (prism (2 * k + 3)) S X).ncard ≤ (F : Set (Sym2 (Col k × Fin 2))).ncard :=
+      Set.ncard_le_ncard cover (Finset.finite_toSet F)
+    _ = F.card := Set.ncard_coe_finset _
+    _ ≤ I.card := Finset.card_image_le
+    _ = (∑ i : Col k, ((w i).val + (u i).val + (lower i).val)) := by
+      rw [Finset.card_filter]
+      simp [bit_count, Fintype.sum_prod_type, Fin.sum_univ_three, sign,
+        show (2 : Fin 3) ≠ 0 by decide, show (2 : Fin 3) ≠ 1 by decide]
+    _ ≤ k + 2 := hbound
+
+
+end OMA.OddPrism
+
+
+theorem OMA.solution : type_of% @OMA.S_arxiv_1812_11360.main := by
+  intro n hn S _
+  obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : n ≠ 0)
+  exact OMA.OddPrism.switch_bound k S
