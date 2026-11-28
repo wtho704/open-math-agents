@@ -1,6 +1,7 @@
 import OMAStatements.S_oeis_a309221
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.FieldSimp
+import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 
 namespace OMA.KnightRange
@@ -102,3 +103,133 @@ theorem OMA.solution : type_of% @OMA.S_oeis_a309221.main := by
     norm_num
     rw [pow_succ]
     field_simp
+
+namespace OMA.KnightRange
+
+open OMA.S_oeis_a309221
+
+/-- Squares reached after a positive number of moves. -/
+def afterStart : List Move → Finset (ℤ × ℤ)
+  | [] => ∅
+  | m :: ms => (visited ms).image (fun p => jump m + p)
+
+def finish : List Move → ℤ × ℤ
+  | [] => 0
+  | m :: ms => jump m + finish ms
+
+lemma visited_eq (w : List Move) : visited w = insert 0 (afterStart w) := by
+  cases w <;> simp [visited, afterStart]
+
+lemma after_append (w : List Move) (m : Move) :
+    afterStart (w ++ [m]) = insert (finish w + jump m) (afterStart w) := by
+  induction w with
+  | nil => simp [finish, afterStart, visited]
+  | cons h t ih =>
+    change (visited (t ++ [m])).image (fun p => jump h + p) =
+      insert ((jump h + finish t) + jump m) ((visited t).image (fun p => jump h + p))
+    rw [visited_eq (t ++ [m]), ih, visited_eq t]
+    simp only [Finset.image_insert, add_zero, add_assoc]
+    rw [Finset.insert_comm]
+
+/-- The indicator that a walk avoids returning to its starting square. -/
+def avoids (w : List Move) : ℕ := if 0 ∈ afterStart w then 0 else 1
+
+lemma range_cons (m : Move) (w : List Move) :
+    (visited (m :: w)).card = (visited w).card + avoids (m :: w) := by
+  have hc : (afterStart (m :: w)).card = (visited w).card :=
+    Finset.card_image_of_injective _ (fun _ _ h => add_left_cancel h)
+  rw [visited_eq]
+  by_cases h : 0 ∈ afterStart (m :: w)
+  · simp [avoids, h, hc]
+  · simp [avoids, h, hc]
+
+lemma jump_parity : ∀ m, ((jump m).1 + (jump m).2) % 2 = 1 := by decide
+
+lemma finish_parity (w : List Move) :
+    ((finish w).1 + (finish w).2) % 2 = (w.length : ℤ) % 2 := by
+  induction w with
+  | nil => rfl
+  | cons m t ih =>
+    have h := jump_parity m
+    simp only [finish, Prod.fst_add, Prod.snd_add, List.length_cons, Nat.cast_add,
+      Nat.cast_one]
+    omega
+
+lemma avoids_append_even (w : List Move) (m : Move) (h : w.length % 2 = 0) :
+    avoids (w ++ [m]) = avoids w := by
+  have hne : finish w + jump m ≠ 0 := by
+    intro hz
+    have hx := congrArg Prod.fst hz
+    have hy := congrArg Prod.snd hz
+    simp only [Prod.fst_add, Prod.snd_add, Prod.fst_zero, Prod.snd_zero] at hx hy
+    have hp := finish_parity w
+    have hm := jump_parity m
+    omega
+  simp [avoids, after_append, Ne.symm hne]
+
+/-- Total of a statistic over the equiprobable n-step walks. -/
+def walkSum (n : ℕ) (f : List Move → ℕ) : ℕ := ∑ w : Fin n → Move, f (List.ofFn w)
+
+lemma sum_cons (n : ℕ) (f : List Move → ℕ) :
+    walkSum (n + 1) f = ∑ m : Move, walkSum n (fun w => f (m :: w)) := by
+  let E := Fin.consEquiv (fun _ : Fin (n + 1) => Move)
+  unfold walkSum
+  rw [← E.sum_comp (fun w => f (List.ofFn w)), Fintype.sum_prod_type]
+  change (∑ m : Move, ∑ w : Fin n → Move, f (List.ofFn (Fin.cons m w))) = _
+  simp only [List.ofFn_cons]
+
+lemma sum_append (n : ℕ) (f : List Move → ℕ) :
+    walkSum (n + 1) f = ∑ m : Move, walkSum n (fun w => f (w ++ [m])) := by
+  let E := Fin.snocEquiv (fun _ : Fin (n + 1) => Move)
+  unfold walkSum
+  rw [← E.sum_comp (fun w => f (List.ofFn w)), Fintype.sum_prod_type]
+  change (∑ m : Move, ∑ w : Fin n → Move, f (List.ofFn (Fin.snoc w m))) = _
+  simp only [List.ofFn_succ' (Fin.snoc _ _), Fin.snoc_castSucc, Fin.snoc_last,
+    List.concat_eq_append]
+
+def rangeTotal (n : ℕ) : ℕ := walkSum n (fun w => (visited w).card)
+
+lemma rangeTotal_succ (n : ℕ) :
+    rangeTotal (n + 1) = 8 * rangeTotal n + walkSum (n + 1) avoids := by
+  unfold rangeTotal
+  rw [sum_cons, sum_cons n avoids]
+  simp only [range_cons, walkSum, Finset.sum_add_distrib]
+  simp [Fintype.card_prod, Fintype.card_bool]
+
+lemma avoids_even (k : ℕ) :
+    walkSum (2 * k + 1) avoids = 8 * walkSum (2 * k) avoids := by
+  rw [sum_append]
+  have h (m : Move) : walkSum (2 * k) (fun w => avoids (w ++ [m])) = walkSum (2 * k) avoids := by
+    apply Finset.sum_congr rfl
+    intro w _
+    apply avoids_append_even
+    simp
+  simp [h, Fintype.card_prod, Fintype.card_bool]
+
+lemma rangeTotal_parity (k : ℕ) :
+    rangeTotal (2 * k + 3) + 64 * rangeTotal (2 * k + 1) = 16 * rangeTotal (2 * k + 2) := by
+  have h₁ := rangeTotal_succ (2 * k + 1)
+  have h₂ := rangeTotal_succ (2 * k + 2)
+  have h₃ := avoids_even (k + 1)
+  rw [Nat.mul_add, Nat.mul_one] at h₃
+  change rangeTotal (2 * k + 2) = 8 * rangeTotal (2 * k + 1) + walkSum (2 * k + 2) avoids at h₁
+  change rangeTotal (2 * k + 3) = 8 * rangeTotal (2 * k + 2) + walkSum (2 * k + 3) avoids at h₂
+  change walkSum (2 * k + 3) avoids = 8 * walkSum (2 * k + 2) avoids at h₃
+  omega
+
+lemma positive_term_eq (n : ℕ) : a (n + 1) = (rangeTotal (n + 1) : ℚ) / 8 := by
+  have h : 3 * (n + 1) - 3 = 3 * n := by omega
+  simp only [a, expectedRange, rangeTotal, walkSum, h, pow_mul]
+  norm_num
+  rw [pow_succ]
+  field_simp
+
+/-- Each odd-indexed term from index 3 follows from the two preceding terms. -/
+theorem odd_recurrence (k : ℕ) :
+    a (2 * k + 3) = 16 * a (2 * k + 2) - 64 * a (2 * k + 1) := by
+  rw [positive_term_eq (2 * k + 2), positive_term_eq (2 * k + 1), positive_term_eq (2 * k)]
+  have h : (rangeTotal (2 * k + 3) : ℚ) + 64 * rangeTotal (2 * k + 1) =
+      16 * rangeTotal (2 * k + 2) := by exact_mod_cast rangeTotal_parity k
+  linarith
+
+end OMA.KnightRange
