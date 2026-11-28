@@ -37,6 +37,8 @@ modulo 11. Combining those primes with the divisor count gives
 the prime factors of m congruent to 2, 3 or 4 modulo 5. In particular,
 six distinct primes force at least 58 Mersenne divisors, and at least 64
 when those six primes are all congruent to 2, 3 or 4 modulo 5.
+The last lemmas test the separate proposed uncharged leaf 2·2^(2^r)−1
+in @Rexarrior’s desk note 219027 using proper factors of F5 through F19.
 
 Reference for the classical squarefree case:
 https://www.mathstat.dal.ca/FQ/Scanned/27-4/graham.pdf
@@ -1128,6 +1130,47 @@ theorem six_primes_residue_budget {r m : ℕ} {P : Finset ℕ}
   have h64 : 64 ≤ 2^m.primeFactors.card := Nat.pow_le_pow_right (by decide : 0 < 2) h6
   have hcount := two_pow_card_le_divisors hm.pos.ne'
   have hb := complete_residue_budget hP E hr hm
+  omega
+
+/-- Proper factors of F5 through F19. The later entries are the witnesses
+in the upstream Fermat-level reduction for the kernel 3^11. -/
+def fermatWitness (i : Fin 15) : ℕ :=
+  ([641, 274177, 59649589127497217, 1238926361552897, 2424833, 45592577, 974849, 26017793, 2663848877152141313, 116928085873074369829035993834596371340386703423373313, 1214251009, 825753601, 31065037602817, 13631489, 70525124609] : List ℕ).getD i.val 1
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 1000000 in
+theorem proper_fermat_witnesses : ∀ i : Fin 15, 1 < fermatWitness i ∧
+    fermatWitness i < 2^(2^(i.val+5))+1 ∧ fermatWitness i ∣ 2^(2^(i.val+5))+1 := by
+  decide +kernel
+
+/-- For the proposed uncharged packet in @Rexarrior’s desk note 219027, if its leaf is
+2X−1, X=2^(2^r), primality of that leaf forces r to be a power of 2
+at least 2^20 and the corresponding Fermat number must itself be prime. -/
+theorem uncharged_leaf_requires_fermat_prime (r : ℕ) (hr : 20 ≤ r)
+    (h : (2*2^(2^r)-1).Prime) : ∃ s, 20 ≤ s ∧ r=2^s ∧ (2^(2^s)+1).Prime := by
+  have h' : (2^(2^r+1)-1).Prime := by simpa [pow_succ, Nat.mul_comm] using h
+  have hpos : 0 < 2^r := by positivity
+  have hn : 2^r+1 ≠ 1 := by omega
+  have hp : (2^r+1).Prime := (Nat.prime_of_pow_sub_one_prime hn h').2
+  obtain ⟨s,hs⟩ := Nat.pow_of_pow_add_prime (by decide : 1 < 2) (by omega) hp
+  have hlow : 5 ≤ s := by
+    by_contra! hn
+    have hsmall := Nat.pow_le_pow_right (by decide : 0<2) (show s≤4 by omega)
+    omega
+  have hlarge : 20 ≤ s := by
+    by_contra! hn
+    let i : Fin 15 := ⟨s-5, by omega⟩
+    obtain ⟨hw,hlt,hd⟩ := proper_fermat_witnesses i
+    have hi : i.val+5=s := by dsimp [i]; omega
+    rw [hi,← hs] at hlt hd
+    rcases (Nat.dvd_prime hp).mp hd with e|e <;> omega
+  exact ⟨s,hlarge,hs,hs ▸ hp⟩
+
+theorem no_uncharged_leaf_below_two_pow_twenty (r : ℕ) (hr : 20 ≤ r) (hu : r < 2^20) :
+    ¬(2*2^(2^r)-1).Prime := by
+  intro h
+  obtain ⟨s,hs,he,_⟩ := uncharged_leaf_requires_fermat_prime r hr h
+  have := Nat.pow_le_pow_right (by decide : 0<2) hs
   omega
 
 end Erdos1052Mersenne
