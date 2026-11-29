@@ -1,5 +1,6 @@
 import Erdos1052ThickDyadicSupport
 import Mathlib.NumberTheory.ArithmeticFunction.Misc
+import Mathlib.NumberTheory.Multiplicity
 
 /-!
 # Bounds for the exponent in Erdős 1052
@@ -17,6 +18,12 @@ class. Each enlargement consumes at least one prime factor of `b`.
 The weighted tail estimate also works with a bound on the distinct prime
 factors of `b`. Adjoining their full powers either bounds the exponent or
 finds a bounded prime whose multiplicity exceeds a chosen threshold.
+
+For an even binary exponent, the unitary balance also bounds the exponent
+linearly in the largest odd prime base that remains after removing the
+simple seed primes, for a fixed number of remaining primes. This uses LTE
+on the odd components and charges each simple seed prime to an odd factor
+of its successor.
 -/
 
 namespace Erdos1052SeedOrder
@@ -814,6 +821,358 @@ theorem boundedNumbersWithFewOddFactors (k r : ℕ) :
     omega
   exact numberBoundWithFewPrimes h hcard
 
+private theorem powSubOnePos {x m : ℕ} (hx : 1 < x) (hm : 0 < m) : 0 < x ^ m - 1 :=
+  Nat.sub_pos_of_lt (one_lt_pow₀ hx hm.ne')
+
+/-- An even Fermat exponent lets LTE control each prime of an odd component. -/
+private theorem componentValuationLe {x e r : ℕ} (hx : 1 < x) (he : 0 < e)
+    (hr : r.Prime) (hd : r ∣ x ^ e + 1) :
+    (x ^ e + 1).factorization r ≤ (x ^ (2 * (r - 1)) - 1).factorization r + e.factorization r := by
+  let : Fact r.Prime := ⟨hr⟩
+  let m := 2 * (r - 1)
+  have hm : 0 < m := by
+    dsimp [m]
+    have := hr.two_le
+    omega
+  have hEven : Even m := ⟨r - 1, by simp [m, two_mul]⟩
+  have hnot : ¬ r ∣ x := by
+    intro h
+    exact hr.not_dvd_one ((Nat.dvd_add_right (dvd_pow h he.ne')).mp hd)
+  have hsq : x ^ e + 1 ∣ (x ^ e) ^ 2 - 1 := by
+    have heq := Nat.pow_two_sub_pow_two (x ^ e) 1
+    simp only [one_pow] at heq
+    rw [heq]
+    exact dvd_mul_right _ _
+  have hDiv : x ^ e + 1 ∣ x ^ (m * e) - 1 := by
+    have hdv := hsq.trans (Nat.pow_sub_one_dvd_pow_sub_one (x := x ^ e)
+      (show 2 ∣ m from dvd_mul_right 2 (r - 1)))
+    simpa only [← pow_mul, Nat.mul_comm e m] using hdv
+  have hval := ((Nat.factorization_le_iff_dvd (by positivity)
+    (powSubOnePos hx (Nat.mul_pos hm he)).ne').mpr hDiv) r
+  have hlte : padicValNat r (x ^ (m * e) - 1) =
+      padicValNat r (x ^ m - 1) + padicValNat r e := by
+    by_cases hr2 : r = 2
+    · subst r
+      have hsmall := padicValNat.pow_two_sub_one hx hnot hm.ne' hEven
+      have hlarge := padicValNat.pow_two_sub_one hx hnot (Nat.mul_pos hm he).ne'
+        (hEven.mul_right e)
+      rw [padicValNat.mul hm.ne' he.ne'] at hlarge
+      omega
+    · have hc := ((hr.coprime_iff_not_dvd).mpr hnot).symm
+      have hF := (Nat.ModEq.pow_card_sub_one_eq_one hr hc).pow 2
+      have hA : r ∣ x ^ m - 1 := by
+        have hF' : x ^ m ≡ 1 [MOD r] := by
+          simpa only [m, ← pow_mul, Nat.mul_comm (r - 1) 2, one_pow] using hF
+        exact (Nat.modEq_iff_dvd' (Nat.one_le_of_lt (one_lt_pow₀ hx hm.ne'))).mp hF'.symm
+      have hX : ¬ r ∣ x ^ m := fun hp => hnot (hr.dvd_of_dvd_pow hp)
+      have hL := padicValNat.pow_sub_pow (hr.odd_of_ne_two hr2) (y := 1)
+        (one_lt_pow₀ hx hm.ne') hA hX he.ne'
+      simpa only [← pow_mul, one_pow] using hL
+  change (x ^ e + 1).factorization r ≤ (x ^ m - 1).factorization r + e.factorization r
+  simp only [Nat.factorization_def _ hr] at hval ⊢
+  rw [hlte] at hval
+  exact hval
+
+private theorem twoMulLtTwoPow {m : ℕ} (hm : 3 ≤ m) : 2 * m < 2 ^ m := by
+  induction m, hm using Nat.le_induction with
+  | base => decide
+  | succ m hm ih =>
+    rw [pow_succ]
+    have hpow := Nat.two_pow_pos m
+    omega
+
+/-- If the prime divisors of x^e+1 lie in F, then e is bounded by a
+linear function of the sum of the primes of F. -/
+private theorem smoothComponentExponent {x e : ℕ} {F : Finset ℕ} (hx : 1 < x) (he : 0 < e)
+    (hF : ∀ p ∈ F, p.Prime) (hcover : (x ^ e + 1).primeFactors ⊆ F) :
+    e ≤ 2 * (∑ p ∈ F, 2 * (p - 1)) + 4 := by
+  let g := fun p : ℕ => x ^ (2 * (p - 1)) - 1
+  let P := ∏ p ∈ F, g p
+  let E := ∑ p ∈ F, 2 * (p - 1)
+  have hP : P ≠ 0 := Finset.prod_ne_zero_iff.mpr (fun p hp =>
+    (powSubOnePos hx (by have := (hF p hp).two_le; omega)).ne')
+  have hdiv : x ^ e + 1 ∣ e * P := by
+    apply (Nat.factorization_le_iff_dvd (by positivity) (Nat.mul_ne_zero he.ne' hP)).mp
+    intro r
+    rw [Nat.factorization_mul he.ne' hP, Finsupp.add_apply]
+    by_cases hr : r ∈ (x ^ e + 1).primeFactors
+    · have hrp := Nat.prime_of_mem_primeFactors hr
+      have had := componentValuationLe hx he hrp (Nat.dvd_of_mem_primeFactors hr)
+      have hg := Finset.dvd_prod_of_mem g (hcover hr)
+      have hgn : g r ≠ 0 := (powSubOnePos hx (by have := hrp.two_le; omega)).ne'
+      have hv := ((Nat.factorization_le_iff_dvd hgn hP).mpr hg) r
+      change (x ^ (2 * (r - 1)) - 1).factorization r ≤ P.factorization r at hv
+      omega
+    · have hzero : (x ^ e + 1).factorization r = 0 :=
+        Finsupp.notMem_support_iff.mp (by simpa only [Nat.support_factorization] using hr)
+      rw [hzero]
+      exact Nat.zero_le _
+  have hPle : P ≤ x ^ E := by
+    dsimp [P, E]
+    rw [← Finset.prod_pow_eq_pow_sum]
+    exact Finset.prod_le_prod' (fun _ _ => Nat.sub_le _ _)
+  have heq : x ^ e ≤ e * x ^ E :=
+    (Nat.le_succ _).trans ((Nat.le_of_dvd (Nat.mul_pos he (Nat.pos_of_ne_zero hP)) hdiv).trans
+      (Nat.mul_le_mul_left e hPle))
+  change e ≤ 2 * E + 4
+  by_contra! hbig
+  let m := e - E
+  have hm : 3 ≤ m := by dsimp [m]; omega
+  have hmul : m + E = e := by dsimp [m]; omega
+  have hel : e < x ^ m := calc
+    e ≤ 2 * m := by dsimp [m]; omega
+    _ < 2 ^ m := twoMulLtTwoPow hm
+    _ ≤ _ := Nat.pow_le_pow_left hx _
+  have hgt : e * x ^ E < x ^ e := calc
+    _ < x ^ m * x ^ E := Nat.mul_lt_mul_of_pos_right hel (pow_pos (by omega) _)
+    _ = _ := by rw [← pow_add, hmul]
+  exact (not_lt_of_ge heq) hgt
+
+private def component (n p : ℕ) : ℕ := 1 + p ^ n.factorization p
+
+private theorem componentPos (n p : ℕ) : 0 < component n p := by
+  dsimp [component]
+  positivity
+
+private def simpleSeed (n a : ℕ) : Finset ℕ :=
+  (n.primeFactors.erase 2).filter (fun p => p ∣ 2 ^ a + 1 ∧ n.factorization p = 1)
+
+/-- The odd prime divisors left after removing the simple divisors of 2^a+1. -/
+def otherOddPrimes (n a : ℕ) : Finset ℕ := n.primeFactors.erase 2 \ simpleSeed n a
+
+private theorem twoMemSupport {n a : ℕ} (h : Erdos1052.IsUnitaryPerfect n)
+    (ha : padicValNat 2 n = a) (ha0 : 0 < a) : 2 ∈ n.primeFactors :=
+  Nat.mem_primeFactors.mpr ⟨Nat.prime_two, dvd_of_one_le_padicValNat (ha.symm ▸ ha0), h.2.ne'⟩
+
+private theorem oddPrimeNotDvdTwo {r : ℕ} (hr : r.Prime) (hr2 : r ≠ 2) : ¬ r ∣ 2 :=
+  fun hd => hr2 ((Nat.prime_dvd_prime_iff_eq hr Nat.prime_two).mp hd)
+
+private theorem componentValuationSum {n : ℕ} (h : Erdos1052.IsUnitaryPerfect n) (r : ℕ) :
+    ∑ p ∈ n.primeFactors, (component n p).factorization r = (2 * n).factorization r := by
+  rw [← Nat.factorization_prod_apply (fun p _ => (componentPos n p).ne')]
+  exact congrArg (fun x : ℕ => x.factorization r) (prod_eq_two_mul h)
+
+private theorem oddPrimeValuation {r n : ℕ} (hn : n ≠ 0) (hr : r.Prime) (hr2 : r ≠ 2) :
+    (2 * n).factorization r = n.factorization r := by
+  rw [Nat.factorization_mul (by decide) hn, Finsupp.add_apply,
+    Nat.factorization_eq_zero_of_not_dvd (oddPrimeNotDvdTwo hr hr2), zero_add]
+
+private theorem simpleSeedNotDvd {n a r p : ℕ} (h : Erdos1052.IsUnitaryPerfect n)
+    (ha : padicValNat 2 n = a) (ha0 : 0 < a)
+    (hr : r ∈ simpleSeed n a) (hp : p ∈ n.primeFactors.erase 2) :
+    ¬ r ∣ component n p := by
+  obtain ⟨hrOdd, hrSeed, hrSimple⟩ := Finset.mem_filter.mp hr
+  obtain ⟨hr2, hrN⟩ := Finset.mem_erase.mp hrOdd
+  obtain ⟨hp2, hpN⟩ := Finset.mem_erase.mp hp
+  have hrp := Nat.prime_of_mem_primeFactors hrN
+  intro hd
+  have hrTwo : r ∣ component n 2 := by
+    have hf : n.factorization 2 = a := (Nat.factorization_def n Nat.prime_two).trans ha
+    simpa only [component, hf, Nat.add_comm 1] using hrSeed
+  have hvTwo := hrp.factorization_pos_of_dvd (componentPos n 2).ne' hrTwo
+  have hvP := hrp.factorization_pos_of_dvd (componentPos n p).ne' hd
+  have hpair : ({2,p}:Finset ℕ) ⊆ n.primeFactors :=
+    Finset.insert_subset_iff.mpr ⟨twoMemSupport h ha ha0, Finset.singleton_subset_iff.mpr hpN⟩
+  have hsum := (Finset.sum_le_sum_of_subset (f := fun q => (component n q).factorization r)
+    hpair).trans_eq (componentValuationSum h r)
+  rw [Finset.sum_insert (by simpa using Ne.symm hp2), Finset.sum_singleton,
+    oddPrimeValuation h.2.ne' hrp hr2, hrSimple] at hsum
+  omega
+
+private theorem componentSupport {n a p : ℕ} (h : Erdos1052.IsUnitaryPerfect n)
+    (ha : padicValNat 2 n = a) (ha0 : 0 < a) (hp : p ∈ n.primeFactors.erase 2) :
+    (component n p).primeFactors ⊆ insert 2 (otherOddPrimes n a) := by
+  intro r hr
+  by_cases hr2 : r = 2
+  · simp [hr2]
+  have hrp := Nat.prime_of_mem_primeFactors hr
+  have hrd := Nat.dvd_of_mem_primeFactors hr
+  have hd := Finset.dvd_prod_of_mem (component n) (Finset.mem_erase.mp hp).2
+  change component n p ∣ ∏ q ∈ n.primeFactors, (1 + q ^ n.factorization q) at hd
+  rw [prod_eq_two_mul h] at hd
+  have hrn : r ∣ n := (hrp.dvd_mul.mp (hrd.trans hd)).resolve_left (oddPrimeNotDvdTwo hrp hr2)
+  have hrMem := Nat.mem_primeFactors.mpr ⟨hrp, hrn, h.2.ne'⟩
+  exact Finset.mem_insert_of_mem (Finset.mem_sdiff.mpr
+    ⟨Finset.mem_erase.mpr ⟨hr2, hrMem⟩, fun hs => simpleSeedNotDvd h ha ha0 hs hp hrd⟩)
+
+private theorem simpleComponent {n t b p : ℕ} (h : Erdos1052.IsUnitaryPerfect n)
+    (ha : padicValNat 2 n = 2 ^ t * b) (ht : 0 < t) (hb : 0 < b)
+    (hp : p ∈ simpleSeed n (2 ^ t * b)) :
+    (component n p).factorization 2 = 1 ∧
+      1 ≤ ∑ r ∈ otherOddPrimes n (2 ^ t * b), (component n p).factorization r := by
+  obtain ⟨hpOdd, hpDvd, hpOne⟩ := Finset.mem_filter.mp hp
+  obtain ⟨hp2, hpN⟩ := Finset.mem_erase.mp hpOdd
+  have hpPrime := Nat.prime_of_mem_primeFactors hpN
+  have hpOrder := (seedOrder hb hpPrime hp2 hpDvd).2.1
+  have hp4 : 4 ∣ p - 1 :=
+    (pow_dvd_pow 2 (show 2 ≤ t + 1 by omega)).trans
+      ((dvd_mul_right _ _).trans hpOrder)
+  obtain ⟨z, hz⟩ := hp4
+  have hpge := hpPrime.two_le
+  have hcomponent : component n p = 2 * (2 * z + 1) := by
+    rw [component, hpOne, pow_one]
+    omega
+  have hOdd : Odd (2 * z + 1) := ⟨z, rfl⟩
+  refine ⟨?_, ?_⟩
+  · rw [hcomponent, Nat.factorization_mul (by decide) (by positivity), Finsupp.add_apply,
+      Nat.prime_two.factorization_self, Nat.factorization_eq_zero_of_not_dvd hOdd.not_two_dvd_nat,
+      add_zero]
+  · obtain ⟨r, hr, hrd⟩ := Nat.exists_prime_and_dvd (show 2 * z + 1 ≠ 1 by omega)
+    have hr2 : r ≠ 2 := fun he => hOdd.not_two_dvd_nat (he ▸ hrd)
+    have hd : r ∣ component n p := by
+      rw [hcomponent]
+      exact hrd.trans (dvd_mul_left _ _)
+    have hmem := Nat.mem_primeFactors.mpr ⟨hr, hd, (componentPos n p).ne'⟩
+    have hOther := componentSupport h ha (Nat.mul_pos (Nat.two_pow_pos _) hb) hpOdd hmem
+    have hT := (Finset.mem_insert.mp hOther).resolve_left hr2
+    exact (hr.factorization_pos_of_dvd (componentPos n p).ne' hd).trans_le
+      (Finset.single_le_sum (fun q _ => Nat.zero_le ((component n p).factorization q)) hT)
+
+private theorem sumTwoValuationsFromOddComponents {n a : ℕ} (h : Erdos1052.IsUnitaryPerfect n)
+    (ha : padicValNat 2 n = a) (ha0 : 0 < a) :
+    ∑ p ∈ n.primeFactors.erase 2, (component n p).factorization 2 = a + 1 := by
+  have h2 := twoMemSupport h ha ha0
+  have hs := componentValuationSum h 2
+  have hf : n.factorization 2 = a := (Nat.factorization_def n Nat.prime_two).trans ha
+  have h2val : (component n 2).factorization 2 = 0 := by
+    have hdp : 2 ∣ 2 ^ a := dvd_pow_self _ ha0.ne'
+    apply Nat.factorization_eq_zero_of_not_dvd
+    simp only [component, hf, Nat.add_comm 1]
+    intro hd
+    exact Nat.prime_two.not_dvd_one ((Nat.dvd_add_right hdp).mp hd)
+  rw [← Finset.sum_erase_add _ _ h2, h2val, add_zero,
+    Nat.factorization_mul (by decide) h.2.ne', Finsupp.add_apply,
+    Nat.prime_two.factorization_self, hf] at hs
+  exact hs.trans (Nat.add_comm _ _)
+
+private theorem twoValuationBound {m j : ℕ} (hm : 0 < m) (hj : m ≤ 2 ^ j) :
+    m.factorization 2 ≤ j := by
+  have hd : 2 ^ m.factorization 2 ∣ m :=
+    (Nat.prime_two.pow_dvd_iff_le_factorization hm.ne').mpr le_rfl
+  exact (pow_le_pow_iff_right₀ (by decide : 1 < (2:ℕ))).mp ((Nat.le_of_dvd hm hd).trans hj)
+
+private theorem oddComponentTwoValuation {n p : ℕ} (hp : p ∈ n.primeFactors.erase 2) :
+    (component n p).factorization 2 ≤ 2 * p + n.factorization p := by
+  obtain ⟨hp2, hpN⟩ := Finset.mem_erase.mp hp
+  have hp' := Nat.prime_of_mem_primeFactors hpN
+  have he := hp'.factorization_pos_of_dvd (Nat.mem_primeFactors.mp hpN).2.2
+    (Nat.dvd_of_mem_primeFactors hpN)
+  have hd : 2 ∣ p ^ n.factorization p + 1 :=
+    even_iff_two_dvd.mp (hp'.odd_of_ne_two hp2).pow.add_one
+  have hle := componentValuationLe hp'.one_lt he Nat.prime_two hd
+  have hbase : (p ^ 2 - 1).factorization 2 ≤ 2 * p := by
+    apply twoValuationBound (powSubOnePos hp'.one_lt (by decide))
+    calc
+      _ ≤ p ^ 2 := Nat.sub_le _ _
+      _ ≤ (2 ^ p) ^ 2 := Nat.pow_le_pow_left Nat.lt_two_pow_self.le 2
+      _ = 2 ^ (2 * p) := by rw [← pow_mul, Nat.mul_comm]
+  have heVal := twoValuationBound he Nat.lt_two_pow_self.le
+  simpa only [component, Nat.add_comm 1] using hle.trans (Nat.add_le_add hbase heVal)
+
+/-- An even binary exponent leaves a bound controlled by the remaining odd
+prime bases. Simple prime divisors of the binary seed are counted by the
+valuations of the other primes. -/
+theorem exponentLeByOtherOddPrimes {n t b : ℕ} (h : Erdos1052.IsUnitaryPerfect n)
+    (ha : padicValNat 2 n = 2 ^ t * b) (ht : 0 < t) (hb : 0 < b) :
+    let T := otherOddPrimes n (2 ^ t * b)
+    let M := 2 * (∑ p ∈ insert 2 T, 2 * (p - 1)) + 4
+    padicValNat 2 n + 1 ≤ 2 * (M * T.card + ∑ p ∈ T, p) := by
+  let a := 2 ^ t * b
+  let U := n.primeFactors.erase 2
+  let S := simpleSeed n a
+  let T := otherOddPrimes n a
+  let M := 2 * (∑ p ∈ insert 2 T, 2 * (p - 1)) + 4
+  change padicValNat 2 n + 1 ≤ 2 * (M * T.card + ∑ p ∈ T, p)
+  have ha0 : 0 < a := Nat.mul_pos (Nat.two_pow_pos _) hb
+  have hSsub : S ⊆ U := Finset.filter_subset _ _
+  have hTsub : T ⊆ U := Finset.sdiff_subset
+  have hUsub : U ⊆ n.primeFactors := Finset.erase_subset _ _
+  have hPrime (p : ℕ) (hp : p ∈ T) : p.Prime :=
+    Nat.prime_of_mem_primeFactors (hUsub (hTsub hp))
+  have hP (p : ℕ) (hp : p ∈ insert 2 T) : p.Prime := by
+    rcases Finset.mem_insert.mp hp with rfl | hmem
+    · exact Nat.prime_two
+    · exact hPrime p hmem
+  have hExp (p : ℕ) (hp : p ∈ T) : n.factorization p ≤ M := by
+    have hpN := hUsub (hTsub hp)
+    have hpos := (hPrime p hp).factorization_pos_of_dvd h.2.ne' (Nat.dvd_of_mem_primeFactors hpN)
+    apply smoothComponentExponent (hPrime p hp).one_lt hpos hP
+    simpa only [component, Nat.add_comm 1] using componentSupport h ha ha0 (hTsub hp)
+  have hCharge : S.card ≤ ∑ r ∈ T, n.factorization r := calc
+    S.card = ∑ _p ∈ S, (1:ℕ) := by simp
+    _ ≤ ∑ p ∈ S, ∑ r ∈ T, (component n p).factorization r :=
+      Finset.sum_le_sum (fun p hp => (simpleComponent h ha ht hb hp).2)
+    _ = ∑ r ∈ T, ∑ p ∈ S, (component n p).factorization r := Finset.sum_comm
+    _ ≤ ∑ r ∈ T, n.factorization r := by
+      apply Finset.sum_le_sum
+      intro r hr
+      have hne := (Finset.mem_erase.mp (hTsub hr)).1
+      exact ((Finset.sum_le_sum_of_subset (hSsub.trans hUsub)).trans_eq
+        (componentValuationSum h r)).trans_eq (oddPrimeValuation h.2.ne' (hPrime r hr) hne)
+  have hSimpleCount : S.card ≤ M * T.card := hCharge.trans (calc
+    _ ≤ ∑ _r ∈ T, M := Finset.sum_le_sum hExp
+    _ = _ := by simp [Nat.mul_comm])
+  have hSimpleTwo : ∑ p ∈ S, (component n p).factorization 2 = S.card := by
+    calc
+      _ = ∑ _p ∈ S, (1:ℕ) := Finset.sum_congr rfl (fun p hp => (simpleComponent h ha ht hb hp).1)
+      _ = _ := by simp
+  have hOtherTwo : ∑ p ∈ T, (component n p).factorization 2 ≤
+      2 * (∑ p ∈ T, p) + M * T.card := calc
+    _ ≤ ∑ p ∈ T, (2 * p + M) := Finset.sum_le_sum (fun p hp =>
+      (oddComponentTwoValuation (hTsub hp)).trans (Nat.add_le_add_left (hExp p hp) _))
+    _ = _ := by
+      rw [Finset.sum_add_distrib, ← Finset.mul_sum]
+      simp [Nat.mul_comm]
+  have hBalance := sumTwoValuationsFromOddComponents h ha ha0
+  change ∑ p ∈ U, (component n p).factorization 2 = a + 1 at hBalance
+  rw [← Finset.sum_sdiff hSsub] at hBalance
+  change (∑ p ∈ T, (component n p).factorization 2) +
+    (∑ p ∈ S, (component n p).factorization 2) = a + 1 at hBalance
+  rw [hSimpleTwo] at hBalance
+  change padicValNat 2 n = a at ha
+  omega
+
+/-- An explicit bound using the number and maximum of the remaining odd
+prime bases. -/
+theorem exponentLeByOtherPrimeBounds {n t b K L : ℕ} (h : Erdos1052.IsUnitaryPerfect n)
+    (ha : padicValNat 2 n = 2 ^ t * b) (ht : 0 < t) (hb : 0 < b)
+    (hK : (otherOddPrimes n (2 ^ t * b)).card ≤ K)
+    (hL : ∀ p ∈ otherOddPrimes n (2 ^ t * b), p ≤ L) :
+    padicValNat 2 n + 1 ≤ 2 * ((4 * (K * L) + 8) * K + K * L) := by
+  let T := otherOddPrimes n (2 ^ t * b)
+  let M := 2 * (∑ p ∈ insert 2 T, 2 * (p - 1)) + 4
+  have hmain := exponentLeByOtherOddPrimes h ha ht hb
+  change padicValNat 2 n + 1 ≤ 2 * (M * T.card + ∑ p ∈ T, p) at hmain
+  have hTwo : 2 ∉ T := fun hp => (Finset.mem_erase.mp (Finset.mem_sdiff.mp hp).1).1 rfl
+  have hsum : (∑ p ∈ T, p) ≤ K * L := calc
+    _ ≤ ∑ _p ∈ T, L := Finset.sum_le_sum hL
+    _ = T.card * L := by simp
+    _ ≤ _ := Nat.mul_le_mul_right _ hK
+  have hS : (∑ p ∈ T, 2 * (p - 1)) ≤ 2 * (K * L) := by
+    rw [← Finset.mul_sum]
+    exact Nat.mul_le_mul_left _ ((Finset.sum_le_sum (fun p _ => Nat.sub_le p 1)).trans hsum)
+  have hM : M ≤ 4 * (K * L) + 8 := by
+    dsimp only [M]
+    rw [Finset.sum_insert hTwo]
+    omega
+  exact hmain.trans (Nat.mul_le_mul_left _ (Nat.add_le_add (Nat.mul_le_mul hM hK) hsum))
+
+/-- The multiplicity of an odd prime-power cofactor is bounded once the
+remaining odd prime bases have uniform count and size bounds. -/
+theorem primePowerMultiplicityLeByOtherPrimes {n t p u K L : ℕ}
+    (h : Erdos1052.IsUnitaryPerfect n) (hp : p.Prime)
+    (ha : padicValNat 2 n = 2 ^ t * p ^ u) (ht : 0 < t)
+    (hK : (otherOddPrimes n (2 ^ t * p ^ u)).card ≤ K)
+    (hL : ∀ q ∈ otherOddPrimes n (2 ^ t * p ^ u), q ≤ L) :
+    u ≤ (2 * ((4 * (K * L) + 8) * K + K * L)).log2 := by
+  have hExp := exponentLeByOtherPrimeBounds h ha ht (pow_pos hp.pos u) hK hL
+  have hNonzero : 2 * ((4 * (K * L) + 8) * K + K * L) ≠ 0 := by omega
+  apply (Nat.le_log2 hNonzero).mpr
+  calc
+    2 ^ u ≤ p ^ u := Nat.pow_le_pow_left hp.two_le _
+    _ ≤ 2 ^ t * p ^ u := Nat.le_mul_of_pos_left _ (Nat.two_pow_pos _)
+    _ ≤ _ := ha ▸ (Nat.le_succ _).trans hExp
+
 end Erdos1052SeedOrder
 
 #print axioms Erdos1052SeedOrder.seedReciprocal
@@ -826,3 +1185,7 @@ end Erdos1052SeedOrder
 #print axioms Erdos1052SeedOrder.boundOddPrimePowerBase
 #print axioms Erdos1052SeedOrder.boundedWithFewOddFactors
 #print axioms Erdos1052SeedOrder.boundedNumbersWithFewOddFactors
+#print axioms Erdos1052SeedOrder.smoothComponentExponent
+#print axioms Erdos1052SeedOrder.exponentLeByOtherOddPrimes
+#print axioms Erdos1052SeedOrder.exponentLeByOtherPrimeBounds
+#print axioms Erdos1052SeedOrder.primePowerMultiplicityLeByOtherPrimes
