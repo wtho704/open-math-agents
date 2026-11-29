@@ -7,11 +7,12 @@ import sys
 import tempfile
 sys.dont_write_bytecode = True
 from square_certificates import write_stages
+from corner_certificates import write_corner_stages
 
 SOURCE = Path(__file__).resolve().parent
 MODULES = (
     'GridProfile GridTrace GridCard GridBound GridExact GridRidge GridRect '
-    'GridSpectrum GridBox GridEdge GridLayers GridThree GridPyramid GridCounts GridOscillation GridStability GridLiouville GridThreshold GridGraph GridBudget GridQuadratic GridFibonacci GridTwoRows GridStripSeries GridBoxes GridCensus GridGluing GridQuadrants'
+    'GridSpectrum GridBox GridEdge GridLayers GridThree GridPyramid GridCounts GridOscillation GridStability GridLiouville GridThreshold GridGraph GridBudget GridQuadratic GridFibonacci GridTwoRows GridStripSeries GridBoxes GridCensus GridGluing GridQuadrants GridCornerGrowth GridCornerBound GridBurning GridCornerChecks'
 ).split()
 
 def main():
@@ -32,6 +33,7 @@ def main():
                 modules.extend(write_stages(out, h))
             shutil.copyfile(SOURCE / 'GridSmallSquares.lean', out / 'GridSmallSquares.lean')
             modules.append('GridSmallSquares')
+            modules.extend(write_corner_stages(out))
         for name in modules:
             run = subprocess.run([lean, '-R', str(out), '-o', name + '.olean', name + '.lean'],
                                  cwd=out, env=env, capture_output=True, text=True)
