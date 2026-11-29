@@ -5,6 +5,9 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import sys
+sys.dont_write_bytecode = True
+from certificates import write_certificates
 
 HERE = Path(__file__).resolve().parent
 ALLOWED = {"propext", "Classical.choice", "Quot.sound"}
@@ -18,10 +21,15 @@ def check(project, out):
                                        for p in search.strip().split(os.pathsep) if p)])
     env.setdefault("LEAN_NUM_THREADS", "1")
     names = (HERE / "modules.txt").read_text().split()
+    generated = set()
+    for arity in (4,5):
+        if f"BarkerArity{arity}" in names:
+            generated.update(write_certificates(out, arity))
     for name in names:
         source = (HERE.parent.parent / "reductions" / "oeis-a065026.R1.lean"
                   if name == "BarkerReduction" else HERE / (name + ".lean"))
-        shutil.copyfile(source, out / (name + ".lean"))
+        if name not in generated:
+            shutil.copyfile(source, out / (name + ".lean"))
         run = subprocess.run([lean, "-R", str(out), "-o", name + ".olean", name + ".lean"],
                              env=env, cwd=out, capture_output=True, text=True)
         log = run.stdout + run.stderr

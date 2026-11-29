@@ -1,3 +1,6 @@
+import BarkerEffective
+import BarkerArity4
+import BarkerOriginal
 import BarkerFinite
 import BarkerGreedy
 
@@ -20,3 +23,13 @@ import BarkerGreedy
 #print axioms Barker065026.no_amplitude_identity
 #print axioms Barker065026.fixed_arity_finite
 #print axioms Barker065026.bounded_arities_finite
+#print axioms Barker065026.conjugate_norm
+#print axioms Barker065026.integer_gap
+#print axioms Barker065026.ratio_error
+#print axioms Barker065026.small_coordinate
+#print axioms Barker065026.effective_tail
+#print axioms Barker065026.effective_index
+#print axioms Barker065026.logarithmic_factor_bound
+#print axioms Barker065026.no_arity_4
+#print axioms Barker065026.agree_if_no_product
+#print axioms Barker065026.first_discrepancy
