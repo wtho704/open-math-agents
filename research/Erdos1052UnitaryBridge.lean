@@ -76,4 +76,13 @@ theorem unitary_forbidden_blocks {r Q s : ℕ} (hr : 0<r) (hQ : 0<Q)
   obtain ⟨hP,E⟩ := unitary_simple_balance hn hkernel hex ha
   exact bad v j hj _ hP E
 
+/-- Every genuine candidate passes the full seed coprimality test at its exact level. -/
+theorem unitary_full_seed_test {n r m : ℕ} (hn : Erdos1052.IsUnitaryPerfect n)
+    (hkernel : ∀ p, p.Prime ∧ p ≠ 2 ∧ p^2 ∣ n ↔ p=3)
+    (he : n.factorization 3 = 11) (ha : padicValNat 2 n = 2^r*m)
+    (hr : 0<r) (hm : Odd m) : m.Coprime (2^(2^r*m)+1) := by
+  obtain ⟨hP,E⟩ := unitary_simple_balance hn hkernel he ha
+  have even : Even (2^r) := even_iff_two_dvd.mpr (dvd_pow_self 2 hr.ne')
+  simpa only [pow_mul] using full_seed_filter (by positivity : 0<2^r) even hm hP E
+
 end Erdos1052Mersenne
