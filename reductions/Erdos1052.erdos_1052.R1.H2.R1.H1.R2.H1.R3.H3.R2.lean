@@ -270,245 +270,6 @@ theorem prime_reachable_from_two {n p : ℕ} (hn : Erdos1052.IsUnitaryPerfect n)
       _ = 2 ^ S.card * d := by rw [Finset.prod_mul_distrib, Finset.prod_const]
   exact (not_lt_of_ge hcut) hlt
 
-private theorem component_ratio_pos {n p : ℕ} (hp : p ∈ n.primeFactors) :
-    0 < (1 + (p : ℚ) ^ n.factorization p) / (p : ℚ) ^ n.factorization p := by
-  have hq : 0 < (p : ℚ) := by exact_mod_cast (Nat.prime_of_mem_primeFactors hp).pos
-  positivity
-
-private theorem product_ratio_eq_two {n : ℕ} (hn : Erdos1052.IsUnitaryPerfect n) :
-    (∏ p ∈ n.primeFactors, (1 + (p : ℚ) ^ n.factorization p) / (p : ℚ) ^ n.factorization p) = 2 := by
-  have hu : ((∏ p ∈ n.primeFactors, (1 + p ^ n.factorization p) : ℕ) : ℚ) = 2 * (n : ℚ) := by
-    exact_mod_cast prod_eq_two_mul hn
-  have hd : ((∏ p ∈ n.primeFactors, p ^ n.factorization p : ℕ) : ℚ) = (n : ℚ) := by
-    exact_mod_cast prod_primeFactors_pow_self hn.2.ne'
-  push_cast at hu hd
-  rw [Finset.prod_div_distrib, hu, hd, mul_div_assoc, div_self (Nat.cast_ne_zero.mpr hn.2.ne'), mul_one]
-
-private theorem prime_ge_five {p : ℕ} (hp : p.Prime) (hp2 : p ≠ 2) (hp3 : p ≠ 3) : 5 ≤ p := by
-  obtain ⟨k, hk⟩ := hp.odd_of_ne_two hp2
-  have := hp.two_le
-  omega
-
-/-- Divisibility by 4 forces at least two odd primes of exponent one. -/
-theorem two_simple_primes_of_four_dvd {n : ℕ} (hn : Erdos1052.IsUnitaryPerfect n) (h4 : 4 ∣ n) :
-    2 ≤ (n.primeFactors.filter (fun p => p ≠ 2 ∧ n.factorization p = 1)).card := by
-  let O := n.primeFactors.erase 2
-  let S := O.filter (fun p => n.factorization p = 1)
-  let R := O \ S
-  let F := fun p : ℕ => (1 + (p : ℚ) ^ n.factorization p) / (p : ℚ) ^ n.factorization p
-  have h2 : 2 ∈ n.primeFactors :=
-    Nat.mem_primeFactors.mpr ⟨Nat.prime_two, two_dvd_of_isUnitaryPerfect hn, hn.2.ne'⟩
-  have hrepresentation : S = n.primeFactors.filter (fun p => p ≠ 2 ∧ n.factorization p = 1) := by
-    ext p
-    simp only [S, O, Finset.mem_filter, Finset.mem_erase]
-    tauto
-  have hR (p : ℕ) (hp : p ∈ R) : p ∈ n.primeFactors ∧ p ≠ 2 ∧ 2 ≤ n.factorization p := by
-    obtain ⟨hpO, hpS⟩ := Finset.mem_sdiff.mp hp
-    obtain ⟨hp2, hpN⟩ := Finset.mem_erase.mp hpO
-    have hpr := Nat.prime_of_mem_primeFactors hpN
-    have he := (hpr.dvd_iff_one_le_factorization hn.2.ne').mp (Nat.dvd_of_mem_primeFactors hpN)
-    have hne : n.factorization p ≠ 1 := fun e => hpS (Finset.mem_filter.mpr ⟨hpO, e⟩)
-    exact ⟨hpN, hp2, by omega⟩
-  have hR_pos : 0 ≤ ∏ p ∈ R, F p :=
-    Finset.prod_nonneg fun p hp => (component_ratio_pos (hR p hp).1).le
-  have hSimple_pos : 0 ≤ ∏ p ∈ S, F p :=
-    Finset.prod_nonneg fun _ hp =>
-      (component_ratio_pos (Finset.mem_erase.mp (Finset.mem_filter.mp hp).1).2).le
-  have hweight : F 2 * (∏ p ∈ S, F p) * (∏ p ∈ R, F p) = 2 := by
-    have hs : S ⊆ O := Finset.filter_subset _ _
-    calc
-      _ = ((∏ p ∈ R, F p) * (∏ p ∈ S, F p)) * F 2 := by ring
-      _ = (∏ p ∈ O, F p) * F 2 := by rw [Finset.prod_sdiff hs]
-      _ = ∏ p ∈ n.primeFactors, F p := Finset.prod_erase_mul _ _ h2
-      _ = 2 := product_ratio_eq_two hn
-  have h2weight : F 2 ≤ 5 / 4 := by
-    have he : 2 ≤ n.factorization 2 :=
-      (Nat.prime_two.pow_dvd_iff_le_factorization hn.2.ne').mp h4
-    have hpow : (4 : ℚ) ≤ 2 ^ n.factorization 2 := by
-      have h := pow_le_pow_right₀ (by norm_num : 1 ≤ (2 : ℚ)) he
-      norm_num at h
-      exact h
-    change (1 + (2 : ℚ) ^ n.factorization 2) / (2 : ℚ) ^ n.factorization 2 ≤ 5 / 4
-    apply (div_le_div_iff₀ (by positivity) (by norm_num : (0 : ℚ) < 4)).mpr
-    linarith
-  have repeated_bound (b : ℕ) (hb : 0 < b) (hmin : ∀ p ∈ R, 2 * b + 1 ≤ p) :
-      (∏ p ∈ R, F p) < (3 * (b : ℚ) + 1) / (3 * (b : ℚ)) := by
-    simpa only [Nat.cast_pow] using repeated_ratios_lt hn.2 (fun p hp => (hR p hp).1) hb hmin
-      (fun p hp => (hR p hp).2.2)
-  rw [← hrepresentation]
-  by_contra hnot
-  have hSmall : S.card ≤ 1 := by omega
-  by_cases h3 : 3 ∈ S
-  · have hEq : S = {3} := by
-      symm
-      apply Finset.eq_of_subset_of_card_le (Finset.singleton_subset_iff.mpr h3)
-      simpa using hSmall
-    have he : n.factorization 3 = 1 := (Finset.mem_filter.mp h3).2
-    have hsweight : (∏ p ∈ S, F p) = 4 / 3 := by rw [hEq, Finset.prod_singleton]; norm_num [F, he]
-    have hrweight : (∏ p ∈ R, F p) < 7 / 6 := by
-      have hmin (p : ℕ) (hp : p ∈ R) : 5 ≤ p :=
-        prime_ge_five (Nat.prime_of_mem_primeFactors (hR p hp).1) (hR p hp).2.1
-          (fun heq => (Finset.mem_sdiff.mp hp).2 (heq ▸ h3))
-      have h := repeated_bound 2 (by decide) hmin
-      norm_num at h
-      exact h
-    have hupper : F 2 * (∏ p ∈ S, F p) * (∏ p ∈ R, F p) < 2 := by
-      rw [hsweight]
-      have hscaled := mul_le_mul_of_nonneg_right h2weight (by norm_num : (0 : ℚ) ≤ 4 / 3)
-      apply lt_of_le_of_lt (mul_le_mul_of_nonneg_right hscaled hR_pos)
-      linarith
-    linarith
-  · have hsweight : (∏ p ∈ S, F p) ≤ 6 / 5 := by
-      by_cases he : S.card = 0
-      · rw [Finset.card_eq_zero.mp he, Finset.prod_empty]
-        norm_num
-      · obtain ⟨p, hp⟩ := Finset.card_eq_one.mp (by omega : S.card = 1)
-        have hm : p ∈ S := by simp [hp]
-        obtain ⟨hpO, hpe⟩ := Finset.mem_filter.mp hm
-        obtain ⟨hp2, hpN⟩ := Finset.mem_erase.mp hpO
-        have hmin := prime_ge_five (Nat.prime_of_mem_primeFactors hpN) hp2
-          (fun e => h3 (e ▸ hm))
-        have hminQ : (5 : ℚ) ≤ p := by exact_mod_cast hmin
-        rw [hp, Finset.prod_singleton]
-        simp only [F, hpe, pow_one]
-        exact (div_le_div_iff₀ (by positivity) (by norm_num : (0 : ℚ) < 5)).mpr (by linarith)
-    have hrweight : (∏ p ∈ R, F p) < 4 / 3 := by
-      have hmin (p : ℕ) (hp : p ∈ R) : 3 ≤ p := by
-        have hpr := (Nat.prime_of_mem_primeFactors (hR p hp).1).two_le
-        have hne := (hR p hp).2.1
-        omega
-      have h := repeated_bound 1 (by decide) hmin
-      norm_num at h
-      exact h
-    have hupper : F 2 * (∏ p ∈ S, F p) * (∏ p ∈ R, F p) < 2 := by
-      have hscaled := mul_le_mul h2weight hsweight hSimple_pos (by norm_num : (0 : ℚ) ≤ 5 / 4)
-      apply lt_of_le_of_lt (mul_le_mul_of_nonneg_right hscaled hR_pos)
-      linarith
-    linarith
-
-private theorem odd_component_ge_three {n p : ℕ} (hn : 0 < n) (hp : p ∈ n.primeFactors)
-    (hp2 : p ≠ 2) : 3 ≤ p ^ n.factorization p := by
-  have hpr := Nat.prime_of_mem_primeFactors hp
-  have he := (hpr.dvd_iff_one_le_factorization hn.ne').mp (Nat.dvd_of_mem_primeFactors hp)
-  have hge : 3 ≤ p := by have := hpr.two_le; omega
-  exact hge.trans (by simpa only [pow_one] using Nat.pow_le_pow_right hpr.pos he)
-
-private theorem odd_pair_of_balance {A B n : ℕ} (hA : 3 ≤ A) (hB : 3 ≤ B)
-    (hOddA : Odd A) (hOddB : Odd B) (hd : A * B * 2 = n)
-    (hu : (1 + A) * (1 + B) * 3 = 2 * n) : n = 90 := by
-  have hAgt : 3 < A := by
-    by_contra! hle
-    have heq : A = 3 := le_antisymm hle hA
-    rw [heq] at hd hu
-    omega
-  have hBgt : 3 < B := by
-    by_contra! hle
-    have heq : B = 3 := le_antisymm hle hB
-    rw [heq] at hd hu
-    omega
-  obtain ⟨a, ha⟩ := hOddA
-  obtain ⟨b, hb⟩ := hOddB
-  let x := a - 1
-  let y := b - 1
-  have hax : A = 2 * x + 3 := by dsimp only [x]; omega
-  have hby : B = 2 * y + 3 := by dsimp only [y]; omega
-  rw [hax, hby] at hd hu
-  have hxy : x * y = 3 := by nlinarith
-  have hx : x ∣ 3 := ⟨y, hxy.symm⟩
-  rcases (Nat.dvd_prime Nat.prime_three).mp hx with hx1 | hx3
-  · rw [hx1] at hxy hd
-    simp only [one_mul] at hxy
-    rw [hxy] at hd
-    omega
-  · rw [hx3] at hxy hd
-    have hy : y = 1 := by omega
-    rw [hy] at hd
-    omega
-
-/-- The unitary perfect numbers with 2-adic valuation one are 6 and 90. -/
-theorem eq_six_or_ninety_of_v2_one {n : ℕ} (hn : Erdos1052.IsUnitaryPerfect n)
-    (ha : n.factorization 2 = 1) : n = 6 ∨ n = 90 := by
-  let O := n.primeFactors.erase 2
-  let f := fun p : ℕ => p ^ n.factorization p
-  have h2 : 2 ∈ n.primeFactors :=
-    Nat.mem_primeFactors.mpr ⟨Nat.prime_two, two_dvd_of_isUnitaryPerfect hn, hn.2.ne'⟩
-  have hcard : O.card ≤ 2 := by
-    have hc := card_odd_primeFactors_le hn
-    rw [Finset.filter_ne', ← Nat.factorization_def n Nat.prime_two, ha] at hc
-    exact hc
-  have ht : f 2 = 2 := by simp [f, ha]
-  have hd : (∏ p ∈ O, f p) * 2 = n := by
-    rw [← ht, Finset.prod_erase_mul _ _ h2]
-    exact prod_primeFactors_pow_self hn.2.ne'
-  have hu : (∏ p ∈ O, (1 + f p)) * 3 = 2 * n := by
-    rw [show (3 : ℕ) = 1 + f 2 by rw [ht], Finset.prod_erase_mul _ _ h2]
-    exact prod_eq_two_mul hn
-  have cases : O.card = 0 ∨ O.card = 1 ∨ O.card = 2 := by omega
-  rcases cases with hzero | hone | htwo
-  · rw [Finset.card_eq_zero.mp hzero, Finset.prod_empty] at hd hu
-    omega
-  · obtain ⟨p, hO⟩ := Finset.card_eq_one.mp hone
-    rw [hO, Finset.prod_singleton] at hd hu
-    left
-    omega
-  · obtain ⟨p, q, hpq, hO⟩ := Finset.card_eq_two.mp htwo
-    have hp : p ∈ O := by simp [hO]
-    have hq : q ∈ O := by simp [hO]
-    obtain ⟨hp2, hpN⟩ := Finset.mem_erase.mp hp
-    obtain ⟨hq2, hqN⟩ := Finset.mem_erase.mp hq
-    have hpOdd : Odd (f p) := ((Nat.prime_of_mem_primeFactors hpN).odd_of_ne_two hp2).pow
-    have hqOdd : Odd (f q) := ((Nat.prime_of_mem_primeFactors hqN).odd_of_ne_two hq2).pow
-    rw [hO, Finset.prod_insert (by simpa using hpq), Finset.prod_singleton] at hd hu
-    exact Or.inr (odd_pair_of_balance (odd_component_ge_three hn.2 hpN hp2)
-      (odd_component_ge_three hn.2 hqN hq2) hpOdd hqOdd hd hu)
-
-/-- Among unitary perfect numbers, only 6 and 90 have at most one simple odd prime. -/
-theorem eq_six_or_ninety_of_at_most_one_simple {n : ℕ} (hn : Erdos1052.IsUnitaryPerfect n)
-    (hs : (n.primeFactors.filter (fun p => p ≠ 2 ∧ n.factorization p = 1)).card ≤ 1) :
-    n = 6 ∨ n = 90 := by
-  have h4 : ¬ 4 ∣ n := fun hd => (by omega : ¬ 2 ≤
-    (n.primeFactors.filter (fun p => p ≠ 2 ∧ n.factorization p = 1)).card)
-      (two_simple_primes_of_four_dvd hn hd)
-  have h2 := (Nat.prime_two.dvd_iff_one_le_factorization hn.2.ne').mp
-    (two_dvd_of_isUnitaryPerfect hn)
-  have h2lt : ¬ 2 ≤ n.factorization 2 := fun hv =>
-    h4 ((Nat.prime_two.pow_dvd_iff_le_factorization hn.2.ne').mpr hv)
-  exact eq_six_or_ninety_of_v2_one hn (by omega)
-
-/-- The unitary perfect numbers with at most one simple odd prime are exactly 6 and 90. -/
-theorem at_most_one_simple_iff (n : ℕ) :
-    (Erdos1052.IsUnitaryPerfect n ∧
-      (n.primeFactors.filter (fun p => p ≠ 2 ∧ n.factorization p = 1)).card ≤ 1) ↔ n = 6 ∨ n = 90 := by
-  constructor
-  · rintro ⟨hn, hs⟩
-    exact eq_six_or_ninety_of_at_most_one_simple hn hs
-  · rintro (rfl | rfl)
-    · refine ⟨Erdos1052.isUnitaryPerfect_6, ?_⟩
-      suffices h : {p ∈ Nat.primeFactors 6 | p ≠ 2 ∧ (Nat.factorization 6) p = 1} ⊆ {3} by
-        simpa using Finset.card_le_card h
-      intro p hp
-      obtain ⟨hpn, hp2, _⟩ := Finset.mem_filter.mp hp
-      have hpr := Nat.prime_of_mem_primeFactors hpn
-      rcases hpr.dvd_mul.mp (show p ∣ 2 * 3 from Nat.dvd_of_mem_primeFactors hpn) with h | h
-      · exact (hp2 ((Nat.prime_dvd_prime_iff_eq hpr Nat.prime_two).mp h)).elim
-      · simpa using (Nat.prime_dvd_prime_iff_eq hpr Nat.prime_three).mp h
-    · refine ⟨Erdos1052.isUnitaryPerfect_90, ?_⟩
-      suffices h : {p ∈ Nat.primeFactors 90 | p ≠ 2 ∧ (Nat.factorization 90) p = 1} ⊆ {5} by
-        simpa using Finset.card_le_card h
-      intro p hp
-      obtain ⟨hpn, hp2, he⟩ := Finset.mem_filter.mp hp
-      have hpr := Nat.prime_of_mem_primeFactors hpn
-      have hdiv : p ∣ (2 * 3 ^ 2) * 5 := Nat.dvd_of_mem_primeFactors hpn
-      rcases hpr.dvd_mul.mp hdiv with h | h
-      · rcases hpr.dvd_mul.mp h with h | h
-        · exact (hp2 ((Nat.prime_dvd_prime_iff_eq hpr Nat.prime_two).mp h)).elim
-        · have hp3 := (Nat.prime_dvd_prime_iff_eq hpr Nat.prime_three).mp (hpr.dvd_of_dvd_pow h)
-          have hle := (Nat.prime_three.pow_dvd_iff_le_factorization (by decide : (90 : ℕ) ≠ 0)).mp
-            (by decide : (3 : ℕ) ^ 2 ∣ 90)
-          rw [hp3] at he
-          omega
-      · simpa using (Nat.prime_dvd_prime_iff_eq hpr (by decide : Nat.Prime 5)).mp h
-
 private theorem exponential_gap (k : ℕ) : (k + 3) * 3 ^ k ≤ 3 * 4 ^ k := by
   induction k with
   | zero => norm_num
@@ -585,11 +346,17 @@ end OMA.Erdos1052OutsideFactors
 
 namespace OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R2_H1_R3_H3_R2
 
-/-- Bound the contribution from the 2-component at rate `(6/5)^|S|` above a fixed cutoff. -/
+/-- The small-support classification. -/
 def H1 : Prop :=
+  ∀ n : ℕ, Erdos1052.IsUnitaryPerfect n →
+    (n.primeFactors.filter (fun p => p ≠ 2 ∧ n.factorization p = 1)).card ≤ 3 →
+    n = 6 ∨ n = 60 ∨ n = 90
+
+/-- Bound the contribution from the 2-component at rate `(6/5)^|S|` above a fixed cutoff. -/
+def H2 : Prop :=
   ∃ C K : ℕ, ∀ n : ℕ, Erdos1052.IsUnitaryPerfect n →
     ¬ Squarefree (n / 2 ^ padicValNat 2 n) →
-    2 ≤ (n.primeFactors.filter (fun p => p ≠ 2 ∧ n.factorization p = 1)).card →
+    4 ≤ (n.primeFactors.filter (fun p => p ≠ 2 ∧ n.factorization p = 1)).card →
     ∀ S : Finset ℕ, (∀ p, p ∈ S ↔ p.Prime ∧ p ≠ 2 ∧ p ^ 2 ∣ n) →
     ¬ ((∀ z ∈ S, 128 ≤ z ∧ S.card + 3 ≤ z) ∧
       ∏ z ∈ S, (((z : ℚ) + 1) / ((z : ℚ) - 2 - (S.card : ℚ))) ≤ 2101 / 2097) →
@@ -598,10 +365,10 @@ def H1 : Prop :=
     Nat.gcd d (1 + 2 ^ n.factorization 2) * 5 ^ S.card ≤ C * 6 ^ S.card
 
 /-- Bound the contribution from the simple odd components at the same rate. -/
-def H2 : Prop :=
+def H3 : Prop :=
   ∃ C K : ℕ, ∀ n : ℕ, Erdos1052.IsUnitaryPerfect n →
     ¬ Squarefree (n / 2 ^ padicValNat 2 n) →
-    2 ≤ (n.primeFactors.filter (fun p => p ≠ 2 ∧ n.factorization p = 1)).card →
+    4 ≤ (n.primeFactors.filter (fun p => p ≠ 2 ∧ n.factorization p = 1)).card →
     ∀ S : Finset ℕ, (∀ p, p ∈ S ↔ p.Prime ∧ p ≠ 2 ∧ p ^ 2 ∣ n) →
     ¬ ((∀ z ∈ S, 128 ≤ z ∧ S.card + 3 ≤ z) ∧
       ∏ z ∈ S, (((z : ℚ) + 1) / ((z : ℚ) - 2 - (S.card : ℚ))) ≤ 2101 / 2097) →
@@ -610,8 +377,8 @@ def H2 : Prop :=
     let w := ∏ p ∈ (n.primeFactors \ S).erase 2, (1 + p ^ n.factorization p)
     Nat.gcd d w * 5 ^ S.card ≤ C * 6 ^ S.card
 
-theorem main : H1 → H2 → OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R2_H1_R3.H3 := by
-  intro h₀ h₁ _ _
+theorem main : H1 → H2 → H3 → OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R2_H1_R3.H3 := by
+  intro hClassify h₀ h₁ _ _
   obtain ⟨C₀, K₀, hRoot⟩ := h₀
   obtain ⟨C₁, K₁, hOdd⟩ := h₁
   refine ⟨max 91 (max (max K₀ K₁) (4 * (C₀ * C₁))), ?_⟩
@@ -620,18 +387,18 @@ theorem main : H1 → H2 → OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R2_H1_R3.H3 
     intro p hp
     obtain ⟨hpr, _, hdvd⟩ := (hS p).mp hp
     exact Nat.mem_primeFactors.mpr ⟨hpr, (dvd_pow_self p (by decide : 2 ≠ 0)).trans hdvd, hn.2.ne'⟩
-  by_cases hSmall : (n.primeFactors.filter (fun p => p ≠ 2 ∧ n.factorization p = 1)).card ≤ 1
+  by_cases hSmall : (n.primeFactors.filter (fun p => p ≠ 2 ∧ n.factorization p = 1)).card ≤ 3
   · have hRange : S ⊆ Finset.range (n + 1) := by
       intro p hp
       exact Finset.mem_range.mpr (Nat.lt_succ_of_le
         (Nat.le_of_dvd hn.2 (Nat.dvd_of_mem_primeFactors (hSub hp))))
     have hSize : S.card ≤ n + 1 := by simpa using Finset.card_le_card hRange
-    have hN := OMA.Erdos1052OutsideFactors.eq_six_or_ninety_of_at_most_one_simple hn hSmall
-    have hBound : S.card ≤ 91 := by rcases hN with h | h <;> omega
+    have hN := hClassify n hn hSmall
+    have hBound : S.card ≤ 91 := by rcases hN with h | h | h <;> omega
     exact hBound.trans (le_max_left _ _)
   · by_cases hCutoff : S.card ≤ max K₀ K₁
     · exact hCutoff.trans ((le_max_left _ _).trans (le_max_right _ _))
-    have hSimple : 2 ≤ (n.primeFactors.filter (fun p => p ≠ 2 ∧ n.factorization p = 1)).card := by omega
+    have hSimple : 4 ≤ (n.primeFactors.filter (fun p => p ≠ 2 ∧ n.factorization p = 1)).card := by omega
     have hLarge := lt_of_not_ge hCutoff
     have hR := hRoot n hn hnonSq hSimple S hS hnonadm ((le_max_left K₀ K₁).trans_lt hLarge)
     have hO := hOdd n hn hnonSq hSimple S hS hnonadm ((le_max_right K₀ K₁).trans_lt hLarge)
