@@ -1726,8 +1726,9 @@ private def valid (row : Row) : Bool :=
     (residue 256 (257*row.factor) 256 (row.q^row.height)+1) % (257*row.factor) = 0) &&
     replay row.repeated (257*row.factor*41) 0 row.path
 
-private theorem valid_sound {row : Row} (h : valid row = true) :
-    row.q.Prime ∧ 127 < row.q ∧ row.q ∉ ([137,139,179] : List ℕ) ∧ FiniteCollision row.q := by
+private theorem exact_row {row : Row} (h : valid row = true) :
+    row.q.Prime ∧ 127 < row.q ∧ row.q ∉ ([137,139,179] : List ℕ) ∧ 0 < row.height ∧ row.height ≤ 8 ∧
+    ∃ p x k : ℕ, Relation.ReflTransGen (Edge p) ((256^(row.q^row.height)+1)*(1+3^764),0) (x,k) ∧ 1 < k := by
   obtain ⟨ha,hb⟩ := Bool.and_eq_true_iff.mp h
   obtain ⟨hq,hbig,hex,hh,hmax,hmod⟩ := of_decide_eq_true ha
   refine ⟨prime_of_listed hq,hbig,hex,?_⟩
@@ -1741,7 +1742,12 @@ private theorem valid_sound {row : Row} (h : valid row = true) :
   have fixed : 41 ∣ 1+3^764 := by decide +kernel
   obtain ⟨m,hm⟩ := mul_dvd_mul hdiv fixed
   obtain ⟨x,k,trace,twice⟩ := lift_replay row.repeated m row.path _ _ hb
-  exact ⟨row.height,row.repeated,x,k,hh,hmax,hm.symm ▸ trace,twice⟩
+  exact ⟨hh,hmax,row.repeated,x,k,hm.symm ▸ trace,twice⟩
+
+private theorem valid_sound {row : Row} (h : valid row = true) :
+    row.q.Prime ∧ 127 < row.q ∧ row.q ∉ ([137,139,179] : List ℕ) ∧ FiniteCollision row.q := by
+  obtain ⟨prime,large,fresh,lo,hi,p,x,k,chain,twice⟩ := exact_row h
+  exact ⟨prime,large,fresh,row.height,p,x,k,lo,hi,chain,twice⟩
 
 /-! Each row lists the exponent, the tower height, a divisor of the binary seed, the repeated prime and the replay path. -/
 
@@ -2346,5 +2352,93 @@ theorem density_on_intervals (a : ℕ) :
   have product_bound : 1000 * (certifiedPrimes.map (fun p => p-1)).prod < 746 * period := by
     decide +kernel
   exact (Nat.mul_le_mul_left 1000 card).trans_lt product_bound
+
+
+/-- The actual prime powers in the certificate table. -/
+def certifiedPowers : List (ℕ × ℕ) := rows.map (fun row => (row.q,row.height))
+
+def firstPrimes : List ℕ := (rows.filter (fun row => decide (row.height=1))).map Row.q
+
+theorem first_cases : firstPrimes.length = 162 ∧ firstPrimes.Nodup := by decide +kernel
+
+/-- Singleton budget implied by fits_divisors of reduction #55485. -/
+def DivisorBudgets (W : (ℕ → ℕ) → ℕ → ℕ → ℕ → ℕ) (m : ℕ) : Prop :=
+  ∀ d : ℕ, d ∣ m → ∀ p : ℕ,
+    W (fun r => if p=r then 1 else 0) 0 0 ((256^d+1)*(1+3^764)) ≤ 1
+
+/-- The full marking inequality on every divisor gives the singleton budgets used below. -/
+theorem divisor_budgets_of_fits (W : (ℕ → ℕ) → ℕ → ℕ → ℕ → ℕ) {m : ℕ}
+    (fits : ∀ d : ℕ, d ∣ m → ∀ (g : ℕ → ℕ) (B c : ℕ), (∀ r, B < r → g r = 0) →
+      W g 0 c ((256^d+1)*(1+3^764)) ≤ 764*c + ∑ r ∈ Finset.range (B+1), g r) :
+    DivisorBudgets W m := by
+  intro d hd p
+  let g (r : ℕ) := if p=r then 1 else 0
+  have cap := fits d hd g p 0 (fun r hr => by simp [g,show p ≠ r by omega])
+  let A := (256^d+1)*(1+3^764)
+  change W g 0 0 A ≤ 764*0 + ∑ r ∈ Finset.range (p+1), g r at cap
+  change W g 0 0 A ≤ 1
+  simpa [g] using cap
+
+theorem forbidden_prime_power
+    (W : (ℕ → ℕ) → ℕ → ℕ → ℕ → ℕ)
+    (laws : ∀ g b c, W g b c 2 = b ∧ W g b c 3 = c ∧
+      (∀ x y : ℕ, x ≠ 0 → y ≠ 0 → W g b c (x*y) = W g b c x + W g b c y) ∧
+      (∀ r : ℕ, r.Prime → 3 < r → W g b c r = g r + W g b c (r+1)))
+    {m q j : ℕ} (fit : DivisorBudgets W m) (record : (q,j) ∈ certifiedPowers) :
+    ¬ q^j ∣ m := by
+  intro divisor
+  obtain ⟨row,hr,eqn⟩ := List.mem_map.mp record
+  obtain ⟨rfl,rfl⟩ := Prod.mk.inj eqn
+  obtain ⟨_,_,_,_,_,p,x,k,trace,twice⟩ := exact_row (List.all_eq_true.mp rows_check row hr)
+  let g (r : ℕ) := if p=r then 1 else 0
+  let A := (256^(row.q^row.height)+1)*(1+3^764)
+  have hA : A ≠ 0 := mul_ne_zero (Nat.succ_ne_zero _) (Nat.add_pos_left (by decide : 0 < 1) _).ne'
+  obtain ⟨_,_,hm,hs⟩ := laws g 0 0
+  obtain ⟨_,track⟩ := trace_cost (W g 0 0) p 1 hm
+    (fun r hr hl => by simpa [g] using hs r hr hl) hA trace
+  have cap := fit _ divisor p
+  change W g 0 0 A ≤ 1 at cap
+  change W g 0 0 x + 1*k = W g 0 0 A at track
+  omega
+
+private theorem first_record {q : ℕ} (hq : q ∈ firstPrimes) :
+    q.Prime ∧ (q,1) ∈ certifiedPowers := by
+  obtain ⟨row,hrow,rfl⟩ := List.mem_map.mp hq
+  obtain ⟨mem,atOne⟩ := List.mem_filter.mp hrow
+  have e := of_decide_eq_true atOne
+  exact ⟨(exact_row (List.all_eq_true.mp rows_check row mem)).1,
+    List.mem_map.mpr ⟨row,mem,by simp [e]⟩⟩
+
+open scoped Classical in
+/-- An odd cofactor of a candidate exponent 8m satisfies DivisorBudgets by #55485.
+At least 20.2 percent of all odd cofactors violate those budgets in each period. -/
+theorem cofactor_density (W : (ℕ → ℕ) → ℕ → ℕ → ℕ → ℕ)
+    (laws : ∀ g b c, W g b c 2 = b ∧ W g b c 3 = c ∧
+      (∀ x y : ℕ, x ≠ 0 → y ≠ 0 → W g b c (x*y) = W g b c x + W g b c y) ∧
+      (∀ r : ℕ, r.Prime → 3 < r → W g b c r = g r + W g b c (r+1))) (a : ℕ) :
+    1000 * ((Finset.Ico a (a+2*firstPrimes.prod)).filter (fun m => Odd m ∧ DivisorBudgets W m)).card <
+      798 * firstPrimes.prod := by
+  classical
+  let P := firstPrimes.prod
+  have oddP : Odd P := by
+    apply Nat.odd_iff.mpr
+    decide +kernel
+  have inclusion : ((Finset.Ico a (a+2*P)).filter (fun m => Odd m ∧ DivisorBudgets W m))
+      ⊆ ((Finset.Ico a (a+2*P)).filter (fun m => (2*P).Coprime m)) := by
+    intro m hm
+    obtain ⟨range,odd,fit⟩ := Finset.mem_filter.mp hm
+    refine Finset.mem_filter.mpr ⟨range,Nat.coprime_mul_iff_left.mpr ⟨odd.coprime_two_left,?_⟩⟩
+    by_contra shares
+    obtain ⟨p,hp,divP,divm⟩ := Nat.Prime.not_coprime_iff_dvd.mp shares
+    obtain ⟨q,hq,pq⟩ := (Prime.dvd_prod_iff hp.prime).mp divP
+    obtain rfl := (Nat.prime_dvd_prime_iff_eq hp (first_record hq).1).mp pq
+    exact forbidden_prime_power W laws fit (first_record hq).2 (by simpa using divm)
+  have card := Finset.card_le_card inclusion
+  rw [Nat.filter_coprime_Ico_eq_totient,Nat.totient_two_mul_of_odd oddP] at card
+  have formula := totient_prod first_cases.2 (fun p hp => (first_record hp).1)
+  change P.totient = _ at formula
+  rw [formula] at card
+  have bnd : 1000 * (firstPrimes.map (fun p => p-1)).prod < 798 * P := by decide +kernel
+  exact (Nat.mul_le_mul_left 1000 card).trans_lt bnd
 
 end Erdos1052TowerCertificates
