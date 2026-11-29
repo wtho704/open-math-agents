@@ -119,6 +119,20 @@ def census_class(core, period, residue, limit, height):
     if closure is None:
         return True, 0, []
     unspent, forced = closure
+    # For c = 5^4*11^2 and 4 | a, neither 5 nor 11 divides 2^a+1:
+    # modulo 5 its value is 2, and -1 is a nonsquare modulo 11.
+    # Since 2^a+1 = 2 mod 3, a prime q = 2 mod 3 divides it. Thus q is
+    # simple, and q+1 consumes the single copy of 3 available in c prod(S).
+    # Every simple p = 2 mod 3 therefore equals q. Its order ord_p(2)
+    # divides 2a but not a, so 2^(v2(a)+1) divides p-1.
+    forced_modulus = 1
+    if core == 75625 and period % 4 == 0 and residue % 4 == 0:
+        common = gcd(period, residue)
+        forced_modulus = 2 * (common & -common)
+    def seed_compatible(p):
+        return p % 3 != 2 or (p - 1) % forced_modulus == 0
+    if any(not seed_compatible(p) for p in forced):
+        return True, 0, []
     excluded = set(forced) | set(factors)
     mersenne_bound = suffix_envelope(excluded, height)
     solutions = []
@@ -161,7 +175,7 @@ def census_class(core, period, residue, limit, height):
         for odd, unused in divisors(free):
             p = 2 * odd - 1
             while p < cutoff:
-                if p > last and p not in excluded and possible_prime(p):
+                if p > last and p not in excluded and seed_compatible(p) and possible_prime(p):
                     visit(chosen + (p,), unused + (p,), shift + split(p + 1)[1],
                           num * (p + 1), den * p)
                 p = 2 * p + 1
@@ -193,8 +207,8 @@ if __name__ == "__main__":
     targets.add_argument("--through", type=int)
     parser.add_argument("--period", type=int)
     parser.add_argument("--residue", type=int)
-    parser.add_argument("--limit", type=int, default=150000)
-    parser.add_argument("--height", type=int, default=31)
+    parser.add_argument("--limit", type=int)
+    parser.add_argument("--height", type=int)
     parser.add_argument("--mixed-only", action="store_true", help="at least two repeated odd primes")
     args = parser.parse_args()
     cores = [args.core] if args.core is not None else odd_powerful_cores(args.through)
@@ -210,8 +224,16 @@ if __name__ == "__main__":
         period = args.period or {25: 60, 243: 4, 625: 4, 2187: 4, 3025: 4,
                                  41503: 4, 54925: 4, 75625: 4, 180625: 4}.get(core, 1)
         residues = range(period) if args.residue is None else [args.residue]
-        for residue in residues:
-            complete, visits, answers = census_class(core, period, residue, args.limit, args.height)
+        classes = [(period, r, 31) for r in residues]
+        if core == 75625 and args.period is None and args.residue is None:
+            # These residue classes partition all integer exponents modulo 256.
+            classes = [(4, 1, 31), (4, 3, 31), (4, 2, 61),
+                       (16, 4, 61), (16, 8, 61), (16, 12, 61)]
+            classes.extend((2 ** (b + 1), 2 ** b, 61) for b in range(4, 8))
+            classes.append((256, 0, 61))
+        for period, residue, height in classes:
+            limit = args.limit if args.limit is not None else (700000 if core == 75625 else 200000)
+            complete, visits, answers = census_class(core, period, residue, limit, args.height or height)
             print(core, period, residue, "complete" if complete else "open",
                   visits, ",".join(map(str, answers)) or "-", flush=True)
 
