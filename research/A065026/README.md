@@ -5,7 +5,7 @@ Jonathan Ayres defined the sequence in 2001. Begin with 1 and then take the leas
 ## Results
 
 * The proposed sequence satisfies every subset-sum condition of the original greedy rule. All smaller positive integers have witnesses, using arbitrary subset sums or products with at most three distinct entries. For the original sequence the remaining issue is whether a proposed next term can itself be a product of earlier terms.
-* From index 17 onward, no proposed term is a product of two or three nonunit terms of the proposed sequence. This holds for all indices of the factors and allows repetition. Consequently the greedy rule with arbitrary subset sums and products of at most three earlier entries has exactly Barker’s recurrence and generating function, from the originally specified indices.
+* From index 17 onward, no proposed term is a product of two, three, four or five nonunit terms of the proposed sequence. This holds for all indices of the factors and allows repetition. Consequently the greedy rule with arbitrary subset sums and products of at most three, four or five earlier entries has exactly Barker’s recurrence and generating function, from the originally specified indices.
 * For each integer d at least two, only finitely many proposed terms can be products of d nonunit terms, even with repetition. The conclusion holds uniformly over any bounded set of factor counts. In particular an infinite sequence of such product coincidences would require the numbers of nonunit factors to tend to infinity. The explicit bounds below quantify this growth.
 
 The unrestricted OEIS conjecture remains open. The recurrence used to generate proposed terms is independent of the original greedy sequence throughout the argument.
@@ -55,6 +55,50 @@ Each coefficient function is an explicit integer quadratic divided by 47, so the
 If every kᵢ≥64H then t≥60H. After multiplication by 2^(30H), each normalized error is at most 65536. A telescoping product bound gives |Q(L)|·2^(30H)≤2^(6H). The resultant lower bound would therefore give 2^(30H)≤2^(16H), an impossibility. At least one remaining level is <64H. Absorb that factor into B. Its size is at most 2^(16+2kᵢ), so the next H is at most 130 times the previous one. Initially the fixed terms have indices below 17 and their product is at most 2^(16d). Absorbing at most d factors gives the displayed cutoff. The argument is formalized in BarkerNorm, BarkerMetric, BarkerProducts, BarkerShift, BarkerSeparation, BarkerDescent and BarkerEffective.
 
 An independent enumeration selecting the actual greedy terms reached n=10000 and matched Barker’s recurrence at every index where it is asserted. The last integer has 2447 decimal digits. The file checkpoints.csv gives the bit length, number of missing subset sums, and SHA-256 of the ASCII decimal expansion at every thousandth term.
+
+## What happens when products have at most d factors
+
+The bound on the number of factors applies only to products. Subset sums always allow every earlier entry. Starting with 1 gives the following complete classification through d=5.
+
+| Maximum number of factors | Sequence and least starting index of the displayed recurrence |
+| --- | --- |
+| 0 or 1 | The successive powers of two. The subset sums of the first k entries are exactly the integers from 0 through 2ᵏ−1. |
+| 2 | The first ten entries agree with A065026. The next six entries are 536, 670, 1658, 2110, 5108 and 6448. Barker’s sixth-order recurrence holds for every n≥12. At n=11 its right side is 554 and the term is 536. |
+| 3, 4 or 5 | All three rules produce the same sequence b. Barker’s recurrence holds for n≥18 and his generating function holds exactly. At index 17, b(17)=13952 while the recurrence would give 13148. The factors may occur at arbitrary indices and may repeat in the stronger exclusion theorem. The greedy definition itself uses distinct earlier entries. |
+
+In the two-factor case, the first ten entries sum to 586, and the missing subset sums below the midpoint are 8, 50 and 134. These have the two-factor witnesses 2·4, 2·25 and 2·67. The reflected missing-sum argument therefore starts at 586−50=536, followed by 536+134=670. In the unrestricted sequence the three-factor product 2·4·67 covers 536. To exclude later two-factor coincidences universally, separate the fixed input indices 2 through 20 from the two parity streams beginning at 21 and 22. The kernel checks the strict interval enclosing each pair of streams by the cubic positivity argument.
+
+The two-factor generating function is
+
+```
+x(1−x)(1+3x+5x²+10x³+15x⁴+14x⁵+25x⁶+10x⁷+8x⁸+18x⁹)
+────────────────────────────────────────────────────────
+                     1−2x²−4x⁴+2x⁶
+```
+
+Order six is minimal over the rationals even if a finite initial segment can be discarded, for the two-factor sequence and for the common sequence for caps three through five. A nonzero last coefficient propagates vanishing of any shift relation backwards. The proof checks a scaled inverse of the six-by-six Hankel matrix in each case. The initial discrepancies and the exact order are independent assertions.
+
+## A necessary condition on factors of arbitrary products
+
+Let L be the real root of T³−2T²−4T+2 between 3.08 and 3.09. To a positive integer v assign the multiplicative quantity w(v)=v/L^(3v₂(v)). For n≥2 the indices of b fall into three disjoint sets.
+
+| Indices | Certified range |
+| --- | --- |
+| 4, 5, 6, 7, 8, 10, 11, 13, 14 and n≥18 congruent to 1 or 2 modulo 6 | w(b(n))>3/2. In the tail it lies below 9/4. |
+| 12 and n≥18 divisible by 6 | 2/3<w(b(n))<3/4. |
+| All remaining indices from 2 on | 0<w(b(n))<1/4. |
+
+For n=18+r+6k, 0≤r<6, write b(n)=2^(k+hᵣ)uᵣ(k), where the six hᵣ are 3,3,3,4,4,5. The normalized integer streams satisfy u(k+3)=13u(k+2)+25u(k+1)−u(k). For r=0,1,2 the first three normalized entries are odd and the recurrence preserves oddness, giving the exact power of two. For the other classes the factorization gives the required lower bound on the valuation. On the real side, compare b(n+2t) with a constant times Lᵗ. Their difference still satisfies the cubic recurrence. Strict positivity of the initial value and of its first two consecutive differences certifies each bound for every t.
+
+Every term from index 17 onward has weight below 9/4. Two factors from the first row already exceed that threshold, so a product of any number of first-row factors, at least two, never equals a tail term. If the target is in the first row, at least one factor must come from that row and at least one from outside it. More generally, suppose a product only uses the first two rows and has H factors from the first and M from the second, counted with multiplicity. Then H≤M+1. A target in the second row forces M≥H+1, and a target in the third forces M≥H+4. These constraints hold for arbitrary factor counts and repeated indices.
+
+The theorem first_failure_obstruction applies the restrictions to Ayres’s reviewed, unrestricted definition. A first failure must be after index 1024, the greedy term must be larger than predicted, and the predicted term must equal the product of at least six distinct earlier nonunit terms. Their number d satisfies n≤2^(9d+7), and their indices obey the restrictions above. Index 4 is impossible since b(4)=9 and b(n) is 1 modulo 3 at even n and −1 at odd n for n≥5.
+
+## Divisibility and the finite check of the original definition
+
+For every odd q, each parity stream modulo q is periodic from the start of its tail with period at most q³ pair steps. The companion map has invertible determinant modulo q. Together with 2ʲ dividing every b(n) for n≥17+6j, this shows that every prescribed progression beginning in the tail contains an infinite chain with each term dividing all later terms in the chain. For any prescribed number d there is even a positive-density arithmetic progression of targets, with d specified distinct earlier terms all dividing every target. Thus the number of earlier divisors can be arbitrarily large. A divisor alone supplies no product equality.
+
+For each original index from 17 through 1024, Lean checks that the product of all earlier proposed terms dividing b(n) is strictly smaller than b(n). Every possible representing subset product uses only those divisors. Induction from the separately verified initial terms proves equality with the actual unrestricted greedy sequence through 1024. The generator prefix_certificates.py supplies exact integer tables and bounds for the Lean kernel. The independent greedy software run through 10000 uses the original rule at every step.
 
 ## Reproduction
 
