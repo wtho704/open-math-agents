@@ -32,6 +32,15 @@ The odd divisor 4095 supplies eleven binary carries. The stride divides the
 one in the project's factorial-progression reduction (PR #40392) with
 quotient 2048. Desk note #202982 develops the earlier factorial stripping.
 
+The new arbitrary-translate classification is stated in `some_translation_iff`.
+At the minimum stride, `width18_translation_test_iff` supplies an executable
+test for an entire class. The binary argument reduces the high block to a
+12-bit remainder. It uses the period of 2 modulo the odd part of the stride
+and a five-bit construction. The finite certificates below use kernel reduction.
+The Chinese remainder count in `width18_protected_count` gives 162,791,424
+classes. Theorem `width18_first_protected` identifies their least nonnegative member.
+The prime 103 already fails at that endpoint, as shown in `first_protected_fails_103`.
+
 The underlying prime-power root argument and Taylor decomposition come from
 Erdős 396 desk note #216657, commit 049f4e6a6f06172c85053394b839ca6e607f49b2.
 The carry recurrence and the count of prime divisors in a size band come from
@@ -2063,5 +2072,1911 @@ theorem width18_valuation_criterion (q : ℕ) (hq : 0<q) :
     refine ⟨N,fun n hN hn div p hp hs => ?_⟩
     by_contra! bad
     exact h n hN div p hp hs ⟨hn,by simpa using bad⟩
+
+
+
+/-! ## Translating the progression -/
+
+private theorem translated_lift_congr {p a b m M R : ℕ} (period : p^b ≡ 1 [MOD M])
+    (target : m ≡ R/p^a [MOD M]) :
+    p^a*(p^b*m)+R%p^a ≡ R [MOD p^a*M] := by
+  have h : p^b*m ≡ R/p^a [MOD M] := by simpa only [one_mul] using period.mul target
+  simpa only [Nat.div_add_mod] using (h.mul_left' (p^a)).add_right (R%p^a)
+
+private theorem translated_sparse_supply {p : ℕ} (hp : p.Prime) (a b m r : ℕ)
+    (hb : 0<b) (hr : r<p^a) : carry p 0 (p^a*(p^b*m)+r)=carry p 0 r+carry p 0 m := by
+  obtain ⟨u,hu,block⟩ := carry_block_state hp a 0 r (by decide) hr
+  rw [block,zero_gap hp u b m hu hb]
+
+/-- If the low representative is one of the offsets, even an arbitrary
+specified class modulo the coprime part M permits unbounded deficits. -/
+theorem translated_shallow_deficit {p : ℕ} (hp : p.Prime) (a M R w L N : ℕ)
+    (hM : 0<M) (cop : p.Coprime M) (hit : R%p^a<w) :
+    ∃ n≥N, n ≡ R [MOD p^a*M] ∧ w≤n ∧
+      n.centralBinom.factorization p+L≤(n.descFactorial w).factorization p := by
+  let m := R/p^a+M
+  have target : m ≡ R/p^a [MOD M] := by dsimp [m]; simp [Nat.ModEq]
+  have hm : 0<m := Nat.add_pos_right _ hM
+  let r := R%p^a
+  have hr : r<p^a := Nat.mod_lt _ (pow_pos hp.pos _)
+  let k := w+N+L+carry p 0 r+carry p 0 m+1
+  let b := M.totient*k
+  have large : k≤b := Nat.le_mul_of_pos_left _ (Nat.totient_pos.mpr hM)
+  have hb : 0<b := by dsimp [k] at large; omega
+  have per : p^b ≡ 1 [MOD M] := by
+    dsimp [b]; rw [pow_mul]; simpa using (Nat.ModEq.pow_totient cop).pow k
+  let n := p^a*(p^b*m)+r
+  have nEq : n=p^(a+b)*m+r := by dsimp [n]; rw [pow_add,mul_assoc]
+  have high : a+b<p^(a+b) := Nat.lt_pow_self hp.one_lt
+  have size := Nat.le_mul_of_pos_right (p^(a+b)) hm
+  have bigN : a+b≤n := by rw [nEq]; exact high.le.trans (size.trans (Nat.le_add_right _ _))
+  change w+N+L+carry p 0 r+carry p 0 m+1≤b at large
+  have nw : w≤n := by omega
+  have d : p^(a+b)∣n.descFactorial w := by
+    rw [Nat.descFactorial_eq_prod_range]
+    apply dvd_trans _ (dvd_prod_of_mem (fun i => n-i) (mem_range.mpr hit))
+    change p^(a+b)∣n-r
+    rw [nEq,Nat.add_sub_cancel]; exact dvd_mul_right _ _
+  have demand := (hp.pow_dvd_iff_le_factorization (Nat.descFactorial_pos.mpr nw).ne').mp d
+  have supply : carry p 0 n=carry p 0 r+carry p 0 m := translated_sparse_supply hp a b m r hb hr
+  rw [carry_initial] at supply
+  exact ⟨n,by omega,translated_lift_congr per target,nw,by omega⟩
+
+/-- For an odd prime, checking the least residue modulo its prime-power part
+is necessary and sufficient on any translated composite progression. -/
+theorem odd_translation_iff {p : ℕ} (hp : p.Prime) (odd : p≠2) (a M R w : ℕ)
+    (hM : 0<M) (cop : p.Coprime M) :
+    (∃ N : ℕ, ∀ n≥N, n ≡ R [MOD p^a*M] → ¬Fails p w n) ↔
+      let r := R%p^a
+      w≤r ∧ (r.descFactorial w).factorization p≤r.centralBinom.factorization p := by
+  let r := R%p^a
+  have hr : r<p^a := Nat.mod_lt _ (pow_pos hp.pos _)
+  constructor
+  · rintro ⟨N,safe⟩
+    have wide : w≤r := by
+      by_contra! hit
+      obtain ⟨n,hn,cong,size,deficit⟩ := translated_shallow_deficit hp a M R w 1 N hM cop hit
+      exact safe n hn cong ⟨size,by rw [carry_initial]; omega⟩
+    let j := R/p^a+M*N
+    have hj : j ≡ R/p^a [MOD M] := by dsimp [j]; simp [Nat.ModEq]
+    obtain ⟨m,hm,cong,free⟩ := odd_zero_carry_residue hp odd M hM cop j
+    let b := M.totient
+    have hb : 0<b := Nat.totient_pos.mpr hM
+    let n := p^a*(p^b*m)+r
+    have nw : w≤n := by dsimp [n]; omega
+    have hN : N≤n := by
+      have hNj : N≤j := (Nat.le_mul_of_pos_left N hM).trans (Nat.le_add_left _ _)
+      exact hNj.trans (hm.trans ((Nat.le_mul_of_pos_left m (pow_pos hp.pos b)).trans
+        ((Nat.le_mul_of_pos_left (p^b*m) (pow_pos hp.pos a)).trans (Nat.le_add_right _ _))))
+    have hmod : n ≡ R [MOD p^a*M] := translated_lift_congr (Nat.ModEq.pow_totient cop) (cong.trans hj)
+    have supply : carry p 0 n=carry p 0 r := by
+      rw [show carry p 0 n=carry p 0 r+carry p 0 m from translated_sparse_supply hp a b m r hb hr,free,add_zero]
+    refine ⟨wide,?_⟩
+    by_contra! fail
+    apply safe n hN hmod
+    refine ⟨nw,?_⟩
+    change carry p 0 n < ((p^a*(p^b*m)+r).descFactorial w).factorization p
+    rw [supply,window_low_eq hp a _ _ _ hr wide,carry_initial]
+    exact fail
+  · rintro ⟨wide,pass⟩
+    refine ⟨0,fun n _ cong => ?_⟩
+    have low : n%p^a=r := cong.of_dvd (dvd_mul_right _ _)
+    exact (all_lifts_iff hp w a r hr).mpr ⟨wide,pass⟩ n low
+
+/-- There exists an eventually protective translate of a positive modulus
+for the seven small primes exactly when the modulus is a multiple of the
+same optimal stride as for the residue -1. -/
+theorem some_translation_iff (q : ℕ) (hq : 0<q) :
+    (∃ R N : ℕ, ∀ n≥N, n ≡ R [MOD q] → ∀ p : ℕ, p.Prime → p≤18 → ¬Fails p 18 n) ↔
+      width18Stride∣q := by
+  constructor
+  · rintro ⟨R,N,safe⟩
+    have wide (p : ℕ) (hp : p.Prime) (hs : p≤18) : 18<p^(q.factorization p) := by
+      by_contra! shallow
+      have hit : R%p^(q.factorization p)<18 :=
+        (Nat.mod_lt _ (pow_pos hp.pos _)).trans_le shallow
+      obtain ⟨n,hN,cong,size,deficit⟩ := translated_shallow_deficit hp (q.factorization p) _ R 18 1 N
+        (Nat.ordCompl_pos p hq.ne') (Nat.coprime_ordCompl hp hq.ne') hit
+      rw [Nat.ordProj_mul_ordCompl_eq_self] at cong
+      exact safe n hN cong p hp hs ⟨size,by rw [carry_initial]; omega⟩
+    have weight (p : ℕ) (hp : p.Prime) (odd : p≠2) (hs : p≤18) :
+        (18:ℕ).factorial.factorization p≤q.factorization p := by
+      let a := q.factorization p
+      let r := R%p^a
+      have condition := (odd_translation_iff hp odd a _ R 18 (Nat.ordCompl_pos p hq.ne')
+        (Nat.coprime_ordCompl hp hq.ne')).mp ⟨N,fun n hN c => safe n hN (by
+            simpa only [a,Nat.ordProj_mul_ordCompl_eq_self] using c) p hp hs⟩
+      have div : (18:ℕ).factorial∣r.descFactorial 18 := Nat.factorial_dvd_descFactorial r 18
+      have val := (Nat.factorization_le_iff_dvd (Nat.factorial_ne_zero _)
+        (Nat.descFactorial_pos.mpr condition.1).ne').mpr div p
+      have upper := carry_bound hp a 0 r (by decide) (Nat.mod_lt _ (pow_pos hp.pos _))
+      rw [carry_initial] at upper
+      exact val.trans (condition.2.trans upper)
+    have byWidth (p a : ℕ) (hp : p.Prime) (hs : p≤18) (low : p^a≤18) : p^(a+1)∣q := by
+      apply (hp.pow_dvd_iff_le_factorization hq.ne').mpr
+      by_contra! small
+      have hle := Nat.pow_le_pow_right hp.pos (show q.factorization p≤a by omega)
+      have hw := wide p hp hs
+      omega
+    have d2 : 2^5∣q := byWidth 2 4 (by decide) (by decide) (by decide)
+    have d7 : 7^2∣q := byWidth 7 1 (by decide) (by decide) (by decide)
+    have d11 : 11^2∣q := byWidth 11 1 (by decide) (by decide) (by decide)
+    have d13 : 13^2∣q := byWidth 13 1 (by decide) (by decide) (by decide)
+    have d17 : 17^2∣q := byWidth 17 1 (by decide) (by decide) (by decide)
+    have d3 := ((show Nat.Prime 3 by decide).pow_dvd_iff_le_factorization hq.ne').mpr
+      (weight 3 (by decide) (by decide) (by decide))
+    have d5 := ((show Nat.Prime 5 by decide).pow_dvd_iff_le_factorization hq.ne').mpr
+      (weight 5 (by decide) (by decide) (by decide))
+    rw [Nat.factorization_factorial (by decide : Nat.Prime 3) (show Nat.log 3 18<6 by decide),
+      show (∑ i ∈ Ico 1 6, (18:ℕ)/3^i)=8 by decide] at d3
+    rw [Nat.factorization_factorial (by decide : Nat.Prime 5) (show Nat.log 5 18<6 by decide),
+      show (∑ i ∈ Ico 1 6, (18:ℕ)/5^i)=3 by decide] at d5
+    rw [show width18Stride=2^5*(3^8*(5^3*(7^2*(11^2*(13^2*17^2))))) by decide]
+    repeat' first | assumption | apply Nat.Coprime.mul_dvd_of_dvd_of_dvd (by decide)
+  · intro div
+    refine ⟨q-1,0,fun n _ c p hp hs => ?_⟩
+    have h : n+1 ≡ q [MOD q] := by simpa only [Nat.sub_add_cancel hq] using c.add_right 1
+    exact width18_small_primes (div.trans (Nat.modEq_zero_iff_dvd.mp (h.trans (dvd_refl q).modEq_zero_nat))) hp hs
+
+/-! ### Lifting a chosen binary digit to the full odd modulus -/
+
+def oddWidthModulus : ℕ := 237490394266125
+def binaryCore : ℕ := 3828825
+private def fibreSize : ℕ := 62026965
+
+private def modularPower (m x : ℕ) : ℕ → ℕ → ℕ
+  | 0,_ => 1%m
+  | k+1,e =>
+    let y := modularPower m x k (e/2)
+    (y*y*x^(e%2))%m
+
+private theorem modularPower_correct (m x k e : ℕ) (bound : e<2^k) :
+    modularPower m x k e ≡ x^e [MOD m] := by
+  induction k generalizing e with
+  | zero =>
+    have h : e=0 := by simpa using bound
+    subst e; simpa [modularPower] using Nat.mod_modEq 1 m
+  | succ k ih =>
+    have half : e/2<2^k := (Nat.div_lt_iff_lt_mul (by decide : 0<2)).mpr (by simpa [pow_succ] using bound)
+    have h := ih (e/2) half
+    have eq : x^(e/2)*x^(e/2)*x^(e%2)=x^e := by
+      rw [←pow_add,←pow_add]; congr 1; omega
+    exact (Nat.mod_modEq _ m).trans (eq ▸ ((h.mul h).mul_right (x^(e%2))))
+
+private theorem modularPower_cast (m x k e : ℕ) (bound : e<2^k) :
+    ((modularPower m x k e:ℕ):ZMod m)=(x:ZMod m)^e := by
+  rw [←Nat.cast_pow,ZMod.natCast_eq_natCast_iff]
+  exact modularPower_correct m x k e bound
+
+private theorem core_order : orderOf ((2:ZMod oddWidthModulus)^120)=fibreSize := by
+  let M := oddWidthModulus
+  have base : (2:ZMod M)^120=(96149648670076:ℕ) := by
+    calc (2:ZMod M)^120 = (modularPower M 2 7 120:ℕ) := by
+           simpa only [Nat.cast_ofNat] using (modularPower_cast M 2 7 120 (by decide)).symm
+         _ = _ := congrArg (fun z : ℕ => (z:ZMod M)) (by decide)
+  change orderOf ((2:ZMod M)^120)=fibreSize
+  rw [base]
+  apply orderOf_eq_of_pow_and_pow_div_prime (by decide)
+  · rw [←modularPower_cast M 96149648670076 26 fibreSize (by decide),
+      show modularPower M 96149648670076 26 fibreSize=1 by decide,Nat.cast_one]
+  · intro p hp dvd
+    rw [show fibreSize=3^6*(5*(7*(11*(13*17)))) by decide] at dvd
+    simp only [hp.dvd_mul] at dvd
+    have mem : p∣3 ∨ p∣5 ∨ p∣7 ∨ p∣11 ∨ p∣13 ∨ p∣17 := dvd.imp_left hp.dvd_of_dvd_pow
+    simp only [Nat.dvd_prime (by decide : Nat.Prime 3),Nat.dvd_prime (by decide : Nat.Prime 5),
+      Nat.dvd_prime (by decide : Nat.Prime 7),Nat.dvd_prime (by decide : Nat.Prime 11),
+      Nat.dvd_prime (by decide : Nat.Prime 13),Nat.dvd_prime (by decide : Nat.Prime 17),
+      hp.ne_one,false_or] at mem
+    rcases mem with rfl|rfl|rfl|rfl|rfl|rfl <;>
+      rw [←modularPower_cast M 96149648670076 26 _ (by decide)] <;> decide
+
+private theorem lift_fibre {D C R : ℕ} (hd : 0<D) (hc : 0<C) (f : Fin C → ℕ)
+    (bound : ∀ i, f i<D*C) (low : ∀ i, f i ≡ R [MOD D]) (inj : Function.Injective f) :
+    ∃ i, f i=R%(D*C) := by
+  have recovers {u v : ℕ} (lo : u ≡ v [MOD D]) (hi : u/D=v/D) : u=v := by
+    calc u = D*(u/D)+u%D := (Nat.div_add_mod _ _).symm
+         _ = D*(v/D)+v%D := by rw [hi,show u%D=v%D from lo]
+         _ = v := Nat.div_add_mod _ _
+  let F (i : Fin C) : Fin C := ⟨f i/D,(Nat.div_lt_iff_lt_mul hd).mpr (by simpa [mul_comm] using bound i)⟩
+  have fi : Function.Injective F := by
+    intro i j eq
+    exact inj (recovers ((low i).trans (low j).symm) (congrArg Fin.val eq))
+  let z := R%(D*C)
+  have hz : z<D*C := Nat.mod_lt _ (Nat.mul_pos hd hc)
+  have target : z ≡ R [MOD D] := (Nat.mod_modEq R _).of_dvd (dvd_mul_right _ _)
+  obtain ⟨i,hi⟩ := Finite.surjective_of_injective fi ⟨z/D,(Nat.div_lt_iff_lt_mul hd).mpr (by simpa [mul_comm] using hz)⟩
+  exact ⟨i,recovers ((low i).trans target.symm) (congrArg Fin.val hi)⟩
+
+/-- One freely moved set bit realizes every lift from the core. Its exponent
+can be increased by a multiple of 120 while keeping the other summands fixed. -/
+private theorem lift_one_bit (v e R : ℕ) (cong : v+2^e ≡ R [MOD binaryCore]) :
+    ∃ j : ℕ, v+2^(e+120*j) ≡ R [MOD oddWidthModulus] := by
+  let M := oddWidthModulus
+  let f (i : Fin fibreSize) := (v+2^(e+120*i.val))%M
+  have modSize : binaryCore*fibreSize=M := by decide
+  have period : 2^120 ≡ 1 [MOD binaryCore] := by decide
+  have low (i : Fin fibreSize) : f i ≡ R [MOD binaryCore] := by
+    have drop := (Nat.mod_modEq (v+2^(e+120*i.val)) M).of_dvd (show binaryCore∣M by decide)
+    have step : 2^(e+120*i.val) ≡ 2^e [MOD binaryCore] := by
+      rw [pow_add,pow_mul]; simpa using (period.pow i.val).mul_left (2^e)
+    exact drop.trans ((step.add_left v).trans cong)
+  have injective : Function.Injective f := by
+    intro i j eq
+    have digits : 2^(e+120*i.val) ≡ 2^(e+120*j.val) [MOD M] :=
+      Nat.ModEq.add_left_cancel' v (show v+2^(e+120*i.val) ≡ v+2^(e+120*j.val) [MOD M] from eq)
+    simp only [pow_add,pow_mul] at digits
+    have cop : M.Coprime (2^e) := (show M.Coprime 2 by decide).pow_right e
+    have t := Nat.ModEq.cancel_left_of_coprime cop digits
+    have z := (ZMod.natCast_eq_natCast_iff _ _ M).mpr t
+    simp only [Nat.cast_pow,Nat.cast_ofNat] at z
+    apply Fin.ext
+    apply pow_injOn_Iio_orderOf (x:=(2:ZMod M)^120) _ _ z
+    · change i.val < orderOf ((2:ZMod M)^120); rw [core_order]; exact i.isLt
+    · change j.val < orderOf ((2:ZMod M)^120); rw [core_order]; exact j.isLt
+  obtain ⟨i,hi⟩ := lift_fibre (D:=binaryCore) (C:=fibreSize) (R:=R) (by decide) (by decide) f
+    (fun i => by rw [modSize]; exact Nat.mod_lt _ (by decide : 0<M)) low injective
+  rw [modSize] at hi
+  exact ⟨i.val,hi⟩
+
+private def verifyRows (f : ℕ → ℕ → Bool) (i : ℕ) : List ℕ → Bool
+  | [] => true
+  | c::cs => f i c && verifyRows f (i+1) cs
+
+private def CheckedRange (f : ℕ → ℕ → Bool) (a b : ℕ) : Prop :=
+  ∀ i : ℕ, a ≤ i → i < b → ∃ c : ℕ, f i c=true
+
+private theorem certifyRows (f : ℕ → ℕ → Bool) (a b : ℕ) (cs : List ℕ)
+    (endpoints : a+cs.length=b) (check : verifyRows f a cs=true) : CheckedRange f a b := by
+  induction cs generalizing a with
+  | nil => intro i lo hi; simp at endpoints; omega
+  | cons c cs ih =>
+    change (f a c && verifyRows f (a+1) cs)=true at check
+    rw [Bool.and_eq_true_iff] at check
+    obtain ⟨first,tail⟩ := check
+    intro i lo hi
+    by_cases h : i=a
+    · exact ⟨c,h ▸ first⟩
+    · have next : (a+1)+cs.length=b := by simp only [List.length_cons] at endpoints; omega
+      exact ih (a+1) next tail i (by omega) hi
+
+private theorem joinChecked {f : ℕ → ℕ → Bool} {a b c : ℕ}
+    (left : CheckedRange f a b) (right : CheckedRange f b c) : CheckedRange f a c := by
+  intro i lo hi
+  by_cases h : i<b
+  · exact left i lo h
+  · exact right i (by omega) hi
+
+private def seedExp (c : ℕ) : ℕ := 12*(c%10)
+private def seedTail (c : ℕ) : ℕ :=
+  2^(1+12*(c/10%10)) + 2^(2+12*(c/100%10)) +
+  2^(3+12*(c/1000%10)) + 2^(6+12*(c/10000%10))
+
+/-- A decimal digit selects one of ten 12-bit shifts for each of five bits.
+Each row in the following certificate is checked by reduction. -/
+private def seedRecord (i c : ℕ) : Bool :=
+  decide ((seedTail c+2^(seedExp c))%binaryCore=79+4095*i)
+
+set_option maxRecDepth 12000 in
+set_option maxHeartbeats 15000000 in
+private theorem seedRecord_table : CheckedRange seedRecord 0 935 :=
+  joinChecked (b:=467)
+  (joinChecked (b:=233)
+  (joinChecked (b:=116)
+  (joinChecked (b:=58)
+  (joinChecked (b:=29)
+  (certifyRows seedRecord 0 29
+      [0,1,10,11,100,101,110,111,1000,1001,1010,1011,1100,10600,1110,10610,10611,66000,66001,66010,66011,66100,66101,66110,66111,77320,77321,7030,7031] (by decide) (by decide))
+  (certifyRows seedRecord 29 58
+      [21700,10400,21710,10410,10411,76120,76121,62030,62031,26300,26301,26310,26311,9000,9001,9010,9011,9100,94020,9110,98230,98231,2000,2001,2010,2011,55000,55001,55010] (by decide) (by decide)))
+  (joinChecked (b:=87)
+  (certifyRows seedRecord 58 87
+      [55011,55100,55101,55110,55111,1500,10000,1510,10010,10011,10100,10101,10110,10111,11000,11001,11010,11011,11100,11101,11110,11111,27320,12400,89330,12410,12411,70300,70301] (by decide) (by decide))
+  (certifyRows seedRecord 87 116
+      [70310,70311,26120,26121,17030,17031,71300,71301,71310,71311,9500,34020,9510,96030,96031,44020,44021,96130,96131,57000,57001,57010,57011,5000,5001,5010,5011,5100,12000] (by decide) (by decide))))
+  (joinChecked (b:=174)
+  (joinChecked (b:=145)
+  (certifyRows seedRecord 116 145
+      [5110,12010,12011,60000,60001,60010,60011,60100,60101,60110,60111,61000,61001,61010,61011,61100,70020,61110,94030,94031,72300,72301,72310,72311,20300,20301,20310,20311,71120] (by decide) (by decide))
+  (certifyRows seedRecord 145 174
+      [71121,67030,67031,21300,54220,21310,74030,74031,84020,84021,46030,46031,99020,99021,46130,46131,7000,7001,7010,7011,7100,30020,7110,90430,90431,62000,62001,62010,62011] (by decide) (by decide)))
+  (joinChecked (b:=203)
+  (certifyRows seedRecord 174 203
+      [15000,15001,15010,15011,15100,15101,15110,15111,81300,98200,81310,98210,98211,20020,20021,44030,44031,22300,22301,22310,22311,13300,13301,13310,13311,21120,78200,87330,78210] (by decide) (by decide))
+  (certifyRows seedRecord 203 233
+      [78211,4220,4221,24030,24031,39020,39021,91030,91031,49020,49021,91130,91131,89300,76400,89310,76410,76411,80020,80021,70130,70131,17000,17001,17010,17011,65000,65001,65010,65011] (by decide) (by decide)))))
+  (joinChecked (b:=350)
+  (joinChecked (b:=291)
+  (joinChecked (b:=262)
+  (certifyRows seedRecord 233 262
+      [65100,96000,65110,96010,96011,96100,96101,96110,96111,13020,13021,99030,99031,77300,77301,77310,77311,63300,76000,63310,76010,76011,76100,76101,76110,76111,59220,59221,31030] (by decide) (by decide))
+  (certifyRows seedRecord 262 291
+      [31031,89020,89021,41030,41031,89120,94000,41130,94010,94011,94100,94101,94110,94111,35020,35021,20130,20131,67000,67001,67010,67011,67100,74000,67110,74010,74011,46000,46001] (by decide) (by decide)))
+  (joinChecked (b:=320)
+  (certifyRows seedRecord 291 320
+      [46010,46011,46100,46101,46110,46111,63020,63021,49030,49031,27300,90400,27310,90410,90411,26000,26001,26010,26011,26100,26101,26110,26111,9220,9221,81030,81031,23320,34000] (by decide) (by decide))
+  (certifyRows seedRecord 320 350
+      [81130,34010,34011,44000,44001,44010,44011,44100,44101,44110,44111,85020,85021,13130,13131,87300,90000,87310,90010,90011,24000,24001,24010,24011,91000,91001,91010,91011,91100,91101] (by decide) (by decide))))
+  (joinChecked (b:=408)
+  (joinChecked (b:=379)
+  (certifyRows seedRecord 350 379
+      [91110,91111,27120,70000,89130,70010,70011,70100,70101,70110,70111,71000,71001,71010,71011,71100,71101,71110,71111,9720,54200,45130,54210,54211,84000,84001,84010,84011,99000] (by decide) (by decide))
+  (certifyRows seedRecord 379 408
+      [99001,99010,99011,99100,99101,99110,99111,87120,30000,63130,30010,30011,40000,40001,40010,40011,31000,31001,31010,31011,41000,41001,41010,41011,41100,72000,41110,72010,72011] (by decide) (by decide)))
+  (joinChecked (b:=437)
+  (certifyRows seedRecord 408 437
+      [20000,20001,20010,20011,20100,20101,20110,20111,21000,21001,21010,21011,21100,78020,21110,10230,10231,4200,4201,4210,4211,39000,39001,39010,39011,49000,49001,49010,49011] (by decide) (by decide))
+  (certifyRows seedRecord 437 467
+      [49100,32000,49110,32010,32011,80000,80001,80010,80011,95000,95001,95010,95011,81000,81001,81010,81011,81100,16200,81110,16210,16211,22000,22001,22010,22011,13000,13001,13010,13011] (by decide) (by decide))))))
+  (joinChecked (b:=701)
+  (joinChecked (b:=584)
+  (joinChecked (b:=525)
+  (joinChecked (b:=496)
+  (certifyRows seedRecord 467 496
+      [13100,13101,13110,13111,21500,52240,21510,12230,12231,28020,28021,60230,60231,59200,59201,59210,59211,89000,89001,89010,89011,89100,52200,89110,52210,52211,82000,82001,82010] (by decide) (by decide))
+  (certifyRows seedRecord 496 525
+      [82011,35000,35001,35010,35011,45000,45001,45010,45011,45100,96220,45110,78030,78031,66200,66201,66210,66211,77000,77001,77010,77011,63000,63001,63010,63011,63100,76220,63110] (by decide) (by decide)))
+  (joinChecked (b:=554)
+  (certifyRows seedRecord 525 554
+      [10450,10451,2240,2241,62230,62231,73020,73021,15230,15231,9200,9201,9210,9211,23300,94220,23310,38030,38031,2200,2201,2210,2211,37000,37001,37010,37011,85000,85001] (by decide) (by decide))
+  (certifyRows seedRecord 554 584
+      [85010,85011,85100,10200,85110,10210,10211,56120,56121,28030,28031,11200,11201,11210,11211,27000,27001,27010,27011,27100,98600,27110,98610,98611,26220,26221,70350,70351,57240,57241] (by decide) (by decide))))
+  (joinChecked (b:=642)
+  (joinChecked (b:=613)
+  (certifyRows seedRecord 584 613
+      [17230,17231,23020,23021,65230,65231,9700,98400,9710,98410,98411,54120,54121,88030,88031,57200,57201,57210,57211,87000,87001,87010,87011,87100,12200,87110,12210,12211,60200] (by decide) (by decide))
+  (certifyRows seedRecord 613 642
+      [60201,60210,60211,6120,6121,73030,73031,61200,61201,61210,61211,27500,98000,27510,98010,98011,98100,98101,98110,98111,71220,71221,20350,20351,7240,7241,67230,67231,23520] (by decide) (by decide)))
+  (joinChecked (b:=671)
+  (certifyRows seedRecord 642 671
+      [78000,5330,78010,78011,78100,78101,78110,78111,4120,4121,33030,33031,7200,7201,7210,7211,87500,50020,87510,30070,30071,62200,62201,62210,62211,15200,15201,15210,15211] (by decide) (by decide))
+  (certifyRows seedRecord 671 701
+      [51120,51121,23030,23031,1300,38000,1310,38010,38011,48000,48001,48010,48011,48100,48101,48110,48111,21220,21221,13350,13351,9340,76060,7330,90230,90231,28000,28001,28010,28011] (by decide) (by decide)))))
+  (joinChecked (b:=818)
+  (joinChecked (b:=759)
+  (joinChecked (b:=730)
+  (certifyRows seedRecord 701 730
+      [28100,28101,28110,28111,59120,59121,83030,83031,9300,52020,9310,70230,70231,20,21,80070,80071,17200,17201,17210,17211,65200,65201,65210,65211,1120,96200,23530,96210] (by decide) (by decide))
+  (certifyRows seedRecord 730 759
+      [96211,88000,88001,88010,88011,93000,93001,93010,93011,93100,93101,93110,93111,21720,76200,63350,76210,76211,26060,26061,50130,50131,73000,73001,73010,73011,73100,73101,73110] (by decide) (by decide)))
+  (joinChecked (b:=788)
+  (certifyRows seedRecord 759 788
+      [73111,9120,94200,65330,94210,94211,2020,2021,16130,16131,55020,55021,35070,35071,67200,67201,67210,67211,5300,56000,5310,56010,56011,56100,56101,56110,56111,33000,33001] (by decide) (by decide))
+  (certifyRows seedRecord 788 818
+      [33010,33011,43000,43001,43010,43011,43100,12420,43110,52030,52031,26200,26201,26210,26211,71060,71061,130,131,23000,23001,23010,23011,23100,54000,23110,54010,54011,54100,54101] (by decide) (by decide))))
+  (joinChecked (b:=876)
+  (joinChecked (b:=847)
+  (certifyRows seedRecord 818 847
+      [54110,54111,57020,57021,66130,66131,5020,5021,85070,85071,7300,90200,7310,90210,90211,6000,6001,6010,6011,6100,6101,6110,6111,83000,83001,83010,83011,83100,70200] (by decide) (by decide))
+  (certifyRows seedRecord 847 876
+      [83110,70210,70211,72320,72321,2030,2031,71200,71201,71210,71211,21060,21061,55130,55131,23500,16400,23510,16410,16411,4000,4001,4010,4011,4100,4101,4110,4111,7020] (by decide) (by decide)))
+  (joinChecked (b:=905)
+  (certifyRows seedRecord 876 905
+      [7021,11130,11131,7120,50000,87170,50010,50011,50100,50101,50110,50111,51000,51001,51010,51011,51100,51101,51110,51111,65300,16000,65310,16010,16011,16100,16101,16110,16111] (by decide) (by decide))
+  (certifyRows seedRecord 905 935
+      [22320,22321,57030,57031,21200,21201,21210,21211,21560,78220,5130,12030,12031,76300,76301,76310,76311,59000,59001,59010,59011,59100,59101,59110,59111,89320,52000,61130,52010,52011] (by decide) (by decide))))))
+
+private theorem binary_single (j : ℕ) : carry 2 0 (2^j)=1 := by
+  have h := carry_shift Nat.prime_two j 1
+  simpa [one_carry Nat.prime_two,extraCarry] using h
+
+/-- Every high-block residue congruent to 79 modulo 4095 has a positive
+representative with at most five ones, even at the full odd modulus. -/
+private theorem seed79 (X : ℕ) (hX : X ≡ 79 [MOD 4095]) :
+    ∃ y : ℕ, 0<y ∧ y ≡ X [MOD oddWidthModulus] ∧ carry 2 0 y≤5 := by
+  let v := X%binaryCore
+  have hv : v<4095*935 := Nat.mod_lt _ (by decide : 0<binaryCore)
+  let i : Fin 935 := ⟨v/4095,(Nat.div_lt_iff_lt_mul (by decide : 0<4095)).mpr (by omega)⟩
+  obtain ⟨c,cert⟩ := seedRecord_table i.val (Nat.zero_le _) i.isLt
+  have residue : v%4095=79 :=
+    ((Nat.mod_modEq X binaryCore).of_dvd (by decide : 4095∣binaryCore)).trans hX
+  have h := of_decide_eq_true cert
+  change (seedTail c+2^(seedExp c))%binaryCore=79+4095*(v/4095) at h
+  have parts := Nat.mod_add_div v 4095
+  rw [residue] at parts
+  rw [parts] at h
+  obtain ⟨j,cong⟩ := lift_one_bit (seedTail c) (seedExp c) X h
+  refine ⟨_,Nat.add_pos_right _ (pow_pos (by decide) _),cong,?_⟩
+  have addBit (n e : ℕ) : carry 2 0 (n+2^e)≤carry 2 0 n+1 := by
+    simpa only [binary_single] using binary_subadditive n (2^e)
+  let A := 2^(1+12*(c/10%10))
+  let B := 2^(2+12*(c/100%10))
+  let C := 2^(3+12*(c/1000%10))
+  let D := 2^(6+12*(c/10000%10))
+  have vA : carry 2 0 A=1 := binary_single _
+  have vB : carry 2 0 (A+B)≤carry 2 0 A+1 := addBit A _
+  have vC : carry 2 0 (A+B+C)≤carry 2 0 (A+B)+1 := addBit (A+B) _
+  have vD : carry 2 0 (A+B+C+D)≤carry 2 0 (A+B+C)+1 := addBit (A+B+C) _
+  have vE := addBit (A+B+C+D) (seedExp c+120*j)
+  change carry 2 0 (A+B+C+D+2^(seedExp c+120*j))≤5
+  omega
+
+/-- The number of ones among the k low binary digits. -/
+def bitWeight : ℕ → ℕ → ℕ
+  | 0,_ => 0
+  | k+1,n => n%2 + bitWeight k (n/2)
+
+private theorem bitWeight_correct (k n : ℕ) (hn : n<2^k) : bitWeight k n=carry 2 0 n := by
+  induction k generalizing n with
+  | zero =>
+    have z : n=0 := by simpa using hn
+    simp [z,bitWeight]
+  | succ k ih =>
+    have high : n/2<2^k := (Nat.div_lt_iff_lt_mul (by decide)).mpr (by simpa [pow_succ] using hn)
+    have h := carry_digit Nat.prime_two 0 (n/2) (n%2) (by decide) (Nat.mod_lt _ (by decide))
+    rw [Nat.add_comm (2*(n/2)) (n%2),Nat.mod_add_div] at h
+    have parity : n%2=0 ∨ n%2=1 := by omega
+    rw [bitWeight,ih _ high]
+    rcases parity with hd|hd <;> simp only [hd] at h ⊢
+    · simpa only [mul_zero,add_zero,show ¬2≤0 by decide,if_false,zero_add] using h.symm
+    · simpa only [mul_one,add_zero,le_refl,if_true,binary_state 1] using h.symm
+
+private def tailResidue (x j : ℕ) : ℕ := (x+4095-(79*2^j)%4095)%4095
+private def foldedWeight (x : ℕ) : ℕ := if x=0 then 12 else bitWeight 12 x
+
+private def rotationRecord (x j : ℕ) : Bool :=
+  decide (j<12 ∧ 5+bitWeight 12 (tailResidue x j) ≤ max 10 (foldedWeight x))
+
+set_option maxRecDepth 12000 in
+set_option maxHeartbeats 15000000 in
+private theorem rotationRecord_table : CheckedRange rotationRecord 0 4095 :=
+  joinChecked (b:=2047)
+  (joinChecked (b:=1023)
+  (joinChecked (b:=511)
+  (joinChecked (b:=255)
+  (joinChecked (b:=127)
+  (joinChecked (b:=63)
+  (joinChecked (b:=31)
+  (certifyRows rotationRecord 0 31
+      [0,3,4,4,5,4,5,5,6,3,5,5,6,5,6,7,7,4,4,4,6,4,6,7,7,3,6,7,7,7,8] (by decide) (by decide))
+  (certifyRows rotationRecord 31 63
+      [1,8,4,5,5,5,5,5,5,7,5,5,5,7,5,8,7,8,4,4,4,7,4,8,7,8,3,8,7,9,2,2] (by decide) (by decide)))
+  (joinChecked (b:=95)
+  (certifyRows rotationRecord 63 95
+      [2,9,2,5,5,6,2,6,6,6,5,6,6,6,2,6,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0] (by decide) (by decide))
+  (certifyRows rotationRecord 95 127
+      [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0] (by decide) (by decide))))
+  (joinChecked (b:=191)
+  (joinChecked (b:=159)
+  (certifyRows rotationRecord 127 159
+      [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0] (by decide) (by decide))
+  (certifyRows rotationRecord 159 191
+      [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1] (by decide) (by decide)))
+  (joinChecked (b:=223)
+  (certifyRows rotationRecord 191 223
+      [0,0,0,0,0,0,0,1,0,0,0,1,0,1,1,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0] (by decide) (by decide))
+  (certifyRows rotationRecord 223 255
+      [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1] (by decide) (by decide)))))
+  (joinChecked (b:=383)
+  (joinChecked (b:=319)
+  (joinChecked (b:=287)
+  (certifyRows rotationRecord 255 287
+      [0,0,0,0,0,0,0,1,0,0,0,1,0,1,4,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1] (by decide) (by decide))
+  (certifyRows rotationRecord 287 319
+      [0,0,0,0,0,0,0,1,0,0,0,1,0,1,1,1,0,0,0,0,0,0,0,1,0,0,0,1,0,1,2,1] (by decide) (by decide)))
+  (joinChecked (b:=351)
+  (certifyRows rotationRecord 319 351
+      [0,0,0,1,0,1,1,1,0,1,1,1,1,1,2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0] (by decide) (by decide))
+  (certifyRows rotationRecord 351 383
+      [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1] (by decide) (by decide))))
+  (joinChecked (b:=447)
+  (joinChecked (b:=415)
+  (certifyRows rotationRecord 383 415
+      [0,0,0,0,0,0,0,1,0,0,0,1,0,2,2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1] (by decide) (by decide))
+  (certifyRows rotationRecord 415 447
+      [0,0,0,0,0,0,0,1,0,0,0,1,0,1,1,1,0,0,0,0,0,0,0,1,0,0,0,1,0,1,2,1] (by decide) (by decide)))
+  (joinChecked (b:=479)
+  (certifyRows rotationRecord 447 479
+      [0,0,0,1,0,1,1,1,0,1,1,1,1,1,2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1] (by decide) (by decide))
+  (certifyRows rotationRecord 479 511
+      [0,0,0,0,0,0,0,1,0,0,0,1,0,1,2,1,0,0,0,0,0,0,0,1,0,0,0,1,0,2,2,1] (by decide) (by decide))))))
+  (joinChecked (b:=767)
+  (joinChecked (b:=639)
+  (joinChecked (b:=575)
+  (joinChecked (b:=543)
+  (certifyRows rotationRecord 511 543
+      [0,0,0,1,0,1,2,1,0,1,2,1,5,2,2,1,0,0,0,0,0,0,0,1,0,0,0,5,0,2,2,1] (by decide) (by decide))
+  (certifyRows rotationRecord 543 575
+      [0,0,0,1,0,1,1,1,0,1,1,1,1,1,2,1,0,0,0,1,0,1,4,1,0,1,4,1,5,2,2,1] (by decide) (by decide)))
+  (joinChecked (b:=607)
+  (certifyRows rotationRecord 575 607
+      [0,1,1,1,1,1,2,1,1,1,2,1,2,2,2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0] (by decide) (by decide))
+  (certifyRows rotationRecord 607 639
+      [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1] (by decide) (by decide))))
+  (joinChecked (b:=703)
+  (joinChecked (b:=671)
+  (certifyRows rotationRecord 639 671
+      [0,0,0,0,0,0,0,1,0,0,0,2,0,2,2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1] (by decide) (by decide))
+  (certifyRows rotationRecord 671 703
+      [0,0,0,0,0,0,0,1,0,0,0,1,0,1,1,1,0,0,0,0,0,0,0,1,0,0,0,1,0,1,2,1] (by decide) (by decide)))
+  (joinChecked (b:=735)
+  (certifyRows rotationRecord 703 735
+      [0,0,0,1,0,1,1,1,0,1,1,1,1,1,2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1] (by decide) (by decide))
+  (certifyRows rotationRecord 735 767
+      [0,0,0,0,0,0,0,1,0,0,0,1,0,1,2,1,0,0,0,0,0,0,0,1,0,0,0,1,0,2,2,1] (by decide) (by decide)))))
+  (joinChecked (b:=895)
+  (joinChecked (b:=831)
+  (joinChecked (b:=799)
+  (certifyRows rotationRecord 767 799
+      [0,0,0,1,0,1,2,1,0,1,3,1,3,2,2,1,0,0,0,0,0,0,0,1,0,0,0,3,0,2,2,1] (by decide) (by decide))
+  (certifyRows rotationRecord 799 831
+      [0,0,0,1,0,1,1,1,0,1,1,1,1,1,3,1,0,0,0,1,0,1,4,1,0,1,3,1,3,2,2,1] (by decide) (by decide)))
+  (joinChecked (b:=863)
+  (certifyRows rotationRecord 831 863
+      [0,1,1,1,1,1,2,1,1,1,2,1,2,2,2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1] (by decide) (by decide))
+  (certifyRows rotationRecord 863 895
+      [0,0,0,0,0,0,0,1,0,0,0,1,0,2,2,1,0,0,0,0,0,0,0,1,0,0,0,3,0,2,2,1] (by decide) (by decide))))
+  (joinChecked (b:=959)
+  (joinChecked (b:=927)
+  (certifyRows rotationRecord 895 927
+      [0,0,0,1,0,2,2,1,0,2,2,2,3,2,2,1,0,0,0,0,0,0,0,2,0,0,0,3,0,2,2,1] (by decide) (by decide))
+  (certifyRows rotationRecord 927 959
+      [0,0,0,1,0,1,1,1,0,1,1,1,1,1,2,1,0,0,0,1,0,1,7,1,0,1,3,1,3,2,2,1] (by decide) (by decide)))
+  (joinChecked (b:=991)
+  (certifyRows rotationRecord 959 991
+      [0,1,1,1,1,1,2,1,1,1,2,1,3,2,2,1,0,0,0,0,0,0,0,1,0,0,0,3,0,2,2,1] (by decide) (by decide))
+  (certifyRows rotationRecord 991 1023
+      [0,0,0,1,0,1,2,1,0,1,3,1,5,2,2,1,0,0,0,1,0,2,4,1,0,3,3,3,3,2,2,1] (by decide) (by decide)))))))
+  (joinChecked (b:=1535)
+  (joinChecked (b:=1279)
+  (joinChecked (b:=1151)
+  (joinChecked (b:=1087)
+  (joinChecked (b:=1055)
+  (certifyRows rotationRecord 1023 1055
+      [0,1,2,1,3,2,2,1,5,2,3,3,3,2,2,1,0,0,0,3,0,2,5,6,0,3,3,3,3,2,2,1] (by decide) (by decide))
+  (certifyRows rotationRecord 1055 1087
+      [0,1,1,1,1,1,5,1,1,1,3,1,5,2,5,1,0,1,4,1,5,6,5,1,6,3,3,3,3,2,2,1] (by decide) (by decide)))
+  (joinChecked (b:=1119)
+  (certifyRows rotationRecord 1087 1119
+      [1,1,2,1,2,2,2,1,2,2,2,2,6,2,2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0] (by decide) (by decide))
+  (certifyRows rotationRecord 1119 1151
+      [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1] (by decide) (by decide))))
+  (joinChecked (b:=1215)
+  (joinChecked (b:=1183)
+  (certifyRows rotationRecord 1151 1183
+      [0,0,0,0,0,0,0,2,0,0,0,3,0,2,2,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1] (by decide) (by decide))
+  (certifyRows rotationRecord 1183 1215
+      [0,0,0,0,0,0,0,1,0,0,0,1,0,1,1,1,0,0,0,0,0,0,0,1,0,0,0,1,0,1,2,1] (by decide) (by decide)))
+  (joinChecked (b:=1247)
+  (certifyRows rotationRecord 1215 1247
+      [0,0,0,1,0,1,1,1,0,1,1,1,1,1,2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1] (by decide) (by decide))
+  (certifyRows rotationRecord 1247 1279
+      [0,0,0,0,0,0,0,1,0,0,0,1,0,1,5,1,0,0,0,0,0,0,0,1,0,0,0,1,0,2,2,1] (by decide) (by decide)))))
+  (joinChecked (b:=1407)
+  (joinChecked (b:=1343)
+  (joinChecked (b:=1311)
+  (certifyRows rotationRecord 1279 1311
+      [0,0,0,1,0,1,3,1,0,1,3,1,3,2,3,1,0,0,0,0,0,0,0,1,0,0,0,3,0,2,3,1] (by decide) (by decide))
+  (certifyRows rotationRecord 1311 1343
+      [0,0,0,1,0,1,1,1,0,1,1,1,1,1,4,1,0,0,0,1,0,1,4,1,0,1,3,1,3,2,2,1] (by decide) (by decide)))
+  (joinChecked (b:=1375)
+  (certifyRows rotationRecord 1343 1375
+      [0,1,1,1,1,1,2,1,1,1,2,1,2,2,2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1] (by decide) (by decide))
+  (certifyRows rotationRecord 1375 1407
+      [0,0,0,0,0,0,0,1,0,0,0,1,0,2,2,1,0,0,0,0,0,0,0,1,0,0,0,3,0,2,2,1] (by decide) (by decide))))
+  (joinChecked (b:=1471)
+  (joinChecked (b:=1439)
+  (certifyRows rotationRecord 1407 1439
+      [0,0,0,1,0,2,2,1,0,2,2,2,3,2,2,1,0,0,0,0,0,0,0,2,0,0,0,3,0,2,2,1] (by decide) (by decide))
+  (certifyRows rotationRecord 1439 1471
+      [0,0,0,1,0,1,1,1,0,1,1,1,1,1,2,1,0,0,0,1,0,1,4,1,0,1,3,1,3,2,2,1] (by decide) (by decide)))
+  (joinChecked (b:=1503)
+  (certifyRows rotationRecord 1471 1503
+      [0,1,1,1,1,1,2,1,1,1,2,1,6,2,2,1,0,0,0,0,0,0,0,1,0,0,0,3,0,2,2,1] (by decide) (by decide))
+  (certifyRows rotationRecord 1503 1535
+      [0,0,0,1,0,1,2,1,0,1,5,1,5,2,2,1,0,0,0,1,0,2,4,1,0,3,3,3,3,2,2,1] (by decide) (by decide))))))
+  (joinChecked (b:=1791)
+  (joinChecked (b:=1663)
+  (joinChecked (b:=1599)
+  (joinChecked (b:=1567)
+  (certifyRows rotationRecord 1535 1567
+      [0,1,2,1,4,2,2,1,4,2,3,3,4,2,2,1,0,0,0,4,0,2,4,4,0,3,3,3,4,2,2,1] (by decide) (by decide))
+  (certifyRows rotationRecord 1567 1599
+      [0,1,1,1,1,1,4,1,1,1,4,1,5,2,5,1,0,1,4,1,4,4,4,1,4,3,3,3,4,2,2,1] (by decide) (by decide)))
+  (joinChecked (b:=1631)
+  (certifyRows rotationRecord 1599 1631
+      [1,1,2,1,2,2,2,1,2,2,2,2,6,2,2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1] (by decide) (by decide))
+  (certifyRows rotationRecord 1631 1663
+      [0,0,0,0,0,0,0,1,0,0,0,5,0,2,2,1,0,0,0,0,0,0,0,4,0,0,0,3,0,2,2,1] (by decide) (by decide))))
+  (joinChecked (b:=1727)
+  (joinChecked (b:=1695)
+  (certifyRows rotationRecord 1663 1695
+      [0,0,0,2,0,2,2,2,0,2,3,3,3,2,2,2,0,0,0,0,0,0,0,3,0,0,0,3,0,2,2,1] (by decide) (by decide))
+  (certifyRows rotationRecord 1695 1727
+      [0,0,0,1,0,1,1,1,0,1,1,1,1,1,3,1,0,0,0,1,0,1,4,1,0,1,3,1,3,2,2,1] (by decide) (by decide)))
+  (joinChecked (b:=1759)
+  (certifyRows rotationRecord 1727 1759
+      [0,1,1,1,1,1,2,1,1,1,3,1,3,2,2,1,0,0,0,0,0,0,0,1,0,0,0,3,0,2,2,1] (by decide) (by decide))
+  (certifyRows rotationRecord 1759 1791
+      [0,0,0,1,0,1,5,1,0,1,3,1,5,2,5,1,0,0,0,1,0,4,4,1,0,3,3,3,3,2,2,1] (by decide) (by decide)))))
+  (joinChecked (b:=1919)
+  (joinChecked (b:=1855)
+  (joinChecked (b:=1823)
+  (certifyRows rotationRecord 1791 1823
+      [0,1,3,1,3,2,3,1,4,3,3,3,3,2,3,1,0,0,0,3,0,3,4,4,0,3,3,3,3,2,3,1] (by decide) (by decide))
+  (certifyRows rotationRecord 1823 1855
+      [0,1,1,1,1,1,4,1,1,1,3,1,8,3,8,1,0,1,4,1,4,4,4,1,4,3,3,3,3,2,2,1] (by decide) (by decide)))
+  (joinChecked (b:=1887)
+  (certifyRows rotationRecord 1855 1887
+      [1,1,2,1,2,2,2,1,2,2,2,2,6,2,2,1,0,0,0,0,0,0,0,2,0,0,0,3,0,2,2,1] (by decide) (by decide))
+  (certifyRows rotationRecord 1887 1919
+      [0,0,0,1,0,2,2,1,0,2,5,8,8,2,2,1,0,0,0,4,0,2,4,4,0,3,3,3,3,2,2,1] (by decide) (by decide))))
+  (joinChecked (b:=1983)
+  (joinChecked (b:=1951)
+  (certifyRows rotationRecord 1919 1951
+      [0,2,2,2,3,2,2,2,7,2,3,3,3,2,2,2,0,0,0,3,0,2,4,4,0,3,3,3,3,2,2,1] (by decide) (by decide))
+  (certifyRows rotationRecord 1951 1983
+      [0,1,1,1,1,1,7,1,1,1,3,1,7,2,7,1,0,1,4,1,4,4,4,1,7,3,3,3,3,2,2,1] (by decide) (by decide)))
+  (joinChecked (b:=2015)
+  (certifyRows rotationRecord 1983 2015
+      [1,1,2,1,6,2,2,1,6,2,3,3,6,2,2,1,0,0,0,4,0,2,6,6,0,3,3,3,6,2,2,1] (by decide) (by decide))
+  (certifyRows rotationRecord 2015 2047
+      [0,1,5,1,5,2,5,1,5,3,5,5,5,2,5,1,0,4,4,4,4,4,4,4,4,3,3,3,3,2,2,1] (by decide) (by decide))))))))
+  (joinChecked (b:=3071)
+  (joinChecked (b:=2559)
+  (joinChecked (b:=2303)
+  (joinChecked (b:=2175)
+  (joinChecked (b:=2111)
+  (joinChecked (b:=2079)
+  (certifyRows rotationRecord 2047 2079
+      [0,2,3,3,4,2,4,4,6,3,3,3,6,2,6,6,0,3,4,4,4,4,4,4,6,3,3,3,6,2,6,1] (by decide) (by decide))
+  (certifyRows rotationRecord 2079 2111
+      [1,1,4,1,5,4,5,1,6,3,5,6,6,7,6,1,7,4,4,4,4,4,4,4,7,3,3,3,7,2,2,1] (by decide) (by decide)))
+  (joinChecked (b:=2143)
+  (certifyRows rotationRecord 2111 2143
+      [2,2,2,2,6,2,2,2,6,2,6,6,6,2,2,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0] (by decide) (by decide))
+  (certifyRows rotationRecord 2143 2175
+      [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,7,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2] (by decide) (by decide))))
+  (joinChecked (b:=2239)
+  (joinChecked (b:=2207)
+  (certifyRows rotationRecord 2175 2207
+      [0,0,0,0,0,0,0,3,0,0,0,3,0,2,3,3,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1] (by decide) (by decide))
+  (certifyRows rotationRecord 2207 2239
+      [0,0,0,0,0,0,0,1,0,0,0,1,0,1,1,1,0,0,0,0,0,0,0,1,0,0,0,1,0,1,2,1] (by decide) (by decide)))
+  (joinChecked (b:=2271)
+  (certifyRows rotationRecord 2239 2271
+      [0,0,0,1,0,1,1,1,0,1,1,1,1,1,6,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1] (by decide) (by decide))
+  (certifyRows rotationRecord 2271 2303
+      [0,0,0,0,0,0,0,1,0,0,0,1,0,1,6,1,0,0,0,0,0,0,0,1,0,0,0,1,0,2,3,1] (by decide) (by decide)))))
+  (joinChecked (b:=2431)
+  (joinChecked (b:=2367)
+  (joinChecked (b:=2335)
+  (certifyRows rotationRecord 2303 2335
+      [0,0,0,1,0,1,4,1,0,1,3,1,4,3,4,1,0,0,0,0,0,0,0,1,0,0,0,3,0,3,4,1] (by decide) (by decide))
+  (certifyRows rotationRecord 2335 2367
+      [0,0,0,1,0,1,1,1,0,1,1,1,1,1,8,1,0,0,0,1,0,1,4,1,0,1,3,1,4,2,2,1] (by decide) (by decide)))
+  (joinChecked (b:=2399)
+  (certifyRows rotationRecord 2367 2399
+      [0,1,1,1,1,1,2,1,1,1,2,1,2,2,2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1] (by decide) (by decide))
+  (certifyRows rotationRecord 2399 2431
+      [0,0,0,0,0,0,0,1,0,0,0,1,0,2,2,1,0,0,0,0,0,0,0,1,0,0,0,3,0,2,2,1] (by decide) (by decide))))
+  (joinChecked (b:=2495)
+  (joinChecked (b:=2463)
+  (certifyRows rotationRecord 2431 2463
+      [0,0,0,1,0,2,2,1,0,2,2,2,7,2,2,1,0,0,0,0,0,0,0,2,0,0,0,3,0,2,2,1] (by decide) (by decide))
+  (certifyRows rotationRecord 2463 2495
+      [0,0,0,1,0,1,1,1,0,1,1,1,1,1,2,1,0,0,0,1,0,1,4,1,0,1,3,1,7,2,2,1] (by decide) (by decide)))
+  (joinChecked (b:=2527)
+  (certifyRows rotationRecord 2495 2527
+      [0,1,1,1,1,1,2,1,1,1,2,1,6,2,2,1,0,0,0,0,0,0,0,1,0,0,0,6,0,2,2,1] (by decide) (by decide))
+  (certifyRows rotationRecord 2527 2559
+      [0,0,0,1,0,1,2,1,0,1,5,1,5,2,2,1,0,0,0,1,0,2,4,1,0,3,3,3,4,2,2,1] (by decide) (by decide))))))
+  (joinChecked (b:=2815)
+  (joinChecked (b:=2687)
+  (joinChecked (b:=2623)
+  (joinChecked (b:=2591)
+  (certifyRows rotationRecord 2559 2591
+      [0,1,2,1,4,2,2,1,5,2,4,4,5,2,2,1,0,0,0,4,0,2,4,4,0,3,4,4,5,2,2,1] (by decide) (by decide))
+  (certifyRows rotationRecord 2591 2623
+      [0,1,1,1,1,1,5,1,1,1,5,1,5,2,5,1,0,1,4,1,4,4,4,1,5,3,4,4,5,2,2,1] (by decide) (by decide)))
+  (joinChecked (b:=2655)
+  (certifyRows rotationRecord 2623 2655
+      [1,1,2,1,2,2,2,1,2,2,2,2,5,2,2,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1] (by decide) (by decide))
+  (certifyRows rotationRecord 2655 2687
+      [0,0,0,0,0,0,0,1,0,0,0,5,0,2,2,1,0,0,0,0,0,0,0,4,0,0,0,3,0,2,2,1] (by decide) (by decide))))
+  (joinChecked (b:=2751)
+  (joinChecked (b:=2719)
+  (certifyRows rotationRecord 2687 2719
+      [0,0,0,2,0,2,2,2,0,2,3,3,3,2,2,2,0,0,0,0,0,0,0,3,0,0,0,3,0,2,2,1] (by decide) (by decide))
+  (certifyRows rotationRecord 2719 2751
+      [0,0,0,1,0,1,1,1,0,1,1,1,1,1,3,1,0,0,0,1,0,1,5,1,0,1,3,1,3,2,2,1] (by decide) (by decide)))
+  (joinChecked (b:=2783)
+  (certifyRows rotationRecord 2751 2783
+      [0,1,1,1,1,1,2,1,1,1,3,1,3,2,2,1,0,0,0,0,0,0,0,1,0,0,0,3,0,2,2,1] (by decide) (by decide))
+  (certifyRows rotationRecord 2783 2815
+      [0,0,0,1,0,1,5,1,0,1,3,1,5,2,5,1,0,0,0,1,0,4,4,1,0,3,3,3,3,2,2,1] (by decide) (by decide)))))
+  (joinChecked (b:=2943)
+  (joinChecked (b:=2879)
+  (joinChecked (b:=2847)
+  (certifyRows rotationRecord 2815 2847
+      [0,1,3,1,3,2,3,1,5,3,3,3,3,2,3,1,0,0,0,3,0,3,4,4,0,3,3,3,3,2,3,1] (by decide) (by decide))
+  (certifyRows rotationRecord 2847 2879
+      [0,1,1,1,1,1,5,1,1,1,3,1,5,3,5,1,0,1,4,1,4,4,4,1,8,3,3,3,3,2,2,1] (by decide) (by decide)))
+  (joinChecked (b:=2911)
+  (certifyRows rotationRecord 2879 2911
+      [1,1,2,1,2,2,2,1,2,2,2,2,8,2,2,1,0,0,0,0,0,0,0,2,0,0,0,3,0,2,2,1] (by decide) (by decide))
+  (certifyRows rotationRecord 2911 2943
+      [0,0,0,1,0,2,2,1,0,2,5,5,5,2,2,1,0,0,0,4,0,2,4,4,0,3,3,3,3,2,2,1] (by decide) (by decide))))
+  (joinChecked (b:=3007)
+  (joinChecked (b:=2975)
+  (certifyRows rotationRecord 2943 2975
+      [0,2,2,2,3,2,2,2,7,2,3,3,3,2,2,2,0,0,0,3,0,2,7,7,0,3,3,3,3,2,2,1] (by decide) (by decide))
+  (certifyRows rotationRecord 2975 3007
+      [0,1,1,1,1,1,5,1,1,1,3,1,7,2,7,1,0,1,4,1,7,4,7,1,7,3,3,3,3,2,2,1] (by decide) (by decide)))
+  (joinChecked (b:=3039)
+  (certifyRows rotationRecord 3007 3039
+      [1,1,2,1,6,2,2,1,6,2,3,3,6,2,2,1,0,0,0,6,0,2,6,6,0,3,3,3,6,2,2,1] (by decide) (by decide))
+  (certifyRows rotationRecord 3039 3071
+      [0,1,5,1,5,2,5,1,5,3,5,5,5,2,5,1,0,4,4,4,4,4,4,4,5,3,3,3,3,2,2,1] (by decide) (by decide)))))))
+  (joinChecked (b:=3583)
+  (joinChecked (b:=3327)
+  (joinChecked (b:=3199)
+  (joinChecked (b:=3135)
+  (joinChecked (b:=3103)
+  (certifyRows rotationRecord 3071 3103
+      [0,2,3,3,5,2,5,5,5,3,3,3,5,2,5,5,0,3,4,4,5,4,5,5,6,3,3,3,6,2,6,1] (by decide) (by decide))
+  (certifyRows rotationRecord 3103 3135
+      [1,1,5,1,5,5,5,1,5,3,5,5,5,5,5,1,10,4,4,4,5,4,5,5,10,3,3,3,10,2,2,1] (by decide) (by decide)))
+  (joinChecked (b:=3167)
+  (certifyRows rotationRecord 3135 3167
+      [2,2,2,2,5,2,2,2,6,2,5,5,6,2,2,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1] (by decide) (by decide))
+  (certifyRows rotationRecord 3167 3199
+      [0,0,0,0,0,0,0,5,0,0,0,5,0,2,5,5,0,0,0,0,0,0,0,5,0,0,0,3,0,2,2,2] (by decide) (by decide))))
+  (joinChecked (b:=3263)
+  (joinChecked (b:=3231)
+  (certifyRows rotationRecord 3199 3231
+      [0,0,0,3,0,2,3,3,0,3,3,3,3,2,3,3,0,0,0,0,0,0,0,7,0,0,0,3,0,2,3,1] (by decide) (by decide))
+  (certifyRows rotationRecord 3231 3263
+      [0,0,0,1,0,1,1,1,0,1,1,1,1,1,10,1,0,0,0,1,0,1,10,1,0,1,3,1,3,2,2,1] (by decide) (by decide)))
+  (joinChecked (b:=3295)
+  (certifyRows rotationRecord 3263 3295
+      [0,1,1,1,1,1,6,1,1,1,3,1,6,2,6,1,0,0,0,0,0,0,0,1,0,0,0,3,0,2,6,1] (by decide) (by decide))
+  (certifyRows rotationRecord 3295 3327
+      [0,0,0,1,0,1,5,1,0,1,5,1,5,5,5,1,0,0,0,1,0,4,4,1,0,3,3,3,3,2,3,1] (by decide) (by decide)))))
+  (joinChecked (b:=3455)
+  (joinChecked (b:=3391)
+  (joinChecked (b:=3359)
+  (certifyRows rotationRecord 3327 3359
+      [0,1,3,1,4,3,4,1,4,3,3,3,4,3,4,1,0,0,0,4,0,4,4,4,0,3,3,3,4,3,4,1] (by decide) (by decide))
+  (certifyRows rotationRecord 3359 3391
+      [0,1,1,1,1,1,4,1,1,1,4,1,10,4,8,1,0,1,4,1,4,4,4,1,4,3,3,3,4,2,2,1] (by decide) (by decide)))
+  (joinChecked (b:=3423)
+  (certifyRows rotationRecord 3391 3423
+      [1,1,2,1,2,2,2,1,2,2,2,2,6,2,2,1,0,0,0,0,0,0,0,2,0,0,0,4,0,2,2,1] (by decide) (by decide))
+  (certifyRows rotationRecord 3423 3455
+      [0,0,0,1,0,2,2,1,0,2,5,5,10,2,2,1,0,0,0,4,0,2,4,4,0,3,3,3,3,2,2,1] (by decide) (by decide))))
+  (joinChecked (b:=3519)
+  (joinChecked (b:=3487)
+  (certifyRows rotationRecord 3455 3487
+      [0,2,2,2,4,2,2,2,7,2,3,3,7,2,2,2,0,0,0,4,0,2,4,4,0,3,3,3,7,2,2,1] (by decide) (by decide))
+  (certifyRows rotationRecord 3487 3519
+      [0,1,1,1,1,1,7,1,1,1,10,1,7,2,10,1,0,1,4,1,4,4,4,1,10,3,3,3,10,2,2,1] (by decide) (by decide)))
+  (joinChecked (b:=3551)
+  (certifyRows rotationRecord 3519 3551
+      [1,1,2,1,6,2,2,1,6,2,6,6,6,2,2,1,0,0,0,4,0,2,6,6,0,3,6,6,6,2,2,1] (by decide) (by decide))
+  (certifyRows rotationRecord 3551 3583
+      [0,1,5,1,5,2,5,1,5,5,5,5,5,2,5,1,0,4,4,4,4,4,4,4,4,3,3,3,4,2,2,1] (by decide) (by decide))))))
+  (joinChecked (b:=3839)
+  (joinChecked (b:=3711)
+  (joinChecked (b:=3647)
+  (joinChecked (b:=3615)
+  (certifyRows rotationRecord 3583 3615
+      [0,2,4,4,4,2,4,4,5,3,4,4,5,2,5,5,0,4,4,4,4,4,4,4,9,3,4,4,9,2,9,1] (by decide) (by decide))
+  (certifyRows rotationRecord 3615 3647
+      [1,1,4,1,5,4,5,1,5,4,5,5,5,5,5,1,9,4,4,4,4,4,4,4,9,3,4,4,9,2,2,1] (by decide) (by decide)))
+  (joinChecked (b:=3679)
+  (certifyRows rotationRecord 3647 3679
+      [2,2,2,2,5,2,2,2,6,2,5,5,6,2,2,2,0,0,0,0,0,0,0,9,0,0,0,9,0,2,2,1] (by decide) (by decide))
+  (certifyRows rotationRecord 3679 3711
+      [0,0,0,5,0,2,5,5,0,5,5,5,5,2,5,5,0,0,0,4,0,4,4,4,0,3,3,3,3,2,2,2] (by decide) (by decide))))
+  (joinChecked (b:=3775)
+  (joinChecked (b:=3743)
+  (certifyRows rotationRecord 3711 3743
+      [0,2,3,3,3,2,3,3,7,3,3,3,3,2,3,3,0,0,0,3,0,3,9,7,0,3,3,3,3,2,3,1] (by decide) (by decide))
+  (certifyRows rotationRecord 3743 3775
+      [0,1,1,1,1,1,5,1,1,1,3,1,9,3,9,1,0,1,4,1,9,4,9,1,9,3,3,3,3,2,2,1] (by decide) (by decide)))
+  (joinChecked (b:=3807)
+  (certifyRows rotationRecord 3775 3807
+      [1,1,3,1,6,2,6,1,6,3,3,3,6,2,6,1,0,0,0,6,0,9,6,9,0,3,3,3,9,2,9,1] (by decide) (by decide))
+  (certifyRows rotationRecord 3807 3839
+      [0,1,5,1,5,5,5,1,5,3,5,5,5,5,5,1,0,4,4,4,4,4,4,4,4,3,3,3,3,2,3,1] (by decide) (by decide)))))
+  (joinChecked (b:=3967)
+  (joinChecked (b:=3903)
+  (joinChecked (b:=3871)
+  (certifyRows rotationRecord 3839 3871
+      [0,3,3,3,4,3,4,4,8,3,3,3,8,3,8,8,0,3,4,4,4,4,4,4,8,3,3,3,8,3,8,1] (by decide) (by decide))
+  (certifyRows rotationRecord 3871 3903
+      [1,1,4,1,5,4,5,1,8,3,5,5,8,5,8,1,8,4,4,4,4,4,4,4,8,3,3,3,8,2,2,1] (by decide) (by decide)))
+  (joinChecked (b:=3935)
+  (certifyRows rotationRecord 3903 3935
+      [2,2,2,2,6,2,2,2,8,2,6,8,8,2,2,2,0,0,0,4,0,2,8,8,0,3,8,8,8,2,2,1] (by decide) (by decide))
+  (certifyRows rotationRecord 3935 3967
+      [0,2,5,5,5,2,5,5,8,5,5,5,8,2,8,8,0,4,4,4,4,4,4,4,8,3,3,3,3,2,2,2] (by decide) (by decide))))
+  (joinChecked (b:=4031)
+  (joinChecked (b:=3999)
+  (certifyRows rotationRecord 3967 3999
+      [0,2,3,3,7,2,7,7,7,3,3,3,7,2,7,7,0,3,4,4,7,4,7,7,7,3,3,3,7,2,7,1] (by decide) (by decide))
+  (certifyRows rotationRecord 3999 4031
+      [1,1,5,1,7,5,7,1,7,3,7,7,7,7,7,1,7,4,4,4,7,4,7,7,7,3,3,3,7,2,2,1] (by decide) (by decide)))
+  (joinChecked (b:=4063)
+  (certifyRows rotationRecord 4031 4063
+      [1,2,6,6,6,2,6,6,6,3,6,6,6,2,6,6,0,4,6,6,6,6,6,6,6,3,6,6,6,2,6,1] (by decide) (by decide))
+  (certifyRows rotationRecord 4063 4095
+      [0,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,0,4,4,4,4,4,4,4,4,3,3,3,3,2,2,1] (by decide) (by decide))))))))
+
+private theorem oddModulus_period : 2^(120*fibreSize) ≡ 1 [MOD oddWidthModulus] := by
+  apply (ZMod.natCast_eq_natCast_iff _ _ _).mp
+  rw [Nat.cast_pow,Nat.cast_ofNat,Nat.cast_one,pow_mul,←core_order,pow_orderOf_eq_one]
+
+/-- The five-bit construction and its rotations bound the minimum weight of
+every high-block residue. Above ten ones the 12-bit fold gives the exact test. -/
+theorem binary_translated_upper (X : ℕ) :
+    ∃ h : ℕ, 0<h ∧ h ≡ X [MOD oddWidthModulus] ∧
+      carry 2 0 h ≤ max 10 (foldedWeight (X%4095)) := by
+  let x : Fin 4095 := ⟨X%4095,Nat.mod_lt _ (by decide)⟩
+  obtain ⟨j',cert⟩ := rotationRecord_table x.val (Nat.zero_le _) x.isLt
+  have cert' : j'<12 ∧ 5+bitWeight 12 (tailResidue x.val j')≤max 10 (foldedWeight x.val) := of_decide_eq_true cert
+  let j : Fin 12 := ⟨j',cert'.1⟩
+  have hs := cert'.2
+  let u := tailResidue x.val j.val
+  have hu : u<4095 := Nat.mod_lt _ (by decide)
+  let M := oddWidthModulus
+  let P := 120*fibreSize
+  have jP : j.val≤P := (Nat.le_of_lt j.isLt).trans (by decide : 12≤P)
+  let N := X+M-u
+  have uM : u≤M := hu.le.trans (by decide : 4095≤M)
+  have nPlus : N+u=X+M := by dsimp [N]; omega
+  let Y := 2^(P-j.val)*N
+  have total : 2^j.val*Y+u ≡ X [MOD M] := by
+    have id : 2^j.val*Y=2^P*N := by
+      dsimp [Y]; rw [←mul_assoc,←pow_add,Nat.add_sub_of_le jP]
+    rw [id]
+    have t : 2^P*N+u ≡ N+u [MOD M] := by simpa only [one_mul] using (oddModulus_period.mul_right N).add_right u
+    rw [nPlus] at t
+    exact t.trans (by simp [Nat.ModEq])
+  have lowU : u+(79*2^j.val)%4095 ≡ X [MOD 4095] := by
+    let a := (79*2^j.val)%4095
+    have ha : a<4095 := Nat.mod_lt _ (by decide)
+    have hz : x.val+4095-a+a=x.val+4095 := by omega
+    have h := (Nat.mod_modEq (x.val+4095-a) 4095).add_right a
+    rw [hz] at h
+    exact h.trans (by dsimp [x]; simp [Nat.ModEq])
+  have right : 2^j.val*79+u ≡ X [MOD 4095] := by
+    have h := ((Nat.mod_modEq (79*2^j.val) 4095).add_left u).symm.trans lowU
+    simpa only [mul_comm 79 _,Nat.add_comm u _] using h
+  have product := Nat.ModEq.add_right_cancel' u ((total.of_dvd (by decide : 4095∣M)).trans right.symm)
+  have cop := (show Nat.Coprime 4095 2 by decide).pow_right j.val
+  obtain ⟨y,hy,cong,weight⟩ := seed79 Y (Nat.ModEq.cancel_left_of_coprime cop product)
+  refine ⟨2^j.val*y+u,Nat.add_pos_left (Nat.mul_pos (pow_pos (by decide) _) hy) _,((cong.mul_left _).add_right _).trans total,?_⟩
+  have sum := binary_subadditive (2^j.val*y) u
+  rw [carry_shift Nat.prime_two,←bitWeight_correct 12 u (by omega)] at sum
+  change 5+bitWeight 12 u≤max 10 (foldedWeight (X%4095)) at hs
+  omega
+
+private theorem multiple_mersenne_weight (k : ℕ) (hk : 0<k) (n : ℕ)
+    (hn : 0<n) (dv : 2^k-1∣n) : k ≤ carry 2 0 n := by
+  let P := 2^k
+  have one : 1<P := one_lt_pow' (by decide) hk.ne'
+  change P-1∣n at dv
+  induction n using Nat.strong_induction_on with
+  | h n ih =>
+    have ge := Nat.le_of_dvd hn dv
+    by_cases edge : n=P-1
+    · exact (edge ▸ (carry_ones Nat.prime_two k 0 (by decide)).ge)
+    let m := n/P
+    let r := n%P
+    have hr : r<P := Nat.mod_lt _ (by omega)
+    have hm : 0<m := Nat.div_pos (by omega) (by omega)
+    have parts : P*m+r=n := Nat.div_add_mod n P
+    have lt : m+r<n := by have := Nat.mul_lt_mul_of_pos_right one hm; omega
+    have per : 1 ≡ P [MOD P-1] := (Nat.modEq_iff_dvd' (by omega)).mpr (dvd_refl _)
+    have h : m+r ≡ P*m+r [MOD P-1] := by simpa only [one_mul] using (per.mul_right m).add_right r
+    rw [parts] at h
+    have div := Nat.modEq_zero_iff_dvd.mp (h.trans dv.modEq_zero_nat)
+    have res := (ih (m+r) lt (Nat.add_pos_left hm _) div).trans (binary_subadditive m r)
+    have weight := binary_block k m r hr
+    change carry 2 0 (P*m+r)=_ at weight
+    rw [parts] at weight
+    rwa [weight]
+
+private theorem folded_lower (n : ℕ) (hn : 0<n) : foldedWeight (n%4095) ≤ carry 2 0 n := by
+  by_cases h : n%4095=0
+  · rw [h]; exact multiple_mersenne_weight 12 (by decide) n hn (Nat.dvd_of_mod_eq_zero h)
+  · simp only [foldedWeight,if_neg h]
+    rw [bitWeight_correct 12 _ (by have := Nat.mod_lt n (by decide : 0<4095); omega)]
+    exact mersenne_fold 12 (by decide) n
+
+/-- A bounded, executable form of Legendre's factorial valuation. -/
+def quotientSum (p : ℕ) : ℕ → ℕ → ℕ
+  | 0,_ => 0
+  | k+1,n => n/p + quotientSum p k (n/p)
+
+private theorem quotientSum_correct {p : ℕ} (hp : p.Prime) (k n : ℕ) (hn : n<p^k) :
+    quotientSum p k n=n.factorial.factorization p := by
+  induction k generalizing n with
+  | zero =>
+    have z : n=0 := by simpa using hn
+    simp [z,quotientSum]
+  | succ k ih =>
+    have h := factorial_block hp (n/p) (n%p) (Nat.mod_lt _ hp.pos)
+    rw [Nat.div_add_mod] at h
+    rw [quotientSum,ih _ ((Nat.div_lt_iff_lt_mul hp.pos).mpr (by simpa [pow_succ] using hn)),h,add_comm]
+
+def lowDemand (p k w n : ℕ) : ℕ := quotientSum p k n - quotientSum p k (n-w)
+def lowSupplyDigits (p k n : ℕ) : ℕ := quotientSum p (k+1) (2*n) - 2*quotientSum p k n
+
+private theorem lowDemand_correct {p : ℕ} (hp : p.Prime) (k w n : ℕ) (hn : n<p^k) (hw : w≤n) :
+    lowDemand p k w n=(n.descFactorial w).factorization p := by
+  have h := congrArg (fun x : ℕ => x.factorization p) (Nat.factorial_mul_descFactorial hw)
+  simp only [Nat.factorization_mul (Nat.factorial_ne_zero _) (Nat.descFactorial_pos.mpr hw).ne',
+    Finsupp.coe_add,Pi.add_apply] at h
+  rw [lowDemand,quotientSum_correct hp _ _ hn,quotientSum_correct hp _ _ ((Nat.sub_le _ _).trans_lt hn)]
+  omega
+
+private theorem lowSupplyDigits_correct {p : ℕ} (hp : p.Prime) (k n : ℕ) (hn : n<p^k) :
+    lowSupplyDigits p k n=carry p 0 n := by
+  have high : 2*n<p^(k+1) := by
+    rw [pow_succ']; exact (Nat.mul_lt_mul_of_pos_left hn (by decide : 0<2)).trans_le
+      (Nat.mul_le_mul_right _ hp.two_le)
+  have v := carry_factorial p 0 n (by decide)
+  rw [add_zero] at v
+  rw [lowSupplyDigits,quotientSum_correct hp _ _ high,quotientSum_correct hp _ _ hn]
+  omega
+
+def localAccept (p a w r : ℕ) : Bool :=
+  decide (w≤r ∧ lowDemand p a w r ≤ lowSupplyDigits p a r)
+
+private theorem localAccept_iff {p : ℕ} (hp : p.Prime) (a w r : ℕ) (hr : r<p^a) :
+    localAccept p a w r=true ↔ w≤r ∧ (r.descFactorial w).factorization p≤r.centralBinom.factorization p := by
+  simp only [localAccept,decide_eq_true_eq]
+  constructor <;> rintro ⟨hw,test⟩ <;> refine ⟨hw,?_⟩
+  · rwa [lowDemand_correct hp a w r hr hw,lowSupplyDigits_correct hp a r hr,carry_initial] at test
+  · rwa [lowDemand_correct hp a w r hr hw,lowSupplyDigits_correct hp a r hr,carry_initial]
+
+private theorem high_gap (s : ℕ) (hw : 18≤s) (hs : s<32) :
+    carry 2 0 s+10<(s.descFactorial 18).factorization 2 := by
+  have h : ∀ i : Fin 32, 18 ≤ i.val → bitWeight 5 i.val+10 < lowDemand 2 5 18 i.val := by decide
+  rw [←bitWeight_correct 5 s hs,←lowDemand_correct Nat.prime_two 5 18 s hs hw]
+  exact h ⟨s,hs⟩ hw
+
+private theorem congr_quotient (d M n R : ℕ) (hd : 0<d) (cong : n ≡ R [MOD d*M]) :
+    n/d ≡ R/d [MOD M] := by
+  have low : n%d=R%d := cong.of_dvd (dvd_mul_right _ _)
+  have h : d*(n/d)+R%d ≡ d*(R/d)+R%d [MOD d*M] := by
+    calc d*(n/d)+R%d = n := by rw [←low,Nat.div_add_mod]
+         _ ≡ R [MOD d*M] := cong
+         _ = d*(R/d)+R%d := (Nat.div_add_mod _ _).symm
+  exact Nat.ModEq.mul_left_cancel' hd.ne' (Nat.ModEq.add_right_cancel' _ h)
+
+/-- At the optimal stride the high binary block need only be reduced modulo
+4095. Its zero residue has minimum positive weight twelve. -/
+theorem binary_at_optimal_stride (R : ℕ) :
+    (∃ N : ℕ, ∀ n≥N, n ≡ R [MOD width18Stride] → ¬Fails 2 18 n) ↔
+      let s := R%32
+      18≤s ∧ (s.descFactorial 18).factorization 2≤carry 2 0 s+foldedWeight ((R/32)%4095) := by
+  let s := R%32
+  have hs : s<2^5 := Nat.mod_lt R (by decide : 0<32)
+  have modulus : 2^5*oddWidthModulus=width18Stride := by decide
+  constructor
+  · rintro ⟨N,safe⟩
+    have wide : 18≤s := by
+      by_contra! hit
+      obtain ⟨n,hN,cong,hn,deficit⟩ := translated_shallow_deficit Nat.prime_two 5 oddWidthModulus R 18 1 N
+        (by decide) (by decide) hit
+      rw [modulus] at cong
+      exact safe n hN cong ⟨hn,by rw [carry_initial]; omega⟩
+    obtain ⟨h,pos,hcong,weight⟩ := binary_translated_upper (R/32)
+    let b := (120*fibreSize)*(N+1)
+    have period : 2^b ≡ 1 [MOD oddWidthModulus] := by
+      dsimp [b]; rw [pow_mul]; simpa only [one_pow] using oddModulus_period.pow (N+1)
+    let n := 2^5*(2^b*h)+s
+    have congr : n ≡ R [MOD width18Stride] := by
+      rw [←modulus]; exact translated_lift_congr period hcong
+    have nw : 18≤n := wide.trans (Nat.le_add_left _ _)
+    have large : N≤n := by
+      have h1 : N+1≤b := Nat.le_mul_of_pos_left _ (by decide : 0<120*fibreSize)
+      have h2 : b<2^b := Nat.lt_pow_self (by decide)
+      have h3 := (Nat.le_mul_of_pos_right (2^b) pos).trans
+        ((Nat.le_mul_of_pos_left (2^b*h) (by decide : 0<2^5)).trans (Nat.le_add_right _ s))
+      exact (by omega : N≤2^b).trans h3
+    have test : (s.descFactorial 18).factorization 2≤carry 2 0 s+carry 2 0 h := by
+      by_contra! bad
+      apply safe n large congr
+      refine ⟨nw,?_⟩
+      change carry 2 0 (2^5*(2^b*h)+s) < ((2^5*(2^b*h)+s).descFactorial 18).factorization 2
+      rw [binary_block _ _ _ hs,carry_shift Nat.prime_two,window_low_eq Nat.prime_two _ _ _ _ hs wide]
+      omega
+    have gap := high_gap s wide hs
+    exact ⟨wide,by change (s.descFactorial 18).factorization 2 ≤ carry 2 0 s+foldedWeight ((R/32)%4095); omega⟩
+  · rintro ⟨wide,test⟩
+    refine ⟨32,fun n hn congr fail => ?_⟩
+    rw [←modulus] at congr
+    have low : n%32=s := congr.of_dvd (dvd_mul_right _ _)
+    have part : 32*(n/32)+s=n := by rw [←low,Nat.div_add_mod]
+    have high : (n/32)%4095=(R/32)%4095 := (congr_quotient 32 _ n R (by decide) congr).of_dvd (by decide : 4095∣oddWidthModulus)
+    have pos := Nat.div_pos hn (by decide : 0<32)
+    have folded := folded_lower (n/32) pos
+    rw [high] at folded
+    have supply := binary_block 5 (n/32) s hs
+    change carry 2 0 (32*(n/32)+s)=_ at supply
+    rw [part] at supply
+    have demand := window_mod Nat.prime_two 5 n s 18 hs wide low
+    have bad := fail.2
+    change (s.descFactorial 18).factorization 2 ≤ carry 2 0 s+foldedWeight ((R/32)%4095) at test
+    omega
+
+/-! ### Counting the jointly protected residue classes -/
+
+private def enumerateRows (f : ℕ → Bool) (start : ℕ) : ℕ → List ℕ
+  | 0 => []
+  | k+1 => if f start then start::enumerateRows f (start+1) k else enumerateRows f (start+1) k
+
+private theorem mem_enumerate (f : ℕ → Bool) (start k x : ℕ) :
+    x∈enumerateRows f start k ↔ start≤x ∧ x<start+k ∧ f x=true := by
+  induction k generalizing start with
+  | zero => simp [enumerateRows]; omega
+  | succ k ih =>
+    rw [enumerateRows]
+    split_ifs with keep
+    · rw [List.mem_cons,ih]
+      constructor
+      · rintro (rfl|⟨lo,hi,ok⟩)
+        · exact ⟨le_rfl,by omega,keep⟩
+        · exact ⟨by omega,by omega,ok⟩
+      · rintro ⟨lo,hi,ok⟩
+        by_cases h : x=start
+        · exact Or.inl h
+        · exact Or.inr ⟨by omega,by omega,ok⟩
+    · rw [ih]
+      constructor
+      · rintro ⟨lo,hi,ok⟩; exact ⟨by omega,by omega,ok⟩
+      · rintro ⟨lo,hi,ok⟩
+        have ne : x≠start := fun eq => keep (eq ▸ ok)
+        exact ⟨by omega,by omega,ok⟩
+
+private theorem enum_append (f : ℕ → Bool) (s n m : ℕ) :
+    enumerateRows f s (n+m)=enumerateRows f s n ++ enumerateRows f (s+n) m := by
+  induction n generalizing s with
+  | zero => simp [enumerateRows]
+  | succ n ih =>
+    simp only [Nat.succ_add,enumerateRows]
+    split_ifs <;> rw [ih] <;> simp [Nat.add_comm,Nat.add_left_comm]
+
+private theorem joinTables (f : ℕ → Bool) (s n m : ℕ) (A B : List ℕ)
+    (hA : enumerateRows f s n=A) (hB : enumerateRows f (s+n) m=B) :
+    enumerateRows f s (n+m)=A++B := by rw [enum_append,hA,hB]
+
+private def rows3 : List ℕ :=
+  [3290,3293,3317,3320,3371,3374,3398,3401,3533,3536,3560,3563,3614,3617,3641,3644,4019,4022,4046,4049,4100,4103,4127,4130,4262,4265,4289,4292,4343,4346,4370,4373,5477,5480,5504,5507,5558,5561,5585,5588,5720,5723,5747,5750,5801,5804,5828,5831,6206,6209,6233,6236,6287,6290,6314,6317,6449,6452,6476,6479,6530,6533,6557,6560]
+
+set_option maxRecDepth 8000 in
+set_option maxHeartbeats 8000000 in
+private theorem rows3_exact : enumerateRows (localAccept 3 8 18) 0 6561=rows3 :=
+  (joinTables (localAccept 3 8 18) 0 3280 3281 _ _
+    (joinTables (localAccept 3 8 18) 0 1640 1640 _ _
+    (joinTables (localAccept 3 8 18) 0 820 820 _ _
+    (joinTables (localAccept 3 8 18) 0 410 410 _ _
+    (joinTables (localAccept 3 8 18) 0 205 205 _ _
+    (joinTables (localAccept 3 8 18) 0 102 103 _ _
+    (joinTables (localAccept 3 8 18) 0 51 51 _ _
+    (show enumerateRows (localAccept 3 8 18) 0 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 51 51 = [] by decide))
+    (joinTables (localAccept 3 8 18) 102 51 52 _ _
+    (show enumerateRows (localAccept 3 8 18) 102 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 153 52 = [] by decide)))
+    (joinTables (localAccept 3 8 18) 205 102 103 _ _
+    (joinTables (localAccept 3 8 18) 205 51 51 _ _
+    (show enumerateRows (localAccept 3 8 18) 205 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 256 51 = [] by decide))
+    (joinTables (localAccept 3 8 18) 307 51 52 _ _
+    (show enumerateRows (localAccept 3 8 18) 307 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 358 52 = [] by decide))))
+    (joinTables (localAccept 3 8 18) 410 205 205 _ _
+    (joinTables (localAccept 3 8 18) 410 102 103 _ _
+    (joinTables (localAccept 3 8 18) 410 51 51 _ _
+    (show enumerateRows (localAccept 3 8 18) 410 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 461 51 = [] by decide))
+    (joinTables (localAccept 3 8 18) 512 51 52 _ _
+    (show enumerateRows (localAccept 3 8 18) 512 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 563 52 = [] by decide)))
+    (joinTables (localAccept 3 8 18) 615 102 103 _ _
+    (joinTables (localAccept 3 8 18) 615 51 51 _ _
+    (show enumerateRows (localAccept 3 8 18) 615 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 666 51 = [] by decide))
+    (joinTables (localAccept 3 8 18) 717 51 52 _ _
+    (show enumerateRows (localAccept 3 8 18) 717 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 768 52 = [] by decide)))))
+    (joinTables (localAccept 3 8 18) 820 410 410 _ _
+    (joinTables (localAccept 3 8 18) 820 205 205 _ _
+    (joinTables (localAccept 3 8 18) 820 102 103 _ _
+    (joinTables (localAccept 3 8 18) 820 51 51 _ _
+    (show enumerateRows (localAccept 3 8 18) 820 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 871 51 = [] by decide))
+    (joinTables (localAccept 3 8 18) 922 51 52 _ _
+    (show enumerateRows (localAccept 3 8 18) 922 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 973 52 = [] by decide)))
+    (joinTables (localAccept 3 8 18) 1025 102 103 _ _
+    (joinTables (localAccept 3 8 18) 1025 51 51 _ _
+    (show enumerateRows (localAccept 3 8 18) 1025 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 1076 51 = [] by decide))
+    (joinTables (localAccept 3 8 18) 1127 51 52 _ _
+    (show enumerateRows (localAccept 3 8 18) 1127 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 1178 52 = [] by decide))))
+    (joinTables (localAccept 3 8 18) 1230 205 205 _ _
+    (joinTables (localAccept 3 8 18) 1230 102 103 _ _
+    (joinTables (localAccept 3 8 18) 1230 51 51 _ _
+    (show enumerateRows (localAccept 3 8 18) 1230 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 1281 51 = [] by decide))
+    (joinTables (localAccept 3 8 18) 1332 51 52 _ _
+    (show enumerateRows (localAccept 3 8 18) 1332 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 1383 52 = [] by decide)))
+    (joinTables (localAccept 3 8 18) 1435 102 103 _ _
+    (joinTables (localAccept 3 8 18) 1435 51 51 _ _
+    (show enumerateRows (localAccept 3 8 18) 1435 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 1486 51 = [] by decide))
+    (joinTables (localAccept 3 8 18) 1537 51 52 _ _
+    (show enumerateRows (localAccept 3 8 18) 1537 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 1588 52 = [] by decide))))))
+    (joinTables (localAccept 3 8 18) 1640 820 820 _ _
+    (joinTables (localAccept 3 8 18) 1640 410 410 _ _
+    (joinTables (localAccept 3 8 18) 1640 205 205 _ _
+    (joinTables (localAccept 3 8 18) 1640 102 103 _ _
+    (joinTables (localAccept 3 8 18) 1640 51 51 _ _
+    (show enumerateRows (localAccept 3 8 18) 1640 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 1691 51 = [] by decide))
+    (joinTables (localAccept 3 8 18) 1742 51 52 _ _
+    (show enumerateRows (localAccept 3 8 18) 1742 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 1793 52 = [] by decide)))
+    (joinTables (localAccept 3 8 18) 1845 102 103 _ _
+    (joinTables (localAccept 3 8 18) 1845 51 51 _ _
+    (show enumerateRows (localAccept 3 8 18) 1845 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 1896 51 = [] by decide))
+    (joinTables (localAccept 3 8 18) 1947 51 52 _ _
+    (show enumerateRows (localAccept 3 8 18) 1947 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 1998 52 = [] by decide))))
+    (joinTables (localAccept 3 8 18) 2050 205 205 _ _
+    (joinTables (localAccept 3 8 18) 2050 102 103 _ _
+    (joinTables (localAccept 3 8 18) 2050 51 51 _ _
+    (show enumerateRows (localAccept 3 8 18) 2050 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 2101 51 = [] by decide))
+    (joinTables (localAccept 3 8 18) 2152 51 52 _ _
+    (show enumerateRows (localAccept 3 8 18) 2152 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 2203 52 = [] by decide)))
+    (joinTables (localAccept 3 8 18) 2255 102 103 _ _
+    (joinTables (localAccept 3 8 18) 2255 51 51 _ _
+    (show enumerateRows (localAccept 3 8 18) 2255 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 2306 51 = [] by decide))
+    (joinTables (localAccept 3 8 18) 2357 51 52 _ _
+    (show enumerateRows (localAccept 3 8 18) 2357 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 2408 52 = [] by decide)))))
+    (joinTables (localAccept 3 8 18) 2460 410 410 _ _
+    (joinTables (localAccept 3 8 18) 2460 205 205 _ _
+    (joinTables (localAccept 3 8 18) 2460 102 103 _ _
+    (joinTables (localAccept 3 8 18) 2460 51 51 _ _
+    (show enumerateRows (localAccept 3 8 18) 2460 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 2511 51 = [] by decide))
+    (joinTables (localAccept 3 8 18) 2562 51 52 _ _
+    (show enumerateRows (localAccept 3 8 18) 2562 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 2613 52 = [] by decide)))
+    (joinTables (localAccept 3 8 18) 2665 102 103 _ _
+    (joinTables (localAccept 3 8 18) 2665 51 51 _ _
+    (show enumerateRows (localAccept 3 8 18) 2665 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 2716 51 = [] by decide))
+    (joinTables (localAccept 3 8 18) 2767 51 52 _ _
+    (show enumerateRows (localAccept 3 8 18) 2767 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 2818 52 = [] by decide))))
+    (joinTables (localAccept 3 8 18) 2870 205 205 _ _
+    (joinTables (localAccept 3 8 18) 2870 102 103 _ _
+    (joinTables (localAccept 3 8 18) 2870 51 51 _ _
+    (show enumerateRows (localAccept 3 8 18) 2870 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 2921 51 = [] by decide))
+    (joinTables (localAccept 3 8 18) 2972 51 52 _ _
+    (show enumerateRows (localAccept 3 8 18) 2972 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 3023 52 = [] by decide)))
+    (joinTables (localAccept 3 8 18) 3075 102 103 _ _
+    (joinTables (localAccept 3 8 18) 3075 51 51 _ _
+    (show enumerateRows (localAccept 3 8 18) 3075 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 3126 51 = [] by decide))
+    (joinTables (localAccept 3 8 18) 3177 51 52 _ _
+    (show enumerateRows (localAccept 3 8 18) 3177 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 3228 52 = [] by decide)))))))
+    (joinTables (localAccept 3 8 18) 3280 1640 1641 _ _
+    (joinTables (localAccept 3 8 18) 3280 820 820 _ _
+    (joinTables (localAccept 3 8 18) 3280 410 410 _ _
+    (joinTables (localAccept 3 8 18) 3280 205 205 _ _
+    (joinTables (localAccept 3 8 18) 3280 102 103 _ _
+    (joinTables (localAccept 3 8 18) 3280 51 51 _ _
+    (show enumerateRows (localAccept 3 8 18) 3280 51 = [3290,3293,3317,3320] by decide)
+    (show enumerateRows (localAccept 3 8 18) 3331 51 = [3371,3374] by decide))
+    (joinTables (localAccept 3 8 18) 3382 51 52 _ _
+    (show enumerateRows (localAccept 3 8 18) 3382 51 = [3398,3401] by decide)
+    (show enumerateRows (localAccept 3 8 18) 3433 52 = [] by decide)))
+    (joinTables (localAccept 3 8 18) 3485 102 103 _ _
+    (joinTables (localAccept 3 8 18) 3485 51 51 _ _
+    (show enumerateRows (localAccept 3 8 18) 3485 51 = [3533] by decide)
+    (show enumerateRows (localAccept 3 8 18) 3536 51 = [3536,3560,3563] by decide))
+    (joinTables (localAccept 3 8 18) 3587 51 52 _ _
+    (show enumerateRows (localAccept 3 8 18) 3587 51 = [3614,3617] by decide)
+    (show enumerateRows (localAccept 3 8 18) 3638 52 = [3641,3644] by decide))))
+    (joinTables (localAccept 3 8 18) 3690 205 205 _ _
+    (joinTables (localAccept 3 8 18) 3690 102 103 _ _
+    (joinTables (localAccept 3 8 18) 3690 51 51 _ _
+    (show enumerateRows (localAccept 3 8 18) 3690 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 3741 51 = [] by decide))
+    (joinTables (localAccept 3 8 18) 3792 51 52 _ _
+    (show enumerateRows (localAccept 3 8 18) 3792 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 3843 52 = [] by decide)))
+    (joinTables (localAccept 3 8 18) 3895 102 103 _ _
+    (joinTables (localAccept 3 8 18) 3895 51 51 _ _
+    (show enumerateRows (localAccept 3 8 18) 3895 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 3946 51 = [] by decide))
+    (joinTables (localAccept 3 8 18) 3997 51 52 _ _
+    (show enumerateRows (localAccept 3 8 18) 3997 51 = [4019,4022,4046] by decide)
+    (show enumerateRows (localAccept 3 8 18) 4048 52 = [4049] by decide)))))
+    (joinTables (localAccept 3 8 18) 4100 410 410 _ _
+    (joinTables (localAccept 3 8 18) 4100 205 205 _ _
+    (joinTables (localAccept 3 8 18) 4100 102 103 _ _
+    (joinTables (localAccept 3 8 18) 4100 51 51 _ _
+    (show enumerateRows (localAccept 3 8 18) 4100 51 = [4100,4103,4127,4130] by decide)
+    (show enumerateRows (localAccept 3 8 18) 4151 51 = [] by decide))
+    (joinTables (localAccept 3 8 18) 4202 51 52 _ _
+    (show enumerateRows (localAccept 3 8 18) 4202 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 4253 52 = [4262,4265,4289,4292] by decide)))
+    (joinTables (localAccept 3 8 18) 4305 102 103 _ _
+    (joinTables (localAccept 3 8 18) 4305 51 51 _ _
+    (show enumerateRows (localAccept 3 8 18) 4305 51 = [4343,4346] by decide)
+    (show enumerateRows (localAccept 3 8 18) 4356 51 = [4370,4373] by decide))
+    (joinTables (localAccept 3 8 18) 4407 51 52 _ _
+    (show enumerateRows (localAccept 3 8 18) 4407 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 4458 52 = [] by decide))))
+    (joinTables (localAccept 3 8 18) 4510 205 205 _ _
+    (joinTables (localAccept 3 8 18) 4510 102 103 _ _
+    (joinTables (localAccept 3 8 18) 4510 51 51 _ _
+    (show enumerateRows (localAccept 3 8 18) 4510 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 4561 51 = [] by decide))
+    (joinTables (localAccept 3 8 18) 4612 51 52 _ _
+    (show enumerateRows (localAccept 3 8 18) 4612 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 4663 52 = [] by decide)))
+    (joinTables (localAccept 3 8 18) 4715 102 103 _ _
+    (joinTables (localAccept 3 8 18) 4715 51 51 _ _
+    (show enumerateRows (localAccept 3 8 18) 4715 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 4766 51 = [] by decide))
+    (joinTables (localAccept 3 8 18) 4817 51 52 _ _
+    (show enumerateRows (localAccept 3 8 18) 4817 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 4868 52 = [] by decide))))))
+    (joinTables (localAccept 3 8 18) 4920 820 821 _ _
+    (joinTables (localAccept 3 8 18) 4920 410 410 _ _
+    (joinTables (localAccept 3 8 18) 4920 205 205 _ _
+    (joinTables (localAccept 3 8 18) 4920 102 103 _ _
+    (joinTables (localAccept 3 8 18) 4920 51 51 _ _
+    (show enumerateRows (localAccept 3 8 18) 4920 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 4971 51 = [] by decide))
+    (joinTables (localAccept 3 8 18) 5022 51 52 _ _
+    (show enumerateRows (localAccept 3 8 18) 5022 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 5073 52 = [] by decide)))
+    (joinTables (localAccept 3 8 18) 5125 102 103 _ _
+    (joinTables (localAccept 3 8 18) 5125 51 51 _ _
+    (show enumerateRows (localAccept 3 8 18) 5125 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 5176 51 = [] by decide))
+    (joinTables (localAccept 3 8 18) 5227 51 52 _ _
+    (show enumerateRows (localAccept 3 8 18) 5227 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 5278 52 = [] by decide))))
+    (joinTables (localAccept 3 8 18) 5330 205 205 _ _
+    (joinTables (localAccept 3 8 18) 5330 102 103 _ _
+    (joinTables (localAccept 3 8 18) 5330 51 51 _ _
+    (show enumerateRows (localAccept 3 8 18) 5330 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 5381 51 = [] by decide))
+    (joinTables (localAccept 3 8 18) 5432 51 52 _ _
+    (show enumerateRows (localAccept 3 8 18) 5432 51 = [5477,5480] by decide)
+    (show enumerateRows (localAccept 3 8 18) 5483 52 = [5504,5507] by decide)))
+    (joinTables (localAccept 3 8 18) 5535 102 103 _ _
+    (joinTables (localAccept 3 8 18) 5535 51 51 _ _
+    (show enumerateRows (localAccept 3 8 18) 5535 51 = [5558,5561,5585] by decide)
+    (show enumerateRows (localAccept 3 8 18) 5586 51 = [5588] by decide))
+    (joinTables (localAccept 3 8 18) 5637 51 52 _ _
+    (show enumerateRows (localAccept 3 8 18) 5637 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 5688 52 = [5720,5723] by decide)))))
+    (joinTables (localAccept 3 8 18) 5740 410 411 _ _
+    (joinTables (localAccept 3 8 18) 5740 205 205 _ _
+    (joinTables (localAccept 3 8 18) 5740 102 103 _ _
+    (joinTables (localAccept 3 8 18) 5740 51 51 _ _
+    (show enumerateRows (localAccept 3 8 18) 5740 51 = [5747,5750] by decide)
+    (show enumerateRows (localAccept 3 8 18) 5791 51 = [5801,5804,5828,5831] by decide))
+    (joinTables (localAccept 3 8 18) 5842 51 52 _ _
+    (show enumerateRows (localAccept 3 8 18) 5842 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 5893 52 = [] by decide)))
+    (joinTables (localAccept 3 8 18) 5945 102 103 _ _
+    (joinTables (localAccept 3 8 18) 5945 51 51 _ _
+    (show enumerateRows (localAccept 3 8 18) 5945 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 5996 51 = [] by decide))
+    (joinTables (localAccept 3 8 18) 6047 51 52 _ _
+    (show enumerateRows (localAccept 3 8 18) 6047 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 6098 52 = [] by decide))))
+    (joinTables (localAccept 3 8 18) 6150 205 206 _ _
+    (joinTables (localAccept 3 8 18) 6150 102 103 _ _
+    (joinTables (localAccept 3 8 18) 6150 51 51 _ _
+    (show enumerateRows (localAccept 3 8 18) 6150 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 6201 51 = [6206,6209,6233,6236] by decide))
+    (joinTables (localAccept 3 8 18) 6252 51 52 _ _
+    (show enumerateRows (localAccept 3 8 18) 6252 51 = [6287,6290] by decide)
+    (show enumerateRows (localAccept 3 8 18) 6303 52 = [6314,6317] by decide)))
+    (joinTables (localAccept 3 8 18) 6355 103 103 _ _
+    (joinTables (localAccept 3 8 18) 6355 51 52 _ _
+    (show enumerateRows (localAccept 3 8 18) 6355 51 = [] by decide)
+    (show enumerateRows (localAccept 3 8 18) 6406 52 = [6449,6452] by decide))
+    (joinTables (localAccept 3 8 18) 6458 51 52 _ _
+    (show enumerateRows (localAccept 3 8 18) 6458 51 = [6476,6479] by decide)
+    (show enumerateRows (localAccept 3 8 18) 6509 52 = [6530,6533,6557,6560] by decide))))))))
+
+private def rows5 : List ℕ :=
+  [68,69,73,74,93,94,98,99,118,119,123,124]
+
+set_option maxRecDepth 8000 in
+set_option maxHeartbeats 8000000 in
+private theorem rows5_exact : enumerateRows (localAccept 5 3 18) 0 125=rows5 :=
+  (joinTables (localAccept 5 3 18) 0 62 63 _ _
+    (show enumerateRows (localAccept 5 3 18) 0 62 = [] by decide)
+    (show enumerateRows (localAccept 5 3 18) 62 63 = [68,69,73,74,93,94,98,99,118,119,123,124] by decide))
+
+private def rows7 : List ℕ :=
+  [25,26,27,32,33,34,39,40,41,46,47,48]
+
+set_option maxRecDepth 8000 in
+set_option maxHeartbeats 8000000 in
+private theorem rows7_exact : enumerateRows (localAccept 7 2 18) 0 49=rows7 :=
+  (show enumerateRows (localAccept 7 2 18) 0 49 = [25,26,27,32,33,34,39,40,41,46,47,48] by decide)
+
+private def rows11 : List ℕ :=
+  [18,19,20,21,29,30,31,32,40,41,42,43,51,52,53,54,61,62,63,64,65,72,73,74,75,76,83,84,85,86,87,94,95,96,97,98,105,106,107,108,109,116,117,118,119,120]
+
+set_option maxRecDepth 8000 in
+set_option maxHeartbeats 8000000 in
+private theorem rows11_exact : enumerateRows (localAccept 11 2 18) 0 121=rows11 :=
+  (joinTables (localAccept 11 2 18) 0 60 61 _ _
+    (show enumerateRows (localAccept 11 2 18) 0 60 = [18,19,20,21,29,30,31,32,40,41,42,43,51,52,53,54] by decide)
+    (show enumerateRows (localAccept 11 2 18) 60 61 = [61,62,63,64,65,72,73,74,75,76,83,84,85,86,87,94,95,96,97,98,105,106,107,108,109,116,117,118,119,120] by decide))
+
+private def rows13 : List ℕ :=
+  [20,21,22,23,24,25,33,34,35,36,37,38,46,47,48,49,50,51,59,60,61,62,63,64,72,73,74,75,76,77,85,86,87,88,89,90,96,97,98,99,100,101,102,103,109,110,111,112,113,114,115,116,122,123,124,125,126,127,128,129,135,136,137,138,139,140,141,142,148,149,150,151,152,153,154,155,161,162,163,164,165,166,167,168]
+
+set_option maxRecDepth 8000 in
+set_option maxHeartbeats 8000000 in
+private theorem rows13_exact : enumerateRows (localAccept 13 2 18) 0 169=rows13 :=
+  (joinTables (localAccept 13 2 18) 0 84 85 _ _
+    (show enumerateRows (localAccept 13 2 18) 0 84 = [20,21,22,23,24,25,33,34,35,36,37,38,46,47,48,49,50,51,59,60,61,62,63,64,72,73,74,75,76,77] by decide)
+    (show enumerateRows (localAccept 13 2 18) 84 85 = [85,86,87,88,89,90,96,97,98,99,100,101,102,103,109,110,111,112,113,114,115,116,122,123,124,125,126,127,128,129,135,136,137,138,139,140,141,142,148,149,150,151,152,153,154,155,161,162,163,164,165,166,167,168] by decide))
+
+private def rows17 : List ℕ :=
+  [26,27,28,29,30,31,32,33,43,44,45,46,47,48,49,50,60,61,62,63,64,65,66,67,77,78,79,80,81,82,83,84,94,95,96,97,98,99,100,101,111,112,113,114,115,116,117,118,128,129,130,131,132,133,134,135,145,146,147,148,149,150,151,152,154,155,156,157,158,159,160,161,162,163,164,165,166,167,168,169,171,172,173,174,175,176,177,178,179,180,181,182,183,184,185,186,188,189,190,191,192,193,194,195,196,197,198,199,200,201,202,203,205,206,207,208,209,210,211,212,213,214,215,216,217,218,219,220,222,223,224,225,226,227,228,229,230,231,232,233,234,235,236,237,239,240,241,242,243,244,245,246,247,248,249,250,251,252,253,254,256,257,258,259,260,261,262,263,264,265,266,267,268,269,270,271,273,274,275,276,277,278,279,280,281,282,283,284,285,286,287,288]
+
+set_option maxRecDepth 8000 in
+set_option maxHeartbeats 8000000 in
+private theorem rows17_exact : enumerateRows (localAccept 17 2 18) 0 289=rows17 :=
+  (joinTables (localAccept 17 2 18) 0 144 145 _ _
+    (joinTables (localAccept 17 2 18) 0 72 72 _ _
+    (show enumerateRows (localAccept 17 2 18) 0 72 = [26,27,28,29,30,31,32,33,43,44,45,46,47,48,49,50,60,61,62,63,64,65,66,67] by decide)
+    (show enumerateRows (localAccept 17 2 18) 72 72 = [77,78,79,80,81,82,83,84,94,95,96,97,98,99,100,101,111,112,113,114,115,116,117,118,128,129,130,131,132,133,134,135] by decide))
+    (joinTables (localAccept 17 2 18) 144 72 73 _ _
+    (show enumerateRows (localAccept 17 2 18) 144 72 = [145,146,147,148,149,150,151,152,154,155,156,157,158,159,160,161,162,163,164,165,166,167,168,169,171,172,173,174,175,176,177,178,179,180,181,182,183,184,185,186,188,189,190,191,192,193,194,195,196,197,198,199,200,201,202,203,205,206,207,208,209,210,211,212,213,214,215] by decide)
+    (show enumerateRows (localAccept 17 2 18) 216 73 = [216,217,218,219,220,222,223,224,225,226,227,228,229,230,231,232,233,234,235,236,237,239,240,241,242,243,244,245,246,247,248,249,250,251,252,253,254,256,257,258,259,260,261,262,263,264,265,266,267,268,269,270,271,273,274,275,276,277,278,279,280,281,282,283,284,285,286,287,288] by decide)))
+
+private def highRows : List ℕ :=
+  [0,2047,3071,3583,3839,3967,4031,4063,4079,4087,4091,4093,4094]
+
+set_option maxRecDepth 8000 in
+set_option maxHeartbeats 8000000 in
+private theorem highRows_exact : enumerateRows (fun x => decide (11≤foldedWeight x)) 0 4095=highRows :=
+  (joinTables (fun x => decide (11≤foldedWeight x)) 0 2047 2048 _ _
+    (joinTables (fun x => decide (11≤foldedWeight x)) 0 1023 1024 _ _
+    (joinTables (fun x => decide (11≤foldedWeight x)) 0 511 512 _ _
+    (joinTables (fun x => decide (11≤foldedWeight x)) 0 255 256 _ _
+    (joinTables (fun x => decide (11≤foldedWeight x)) 0 127 128 _ _
+    (joinTables (fun x => decide (11≤foldedWeight x)) 0 63 64 _ _
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 0 63 = [0] by decide)
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 63 64 = [] by decide))
+    (joinTables (fun x => decide (11≤foldedWeight x)) 127 64 64 _ _
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 127 64 = [] by decide)
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 191 64 = [] by decide)))
+    (joinTables (fun x => decide (11≤foldedWeight x)) 255 128 128 _ _
+    (joinTables (fun x => decide (11≤foldedWeight x)) 255 64 64 _ _
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 255 64 = [] by decide)
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 319 64 = [] by decide))
+    (joinTables (fun x => decide (11≤foldedWeight x)) 383 64 64 _ _
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 383 64 = [] by decide)
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 447 64 = [] by decide))))
+    (joinTables (fun x => decide (11≤foldedWeight x)) 511 256 256 _ _
+    (joinTables (fun x => decide (11≤foldedWeight x)) 511 128 128 _ _
+    (joinTables (fun x => decide (11≤foldedWeight x)) 511 64 64 _ _
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 511 64 = [] by decide)
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 575 64 = [] by decide))
+    (joinTables (fun x => decide (11≤foldedWeight x)) 639 64 64 _ _
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 639 64 = [] by decide)
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 703 64 = [] by decide)))
+    (joinTables (fun x => decide (11≤foldedWeight x)) 767 128 128 _ _
+    (joinTables (fun x => decide (11≤foldedWeight x)) 767 64 64 _ _
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 767 64 = [] by decide)
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 831 64 = [] by decide))
+    (joinTables (fun x => decide (11≤foldedWeight x)) 895 64 64 _ _
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 895 64 = [] by decide)
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 959 64 = [] by decide)))))
+    (joinTables (fun x => decide (11≤foldedWeight x)) 1023 512 512 _ _
+    (joinTables (fun x => decide (11≤foldedWeight x)) 1023 256 256 _ _
+    (joinTables (fun x => decide (11≤foldedWeight x)) 1023 128 128 _ _
+    (joinTables (fun x => decide (11≤foldedWeight x)) 1023 64 64 _ _
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 1023 64 = [] by decide)
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 1087 64 = [] by decide))
+    (joinTables (fun x => decide (11≤foldedWeight x)) 1151 64 64 _ _
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 1151 64 = [] by decide)
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 1215 64 = [] by decide)))
+    (joinTables (fun x => decide (11≤foldedWeight x)) 1279 128 128 _ _
+    (joinTables (fun x => decide (11≤foldedWeight x)) 1279 64 64 _ _
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 1279 64 = [] by decide)
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 1343 64 = [] by decide))
+    (joinTables (fun x => decide (11≤foldedWeight x)) 1407 64 64 _ _
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 1407 64 = [] by decide)
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 1471 64 = [] by decide))))
+    (joinTables (fun x => decide (11≤foldedWeight x)) 1535 256 256 _ _
+    (joinTables (fun x => decide (11≤foldedWeight x)) 1535 128 128 _ _
+    (joinTables (fun x => decide (11≤foldedWeight x)) 1535 64 64 _ _
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 1535 64 = [] by decide)
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 1599 64 = [] by decide))
+    (joinTables (fun x => decide (11≤foldedWeight x)) 1663 64 64 _ _
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 1663 64 = [] by decide)
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 1727 64 = [] by decide)))
+    (joinTables (fun x => decide (11≤foldedWeight x)) 1791 128 128 _ _
+    (joinTables (fun x => decide (11≤foldedWeight x)) 1791 64 64 _ _
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 1791 64 = [] by decide)
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 1855 64 = [] by decide))
+    (joinTables (fun x => decide (11≤foldedWeight x)) 1919 64 64 _ _
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 1919 64 = [] by decide)
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 1983 64 = [] by decide))))))
+    (joinTables (fun x => decide (11≤foldedWeight x)) 2047 1024 1024 _ _
+    (joinTables (fun x => decide (11≤foldedWeight x)) 2047 512 512 _ _
+    (joinTables (fun x => decide (11≤foldedWeight x)) 2047 256 256 _ _
+    (joinTables (fun x => decide (11≤foldedWeight x)) 2047 128 128 _ _
+    (joinTables (fun x => decide (11≤foldedWeight x)) 2047 64 64 _ _
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 2047 64 = [2047] by decide)
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 2111 64 = [] by decide))
+    (joinTables (fun x => decide (11≤foldedWeight x)) 2175 64 64 _ _
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 2175 64 = [] by decide)
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 2239 64 = [] by decide)))
+    (joinTables (fun x => decide (11≤foldedWeight x)) 2303 128 128 _ _
+    (joinTables (fun x => decide (11≤foldedWeight x)) 2303 64 64 _ _
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 2303 64 = [] by decide)
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 2367 64 = [] by decide))
+    (joinTables (fun x => decide (11≤foldedWeight x)) 2431 64 64 _ _
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 2431 64 = [] by decide)
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 2495 64 = [] by decide))))
+    (joinTables (fun x => decide (11≤foldedWeight x)) 2559 256 256 _ _
+    (joinTables (fun x => decide (11≤foldedWeight x)) 2559 128 128 _ _
+    (joinTables (fun x => decide (11≤foldedWeight x)) 2559 64 64 _ _
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 2559 64 = [] by decide)
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 2623 64 = [] by decide))
+    (joinTables (fun x => decide (11≤foldedWeight x)) 2687 64 64 _ _
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 2687 64 = [] by decide)
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 2751 64 = [] by decide)))
+    (joinTables (fun x => decide (11≤foldedWeight x)) 2815 128 128 _ _
+    (joinTables (fun x => decide (11≤foldedWeight x)) 2815 64 64 _ _
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 2815 64 = [] by decide)
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 2879 64 = [] by decide))
+    (joinTables (fun x => decide (11≤foldedWeight x)) 2943 64 64 _ _
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 2943 64 = [] by decide)
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 3007 64 = [] by decide)))))
+    (joinTables (fun x => decide (11≤foldedWeight x)) 3071 512 512 _ _
+    (joinTables (fun x => decide (11≤foldedWeight x)) 3071 256 256 _ _
+    (joinTables (fun x => decide (11≤foldedWeight x)) 3071 128 128 _ _
+    (joinTables (fun x => decide (11≤foldedWeight x)) 3071 64 64 _ _
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 3071 64 = [3071] by decide)
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 3135 64 = [] by decide))
+    (joinTables (fun x => decide (11≤foldedWeight x)) 3199 64 64 _ _
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 3199 64 = [] by decide)
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 3263 64 = [] by decide)))
+    (joinTables (fun x => decide (11≤foldedWeight x)) 3327 128 128 _ _
+    (joinTables (fun x => decide (11≤foldedWeight x)) 3327 64 64 _ _
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 3327 64 = [] by decide)
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 3391 64 = [] by decide))
+    (joinTables (fun x => decide (11≤foldedWeight x)) 3455 64 64 _ _
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 3455 64 = [] by decide)
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 3519 64 = [] by decide))))
+    (joinTables (fun x => decide (11≤foldedWeight x)) 3583 256 256 _ _
+    (joinTables (fun x => decide (11≤foldedWeight x)) 3583 128 128 _ _
+    (joinTables (fun x => decide (11≤foldedWeight x)) 3583 64 64 _ _
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 3583 64 = [3583] by decide)
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 3647 64 = [] by decide))
+    (joinTables (fun x => decide (11≤foldedWeight x)) 3711 64 64 _ _
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 3711 64 = [] by decide)
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 3775 64 = [] by decide)))
+    (joinTables (fun x => decide (11≤foldedWeight x)) 3839 128 128 _ _
+    (joinTables (fun x => decide (11≤foldedWeight x)) 3839 64 64 _ _
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 3839 64 = [3839] by decide)
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 3903 64 = [] by decide))
+    (joinTables (fun x => decide (11≤foldedWeight x)) 3967 64 64 _ _
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 3967 64 = [3967] by decide)
+    (show enumerateRows (fun x => decide (11≤foldedWeight x)) 4031 64 = [4031,4063,4079,4087,4091,4093,4094] by decide)))))))
+
+private theorem listed_iff (p a R : ℕ) (hp : p.Prime) (rows : List ℕ)
+    (table : enumerateRows (localAccept p a 18) 0 (p^a)=rows) :
+    R%(p^a)∈rows ↔
+      let r := R%(p^a)
+      18≤r ∧ (r.descFactorial 18).factorization p≤r.centralBinom.factorization p := by
+  have h := Nat.mod_lt R (pow_pos hp.pos a)
+  rw [←table,mem_enumerate]
+  simp only [Nat.zero_le,zero_add,h,true_and]
+  exact localAccept_iff hp a 18 _ h
+
+private def OddListed (R : ℕ) : Prop :=
+  R%6561∈rows3 ∧ R%125∈rows5 ∧ R%49∈rows7 ∧ R%121∈rows11 ∧ R%169∈rows13 ∧ R%289∈rows17
+
+/-- Congruences coupling the six independent odd tests to the binary one. -/
+private def LowPattern (R : ℕ) : Prop :=
+  R%32=31 ∧ R%9=8 ∧ R%7=6 ∧ ((R%5=4 ∧ R%13=12) ∨ (R%5=3 ∧ R%13=11))
+
+/-- Every sufficiently large endpoint in a specified progression passes all
+seven prime comparisons for the eighteen-factor window. -/
+def ProtectedTranslation (q R : ℕ) : Prop :=
+  ∃ N : ℕ, ∀ n≥N, n ≡ R [MOD q] → ∀ p : ℕ, p.Prime → p≤18 → ¬Fails p 18 n
+
+private theorem odd_rows_necessary (R : ℕ) (h : ProtectedTranslation width18Stride R) : OddListed R := by
+  obtain ⟨N,safe⟩ := h
+  have take (p a : ℕ) (rows : List ℕ) (table : enumerateRows (localAccept p a 18) 0 (p^a)=rows)
+      (hp : p.Prime) (odd : p≠2) (small : p≤18)
+      (pos : 0<width18Stride/p^a) (cop : p.Coprime (width18Stride/p^a))
+      (eq : p^a*(width18Stride/p^a)=width18Stride) : R%p^a∈rows := by
+    apply (listed_iff p a R hp rows table).mpr
+    apply (odd_translation_iff hp odd a (width18Stride/p^a) R 18 pos cop).mp
+    rw [eq]; exact ⟨N,fun n hn c => safe n hn c p hp small⟩
+  exact ⟨take 3 8 rows3 rows3_exact (by decide) (by decide) (by decide) (by decide) (by decide) (by decide),
+    take 5 3 rows5 rows5_exact (by decide) (by decide) (by decide) (by decide) (by decide) (by decide),
+    take 7 2 rows7 rows7_exact (by decide) (by decide) (by decide) (by decide) (by decide) (by decide),
+    take 11 2 rows11 rows11_exact (by decide) (by decide) (by decide) (by decide) (by decide) (by decide),
+    take 13 2 rows13 rows13_exact (by decide) (by decide) (by decide) (by decide) (by decide) (by decide),
+    take 17 2 rows17 rows17_exact (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)⟩
+
+private def projects (rows : List ℕ) (d z : ℕ) : Bool := rows.any (fun r => r%d == z%d)
+private def projectionTest (z : ℕ) : Bool :=
+  projects rows3 9 z && projects rows5 5 z && projects rows7 7 z && projects rows13 13 z
+
+private theorem projection_test {R z : ℕ} (h : OddListed R) (hz : R ≡ z [MOD 4095]) :
+    projectionTest z=true := by
+  obtain ⟨r3,r5,r7,_,r13,_⟩ := h
+  have proj (L : List ℕ) (m d : ℕ) (r : R%m∈L) (hd : d∣m) (d0 : d∣4095) : projects L d z=true := by
+    apply List.any_eq_true.mpr
+    exact ⟨R%m,r,beq_iff_eq.mpr ((Nat.mod_mod_of_dvd R hd).trans (hz.of_dvd d0))⟩
+  simp only [projectionTest,Bool.and_eq_true_iff]
+  exact ⟨⟨⟨proj _ _ _ r3 (by decide) (by decide),proj _ _ _ r5 (by decide) (by decide)⟩,
+    proj _ _ _ r7 (by decide) (by decide)⟩,proj _ _ _ r13 (by decide) (by decide)⟩
+
+private theorem low_coordinate (R : ℕ) :
+    R ≡ 32*((R/32)%4095)+R%32 [MOD 4095] := by
+  have h := ((Nat.mod_modEq (R/32) 4095).symm.mul_left 32).add_right (R%32)
+  rwa [Nat.div_add_mod] at h
+
+private def finalRow (s x : ℕ) : Bool :=
+  let v := 32*x+s
+  decide (18≤s → lowDemand 2 5 18 s ≤ bitWeight 5 s+foldedWeight x → projectionTest v=true →
+    s=31 ∧ v%9=8 ∧ v%7=6 ∧ ((v%5=4 ∧ v%13=12) ∨ (v%5=3 ∧ v%13=11)))
+
+private theorem finalRow_iff (s x : ℕ) :
+    finalRow s x=true ↔ (let v := 32*x+s
+      18≤s → lowDemand 2 5 18 s ≤ bitWeight 5 s+foldedWeight x → projectionTest v=true →
+      s=31 ∧ v%9=8 ∧ v%7=6 ∧ ((v%5=4 ∧ v%13=12) ∨ (v%5=3 ∧ v%13=11))) := by
+  simp only [finalRow,decide_eq_true_eq]
+
+set_option maxRecDepth 8000 in
+set_option maxHeartbeats 4000000 in
+private theorem last_filter : ∀ s : Fin 32, ∀ i : Fin 13, finalRow s.val (highRows.get i)=true := by decide
+
+set_option maxHeartbeats 1000000 in
+private theorem pattern_necessary {R : ℕ} (h : ProtectedTranslation width18Stride R) (rows : OddListed R) :
+    LowPattern R := by
+  obtain ⟨N,safe⟩ := h
+  have binary := (binary_at_optimal_stride R).mp ⟨N,fun n hn c => safe n hn c 2 Nat.prime_two (by decide)⟩
+  let s := R%32
+  let x := (R/32)%4095
+  let v := 32*x+s
+  have hs : s<32 := Nat.mod_lt _ (by decide)
+  have hx : x<4095 := Nat.mod_lt _ (by decide)
+  obtain ⟨wide,test⟩ := binary
+  change 18≤s at wide
+  change (s.descFactorial 18).factorization 2≤carry 2 0 s+foldedWeight x at test
+  have gap := high_gap s wide hs
+  have large : 11≤foldedWeight x := by omega
+  have member : x∈highRows := by
+    rw [←highRows_exact,mem_enumerate]
+    exact ⟨Nat.zero_le _,by simpa using hx,decide_eq_true large⟩
+  obtain ⟨i,hi⟩ := List.mem_iff_get.mp member
+  have flag : finalRow s x=true := by
+    rw [←hi]
+    exact last_filter ⟨s,hs⟩ i
+  have numeric : lowDemand 2 5 18 s ≤ bitWeight 5 s+foldedWeight x := by
+    rw [lowDemand_correct Nat.prime_two 5 18 s hs wide,bitWeight_correct 5 s hs]
+    exact test
+  have proj : projectionTest v=true := projection_test rows (low_coordinate R)
+  have full := (finalRow_iff s x).mp flag wide numeric proj
+  change s=31 ∧ v%9=8 ∧ v%7=6 ∧ ((v%5=4 ∧ v%13=12) ∨ (v%5=3 ∧ v%13=11)) at full
+  change s=31 ∧ R%9=8 ∧ R%7=6 ∧ ((R%5=4 ∧ R%13=12) ∨ (R%5=3 ∧ R%13=11))
+  have eq (d : ℕ) (dv : d∣4095) : R%d=v%d := (low_coordinate R).of_dvd dv
+  rw [eq 9 (by decide),eq 7 (by decide),eq 5 (by decide),eq 13 (by decide)]
+  exact full
+
+private theorem package_coordinates (R A : ℕ) (x9 : R%9=A%9) (x5 : R%5=A%5)
+    (x7 : R%7=A%7) (x13 : R%13=A%13) : R ≡ A [MOD 4095] :=
+  (Nat.modEq_and_modEq_iff_modEq_mul (by decide : Nat.Coprime (9*5*7) 13)).mp
+    ⟨(Nat.modEq_and_modEq_iff_modEq_mul (by decide : Nat.Coprime (9*5) 7)).mp
+      ⟨(Nat.modEq_and_modEq_iff_modEq_mul (by decide : Nat.Coprime 9 5)).mp ⟨x9,x5⟩,x7⟩,x13⟩
+
+private theorem binary_pattern_pass {n R : ℕ} (cong : n ≡ R [MOD width18Stride]) (pattern : LowPattern R) :
+    ¬Fails 2 18 n := by
+  obtain ⟨s,r9,r7,mix⟩ := pattern
+  have low : n%32=31 := (show n%32=R%32 from cong.of_dvd (by decide : 32∣width18Stride)).trans s
+  have b4095 : n ≡ R [MOD 4095] := cong.of_dvd (by decide)
+  have hi (c : ℕ) (target : R ≡ 32*c+31 [MOD 4095]) : n/32 ≡ c [MOD 4095] := by
+    have form : 32*(n/32)+31=n := by rw [←low,Nat.div_add_mod]
+    have h : 32*(n/32)+31 ≡ 32*c+31 [MOD 4095] := by
+      rw [form]; exact b4095.trans target
+    exact Nat.ModEq.cancel_left_of_coprime (by decide) (Nat.ModEq.add_right_cancel' 31 h)
+  have weight : 11≤carry 2 0 (n/32) := by
+    have fold := mersenne_fold 12 (by decide) (n/32)
+    change carry 2 0 ((n/32)%4095)≤carry 2 0 (n/32) at fold
+    rw [←bitWeight_correct 12 _ (by have := Nat.mod_lt (n/32) (by decide : 0<4095); omega)] at fold
+    rcases mix with ⟨r5,r13⟩|⟨r5,r13⟩
+    · have hc : n/32%4095=4094 := hi 4094 (package_coordinates R _ r9 r5 r7 r13)
+      rwa [hc,show bitWeight 12 4094=11 by decide] at fold
+    · have hc : n/32%4095=4031 := hi 4031 (package_coordinates R _ r9 r5 r7 r13)
+      rwa [hc,show bitWeight 12 4031=11 by decide] at fold
+  have part : 32*(n/32)+31=n := by rw [←low,Nat.div_add_mod]
+  have supply := binary_block 5 (n/32) 31 (by decide)
+  change carry 2 0 (32*(n/32)+31)=_ at supply
+  rw [part,←bitWeight_correct 5 31 (by decide),show bitWeight 5 31=5 by decide] at supply
+  intro fail
+  have bad := fail.2
+  rw [window_mod Nat.prime_two 5 n 31 18 (by decide) (by decide) low,
+      ←lowDemand_correct Nat.prime_two 5 18 31 (by decide) (by decide),show lowDemand 2 5 18 31=16 by decide] at bad
+  omega
+
+private theorem all_seven_pass {R : ℕ} (odd : OddListed R) (pattern : LowPattern R)
+    (n : ℕ) (c : n ≡ R [MOD width18Stride]) (p : ℕ) (hp : p.Prime) (hs : p≤18) : ¬Fails p 18 n := by
+  obtain ⟨r3,r5,r7,r11,r13,r17⟩ := odd
+  have pass (p a : ℕ) (prime : p.Prime) (d : p^a∣width18Stride) (rows : List ℕ)
+      (table : enumerateRows (localAccept p a 18) 0 (p^a)=rows) (member : R%p^a∈rows) : ¬Fails p 18 n :=
+    (all_lifts_iff prime 18 a _ (Nat.mod_lt _ (pow_pos prime.pos _))).mpr
+      ((listed_iff _ _ _ prime rows table).mp member) n (c.of_dvd d)
+  have primes : ∀ i : Fin 19, i.val.Prime →
+    i.val=2 ∨ i.val=3 ∨ i.val=5 ∨ i.val=7 ∨ i.val=11 ∨ i.val=13 ∨ i.val=17 := by decide
+  rcases primes ⟨p,by omega⟩ hp with e|e|e|e|e|e|e <;> change p=_ at e <;> subst p
+  · exact binary_pattern_pass c pattern
+  · exact pass 3 8 hp (by decide) _ rows3_exact r3
+  · exact pass 5 3 hp (by decide) _ rows5_exact r5
+  · exact pass 7 2 hp (by decide) _ rows7_exact r7
+  · exact pass 11 2 hp (by decide) _ rows11_exact r11
+  · exact pass 13 2 hp (by decide) _ rows13_exact r13
+  · exact pass 17 2 hp (by decide) _ rows17_exact r17
+
+private theorem pattern_iff (R : ℕ) :
+    ProtectedTranslation width18Stride R ↔ OddListed R ∧ LowPattern R := by
+  constructor
+  · intro h
+    have listed := odd_rows_necessary R h
+    exact ⟨listed,pattern_necessary h listed⟩
+  · rintro ⟨listed,pattern⟩
+    exact ⟨0,fun n _ c p hp hs => all_seven_pass listed pattern n c p hp hs⟩
+
+/-! ### A Chinese remainder count in one full period -/
+
+private structure PeriodicRows where
+  modulus : ℕ
+  positive : 0 < modulus
+  rows : Finset ℕ
+  bounded : rows ⊆ Finset.range modulus
+
+private def rowPass (A : PeriodicRows) (r : ℕ) : Prop := r%A.modulus∈A.rows
+
+private def mergeRows (A B : PeriodicRows) : PeriodicRows where
+  modulus := A.modulus*B.modulus
+  positive := Nat.mul_pos A.positive B.positive
+  rows := (Finset.range (A.modulus*B.modulus)).filter
+    (fun r => r%A.modulus∈A.rows ∧ r%B.modulus∈B.rows)
+  bounded := Finset.filter_subset _ _
+
+private theorem merge_pass (A B : PeriodicRows) (r : ℕ) :
+    rowPass (mergeRows A B) r ↔ rowPass A r ∧ rowPass B r := by
+  simp only [rowPass,mergeRows,Finset.mem_filter,Finset.mem_range,
+    Nat.mod_lt r (Nat.mul_pos A.positive B.positive), true_and,
+    Nat.mod_mod_of_dvd r (dvd_mul_right A.modulus B.modulus),
+    Nat.mod_mod_of_dvd r (dvd_mul_left B.modulus A.modulus)]
+
+private theorem merge_card (A B : PeriodicRows) (cop : A.modulus.Coprime B.modulus) :
+    (mergeRows A B).rows.card=A.rows.card*B.rows.card := by
+  rw [← Finset.card_product]
+  apply Finset.card_bij (fun r _ => (r%A.modulus,r%B.modulus))
+  · intro r hr
+    exact Finset.mem_product.mpr (Finset.mem_filter.mp hr).2
+  · intro r hr s hs eq
+    have same : r%(A.modulus*B.modulus)=s%(A.modulus*B.modulus) :=
+      (Nat.modEq_and_modEq_iff_modEq_mul cop).mp ⟨congrArg Prod.fst eq,congrArg Prod.snd eq⟩
+    rwa [Nat.mod_eq_of_lt (Finset.mem_range.mp (Finset.mem_filter.mp hr).1),
+      Nat.mod_eq_of_lt (Finset.mem_range.mp (Finset.mem_filter.mp hs).1)] at same
+  · rintro ⟨u,v⟩ mem
+    obtain ⟨hu,hv⟩ := Finset.mem_product.mp mem
+    let z := Nat.chineseRemainder cop u v
+    have left : z.val%A.modulus=u :=
+      (show z.val%A.modulus=u%A.modulus from z.property.1).trans
+        (Nat.mod_eq_of_lt (Finset.mem_range.mp (A.bounded hu)))
+    have right : z.val%B.modulus=v :=
+      (show z.val%B.modulus=v%B.modulus from z.property.2).trans
+        (Nat.mod_eq_of_lt (Finset.mem_range.mp (B.bounded hv)))
+    refine ⟨z.val,Finset.mem_filter.mpr ⟨Finset.mem_range.mpr
+      (Nat.chineseRemainder_lt_mul cop u v A.positive.ne' B.positive.ne'),?_⟩,Prod.ext left right⟩
+    rw [left,right]
+    exact ⟨hu,hv⟩
+
+private def cell (m d k : ℕ) (hm : 0<m) (L : List ℕ) : PeriodicRows where
+  modulus := m
+  positive := hm
+  rows := L.toFinset.filter (fun r => r<m ∧ r%d=k)
+  bounded := fun _ h => Finset.mem_range.mpr (Finset.mem_filter.mp h).2.1
+
+private theorem cell_pass (m d k r : ℕ) (hm : 0<m) (L : List ℕ) (hd : d∣m) :
+    rowPass (cell m d k hm L) r ↔ r%m∈L ∧ r%d=k := by
+  simp only [rowPass,cell,Finset.mem_filter,List.mem_toFinset,Nat.mod_lt r hm,
+    true_and,Nat.mod_mod_of_dvd r hd]
+
+private def box (a b : ℕ) : PeriodicRows :=
+  mergeRows (cell 32 1 0 (by decide) [31])
+    (mergeRows (cell 6561 9 8 (by decide) rows3)
+    (mergeRows (cell 125 5 a (by decide) rows5)
+    (mergeRows (cell 49 7 6 (by decide) rows7)
+    (mergeRows (cell 121 1 0 (by decide) rows11)
+    (mergeRows (cell 169 13 b (by decide) rows13) (cell 289 1 0 (by decide) rows17))))))
+
+private theorem box_pass (a b R : ℕ) : rowPass (box a b) R ↔
+    OddListed R ∧ R%32=31 ∧ R%9=8 ∧ R%7=6 ∧ R%5=a ∧ R%13=b := by
+  simp (disch := decide) only [box,merge_pass,cell_pass,List.mem_singleton,Nat.mod_one,and_true,OddListed]
+  tauto
+
+private theorem box_mem (a b R : ℕ) : R∈(box a b).rows ↔ R<width18Stride ∧ rowPass (box a b) R := by
+  have modulus : (box a b).modulus=width18Stride := by
+    simp only [box,mergeRows,cell,width18Stride]
+  constructor
+  · intro h
+    have small := Finset.mem_range.mp ((box a b).bounded h)
+    exact ⟨modulus ▸ small,by simpa only [rowPass,Nat.mod_eq_of_lt small] using h⟩
+  · rintro ⟨small,pass⟩
+    have small' : R<(box a b).modulus := by rwa [modulus]
+    simpa only [rowPass,Nat.mod_eq_of_lt small'] using pass
+
+set_option maxRecDepth 8000 in
+set_option maxHeartbeats 3000000 in
+private theorem box_cards : (box 4 12).rows.card=81395712 ∧ (box 3 11).rows.card=81395712 := by
+  constructor <;> unfold box <;> repeat' rw [merge_card _ _ (by decide)]
+  all_goals decide
+
+/-- The eventually protected representatives in one period of the least positive stride. -/
+noncomputable def protectedResidues : Finset ℕ := by
+  classical
+  exact (Finset.range width18Stride).filter (ProtectedTranslation width18Stride)
+
+private theorem protected_union : protectedResidues=(box 4 12).rows ∪ (box 3 11).rows := by
+  classical
+  ext r
+  simp only [protectedResidues,Finset.mem_filter,Finset.mem_range,Finset.mem_union,
+    box_mem,box_pass,pattern_iff,LowPattern]
+  tauto
+
+private theorem boxes_disjoint : Disjoint (box 4 12).rows (box 3 11).rows := by
+  apply Finset.disjoint_left.mpr
+  intro r ha hb
+  have first := ((box_pass 4 12 r).mp ((box_mem 4 12 r).mp ha).2).2.2.2.2.1
+  have second := ((box_pass 3 11 r).mp ((box_mem 3 11 r).mp hb).2).2.2.2.2.1
+  omega
+
+/-- Exact count for a full period, allowing any threshold for protection. -/
+theorem width18_protected_count : protectedResidues.card=162791424 := by
+  rw [protected_union,Finset.card_union_of_disjoint boxes_disjoint,box_cards.1,box_cards.2]
+
+/-- Eventual protection already guarantees all seven tests at every endpoint. -/
+theorem width18_protected_everywhere (R : ℕ) : ProtectedTranslation width18Stride R ↔
+    ∀ n : ℕ, n ≡ R [MOD width18Stride] → ∀ p : ℕ, p.Prime → p≤18 → ¬Fails p 18 n := by
+  constructor
+  · intro h
+    obtain ⟨rows,pattern⟩ := (pattern_iff R).mp h
+    exact all_seven_pass rows pattern
+  · intro h
+    exact ⟨0,fun n _ => h n⟩
+
+/-- No member of a protected class is a pentagonal endpoint (24 n + 1 a square). -/
+theorem protected_no_pentagonal {R n : ℕ} (safe : ProtectedTranslation width18Stride R)
+    (c : n ≡ R [MOD width18Stride]) (x : ℕ) : 24*n+1≠x^2 := by
+  obtain ⟨_,_,_,mix⟩ := ((pattern_iff R).mp safe).2
+  have eq5 : n%5=R%5 := c.of_dvd (by decide : 5∣width18Stride)
+  have choices : n%5=3 ∨ n%5=4 := mix.elim (fun h => Or.inr (eq5.trans h.1))
+    (fun h => Or.inl (eq5.trans h.1))
+  have obstruction : ∀ a b : Fin 5, (a.val=3 ∨ a.val=4) → (24*a.val+1)%5≠b.val^2%5 := by decide
+  intro eq
+  apply obstruction ⟨n%5,Nat.mod_lt _ (by decide)⟩ ⟨x%5,Nat.mod_lt _ (by decide)⟩ choices
+  calc (24*(n%5)+1)%5 = (24*n+1)%5 := ((Nat.mod_modEq n 5).mul_left 24).add_right 1
+       _ = x^2%5 := congrArg (fun t : ℕ => t%5) eq
+       _ = (x%5)^2%5 := (Nat.mod_modEq x 5).symm.pow 2
+
+/-- A bounded test for a residue class, using six short factorial-valuation
+calculations and the two possible binary-compatible residues modulo 4095. -/
+def width18TranslationTest (R : ℕ) : Bool :=
+  decide (R%32=31 ∧ (R%4095=4094 ∨ R%4095=2078)) &&
+    localAccept 3 8 18 (R%6561) && localAccept 5 3 18 (R%125) &&
+    localAccept 7 2 18 (R%49) && localAccept 11 2 18 (R%121) &&
+    localAccept 13 2 18 (R%169) && localAccept 17 2 18 (R%289)
+
+private theorem lowPattern_iff (R : ℕ) :
+    LowPattern R ↔ R%32=31 ∧ (R%4095=4094 ∨ R%4095=2078) := by
+  constructor
+  · rintro ⟨s,r9,r7,mix⟩
+    refine ⟨s,?_⟩
+    rcases mix with ⟨r5,r13⟩|⟨r5,r13⟩
+    · exact Or.inl (package_coordinates R 4094 r9 r5 r7 r13)
+    · exact Or.inr (package_coordinates R 2078 r9 r5 r7 r13)
+  · rintro ⟨s,h|h⟩
+    · have c : R ≡ 4094 [MOD 4095] := h
+      exact ⟨s,c.of_dvd (by decide),c.of_dvd (by decide),Or.inl ⟨c.of_dvd (by decide),c.of_dvd (by decide)⟩⟩
+    · have c : R ≡ 2078 [MOD 4095] := h
+      exact ⟨s,c.of_dvd (by decide),c.of_dvd (by decide),Or.inr ⟨c.of_dvd (by decide),c.of_dvd (by decide)⟩⟩
+
+private theorem listed_accept (p a m R : ℕ) (power : p^a=m) (hp : p.Prime) (L : List ℕ)
+    (h : enumerateRows (localAccept p a 18) 0 (p^a)=L) :
+    R%m∈L ↔ localAccept p a 18 (R%m)=true := by
+  subst m
+  exact (listed_iff p a R hp L h).trans (localAccept_iff hp a 18 _ (Nat.mod_lt _ (pow_pos hp.pos _))).symm
+
+/-- The executable test captures every eventually protected class. -/
+theorem width18_translation_test_iff (R : ℕ) :
+    ProtectedTranslation width18Stride R ↔ width18TranslationTest R=true := by
+  rw [pattern_iff,lowPattern_iff]
+  simp only [OddListed,width18TranslationTest,Bool.and_eq_true_iff,decide_eq_true_eq]
+  rw [listed_accept 3 8 6561 R (by decide) (by decide) _ rows3_exact,
+    listed_accept 5 3 125 R (by decide) (by decide) _ rows5_exact,listed_accept 7 2 49 R (by decide) (by decide) _ rows7_exact,
+    listed_accept 11 2 121 R (by decide) (by decide) _ rows11_exact,listed_accept 13 2 169 R (by decide) (by decide) _ rows13_exact,
+    listed_accept 17 2 289 R (by decide) (by decide) _ rows17_exact]
+  tauto
+
+private theorem first_candidates (R : ℕ) (h : ProtectedTranslation width18Stride R) :
+    R%131040=129023 ∨ R%131040=131039 := by
+  obtain ⟨s,a|a⟩ := (lowPattern_iff R).mp ((pattern_iff R).mp h).2
+  · exact Or.inr ((Nat.modEq_and_modEq_iff_modEq_mul (by decide : Nat.Coprime 32 4095)).mp
+      (show R ≡ 131039 [MOD 32] ∧ R ≡ 131039 [MOD 4095] from ⟨s,a⟩))
+  · exact Or.inl ((Nat.modEq_and_modEq_iff_modEq_mul (by decide : Nat.Coprime 32 4095)).mp
+      (show R ≡ 129023 [MOD 32] ∧ R ≡ 129023 [MOD 4095] from ⟨s,a⟩))
+
+set_option maxRecDepth 8000 in
+set_option maxHeartbeats 3000000 in
+/-- The first protected nonnegative representative is small enough to use
+directly when testing a search implementation. -/
+theorem width18_first_protected : ProtectedTranslation width18Stride 27385343 ∧
+    ∀ R : ℕ, ProtectedTranslation width18Stride R → 27385343≤R := by
+  constructor
+  · exact (width18_translation_test_iff _).mpr (by decide)
+  · intro R h
+    by_contra! small
+    have r := first_candidates R h
+    have div := Nat.div_add_mod R 131040
+    have bound : R/131040<208 := by omega
+    have excluded : ∀ i : Fin 208,
+        width18TranslationTest (131040*i.val+129023)=false ∧
+        width18TranslationTest (131040*i.val+131039)=false := by decide
+    obtain ⟨a,b⟩ := excluded ⟨R/131040,bound⟩
+    have pass := (width18_translation_test_iff R).mp h
+    rcases r with ra|rb
+    · have eq : 131040*(R/131040)+129023=R := by omega
+      change width18TranslationTest (131040*(R/131040)+129023)=false at a
+      rw [eq] at a
+      exact Bool.noConfusion (pass.symm.trans a)
+    · have eq : 131040*(R/131040)+131039=R := by omega
+      change width18TranslationTest (131040*(R/131040)+131039)=false at b
+      rw [eq] at b
+      exact Bool.noConfusion (pass.symm.trans b)
+
+/-- The first protected endpoint still fails the valuation comparison at 103. -/
+theorem first_protected_fails_103 : Fails 103 18 27385343 := by
+  refine ⟨by decide,?_⟩
+  rw [←lowSupplyDigits_correct (by decide : Nat.Prime 103) 4 27385343 (by decide),
+    ←lowDemand_correct (by decide : Nat.Prime 103) 4 18 27385343 (by decide) (by decide)]
+  decide
 
 end Erdos396PolynomialCutoff
