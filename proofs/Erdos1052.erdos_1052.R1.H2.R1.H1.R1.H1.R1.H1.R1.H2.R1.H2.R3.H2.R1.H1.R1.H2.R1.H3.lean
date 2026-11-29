@@ -7,7 +7,8 @@ For a unitary perfect number whose only repeated odd prime is 3, write its
 dyadic exponent as a = 4t with t odd. Every prime from 3 through 79 is
 forbidden as a divisor of t. The exceptional value t = 1 contradicts
 the unitary abundance identity. In particular a is at least 332. This
-result holds for every multiplicity of 3.
+result holds for every multiplicity of 3. The sieve excludes more than 75.1 percent
+of odd multipliers in each complete period.
 
 For the specified branch with exponent 7 at 3, the ten forced simple primes
 saturate the ternary valuation of the balance. The two abundance estimates
@@ -16,8 +17,8 @@ The branch is therefore empty.
 
 The exact search and its soundness proof are adapted from the neighboring
 proof of @PastaPastaPasta, following @aroth01 and the balance and path
-estimates of @adammcarter. The initial state, proper-divisor certificates,
-search frontier and the exponent sieve are specific to this proof.
+estimates of @adammcarter. The initial state, packed proper-divisor hints,
+bounded divisor enumeration, linear candidate filter, search frontier and exponent sieve are specific to this proof.
 -/
 
 namespace OMA.Erdos1052SaturatedSeven
@@ -47,401 +48,457 @@ theorem seventeen_dvd_two_pow_add_one {m : ℕ} (hm : m % 8 = 4) : 17 ∣ 2 ^ m 
 -- Section 1. The checks, as computable functions on lists of numbers.
 
 /-- The products of the sublists of a list that are at most `N`. -/
-def subProdsLe (N : ℕ) : List ℕ → List ℕ
-  | [] => [1]
-  | c :: t => subProdsLe N t ++ ((subProdsLe N t).map (fun d => c * d)).filter (fun d => decide (d ≤ N))
-
-private def factorHint0 (v : ℕ) : ℕ :=
-  (if Nat.blt v 12031 then (if Nat.blt v 8083 then (if Nat.blt v 7519 then 59 else 73) else (if Nat.blt v 8137 then 59 else (if Nat.blt v 10921 then 79 else 67))) else (if Nat.blt v 19519 then (if Nat.blt v 15871 then 53 else (if Nat.blt v 16459 then 59 else 109)) else (if Nat.blt v 20191 then 131 else (if Nat.blt v 20221 then 61 else 73))))
-
-private def factorHint1 (v : ℕ) : ℕ :=
-  (if Nat.blt v 62431 then (if Nat.blt v 46561 then (if Nat.blt v 32761 then 79 else (if Nat.blt v 32863 then 181 else 59)) else (if Nat.blt v 54007 then 101 else (if Nat.blt v 60079 then 53 else 73))) else (if Nat.blt v 65623 then (if Nat.blt v 64681 then 149 else (if Nat.blt v 65077 then 71 else 59)) else (if Nat.blt v 75763 then 137 else (if Nat.blt v 78103 then 239 else 83))))
-
-private def factorHint2 (v : ℕ) : ℕ :=
-  (if Nat.blt v 105631 then (if Nat.blt v 104641 then (if Nat.blt v 88063 then 107 else (if Nat.blt v 96127 then 83 else 97)) else (if Nat.blt v 104647 then 269 else (if Nat.blt v 105463 then 227 else 263))) else (if Nat.blt v 141727 then (if Nat.blt v 118627 then 73 else (if Nat.blt v 129343 then 313 else 211)) else (if Nat.blt v 163831 then 239 else (if Nat.blt v 167527 then 173 else 233))))
-
-private def factorHint3 (v : ℕ) : ℕ :=
-  (if Nat.blt v 260311 then (if Nat.blt v 204661 then (if Nat.blt v 186463 then 97 else (if Nat.blt v 202903 then 199 else 331)) else (if Nat.blt v 206257 then 103 else (if Nat.blt v 220159 then 239 else 137))) else (if Nat.blt v 311671 then (if Nat.blt v 286207 then 163 else (if Nat.blt v 308257 then 503 else 281)) else (if Nat.blt v 320503 then 227 else (if Nat.blt v 353113 then 79 else 271))))
-
-private def factorHint4 (v : ℕ) : ℕ :=
-  (if Nat.blt v 474511 then (if Nat.blt v 439741 then (if Nat.blt v 418567 then 401 else 89) else (if Nat.blt v 440233 then 53 else (if Nat.blt v 470563 then 193 else 569))) else (if Nat.blt v 525823 then (if Nat.blt v 474631 then 83 else (if Nat.blt v 516601 then 521 else 359)) else (if Nat.blt v 566221 then 191 else (if Nat.blt v 616831 then 137 else 109))))
-
-private def factorHint5 (v : ℕ) : ℕ :=
-  (if Nat.blt v 733573 then (if Nat.blt v 655327 then (if Nat.blt v 654463 then 137 else (if Nat.blt v 655279 then 193 else 241)) else (if Nat.blt v 705457 then 67 else (if Nat.blt v 706567 then 197 else 73))) else (if Nat.blt v 845311 then (if Nat.blt v 825031 then 53 else (if Nat.blt v 845023 then 263 else 83)) else (if Nat.blt v 880471 then 887 else (if Nat.blt v 998911 then 71 else 967))))
-
-private def factorHint6 (v : ℕ) : ℕ :=
-  (if Nat.blt v 1135543 then (if Nat.blt v 1041247 then (if Nat.blt v 1015543 then 97 else (if Nat.blt v 1015621 then 211 else 683)) else (if Nat.blt v 1053277 then 67 else (if Nat.blt v 1133617 then 877 else 53))) else (if Nat.blt v 1294207 then (if Nat.blt v 1249663 then 101 else (if Nat.blt v 1292287 then 149 else 653)) else (if Nat.blt v 1340137 then 53 else (if Nat.blt v 1364647 then 571 else 103))))
-
-private def factorHint7 (v : ℕ) : ℕ :=
-  (if Nat.blt v 1544581 then (if Nat.blt v 1491901 then (if Nat.blt v 1413151 then 683 else (if Nat.blt v 1480123 then 223 else 97)) else (if Nat.blt v 1539907 then 73 else (if Nat.blt v 1540093 then 167 else 271))) else (if Nat.blt v 1703623 then (if Nat.blt v 1620727 then 61 else (if Nat.blt v 1690111 then 277 else 701)) else (if Nat.blt v 1721977 then 509 else (if Nat.blt v 1739263 then 197 else 1069))))
-
-private def factorHint8 (v : ℕ) : ℕ :=
-  (if Nat.blt v 2177863 then (if Nat.blt v 2031607 then (if Nat.blt v 2031583 then 97 else 1051) else (if Nat.blt v 2080513 then 587 else (if Nat.blt v 2096767 then 71 else 233))) else (if Nat.blt v 2289631 then (if Nat.blt v 2269741 then 101 else (if Nat.blt v 2289241 then 569 else 337)) else (if Nat.blt v 2483101 then 839 else (if Nat.blt v 2493181 then 769 else 1447))))
-
-private def factorHint9 (v : ℕ) : ℕ :=
-  (if Nat.blt v 3246247 then (if Nat.blt v 2983423 then (if Nat.blt v 2588197 then 317 else (if Nat.blt v 2825887 then 313 else 1129)) else (if Nat.blt v 2983807 then 53 else (if Nat.blt v 2983933 then 59 else 83))) else (if Nat.blt v 3802111 then (if Nat.blt v 3381247 then 127 else (if Nat.blt v 3517951 then 1069 else 139)) else (if Nat.blt v 4030471 then 113 else (if Nat.blt v 4063231 then 857 else 1567))))
-
-private def factorHint10 (v : ℕ) : ℕ :=
-  (if Nat.blt v 5005183 then (if Nat.blt v 4575223 then (if Nat.blt v 4164991 then 113 else (if Nat.blt v 4355641 then 181 else 137)) else (if Nat.blt v 4934497 then 89 else (if Nat.blt v 4980061 then 719 else 919))) else (if Nat.blt v 5368807 then (if Nat.blt v 5108743 then 313 else (if Nat.blt v 5109001 then 673 else 1879)) else (if Nat.blt v 5458591 then 71 else (if Nat.blt v 5593927 then 709 else 433))))
-
-private def factorHint11 (v : ℕ) : ℕ :=
-  (if Nat.blt v 6725713 then (if Nat.blt v 6482911 then (if Nat.blt v 5967607 then 2099 else (if Nat.blt v 6159631 then 463 else 1607)) else (if Nat.blt v 6492901 then 73 else (if Nat.blt v 6600151 then 61 else 89))) else (if Nat.blt v 6887911 then (if Nat.blt v 6760063 then 877 else (if Nat.blt v 6814903 then 191 else 953)) else (if Nat.blt v 7473187 then 107 else (if Nat.blt v 7529023 then 619 else 1193))))
-
-private def factorHint12 (v : ℕ) : ℕ :=
-  (if Nat.blt v 9078967 then (if Nat.blt v 8387551 then (if Nat.blt v 8059927 then 59 else 151) else (if Nat.blt v 8412343 then 137 else (if Nat.blt v 9069901 then 353 else 89))) else (if Nat.blt v 9932407 then (if Nat.blt v 9156991 then 463 else (if Nat.blt v 9929407 then 647 else 131)) else (if Nat.blt v 10256383 then 109 else (if Nat.blt v 10287103 then 59 else 83))))
-
-private def factorHint13 (v : ℕ) : ℕ :=
-  (if Nat.blt v 12984997 then (if Nat.blt v 11187871 then (if Nat.blt v 10721791 then 127 else (if Nat.blt v 10917097 then 419 else 2087)) else (if Nat.blt v 11303161 then 101 else (if Nat.blt v 12965023 then 59 else 1223))) else (if Nat.blt v 13497943 then (if Nat.blt v 13200511 then 137 else (if Nat.blt v 13451587 then 181 else 59)) else (if Nat.blt v 13631461 then 101 else (if Nat.blt v 13775737 then 557 else 2099))))
-
-private def factorHint14 (v : ℕ) : ℕ :=
-  (if Nat.blt v 16775167 then (if Nat.blt v 16646143 then (if Nat.blt v 15208447 then 233 else (if Nat.blt v 16035871 then 937 else 101)) else (if Nat.blt v 16659967 then 113 else (if Nat.blt v 16775071 then 53 else 1447))) else (if Nat.blt v 19858807 then (if Nat.blt v 16777087 then 1531 else (if Nat.blt v 17421793 then 71 else 101)) else (if Nat.blt v 19920247 then 199 else (if Nat.blt v 19991263 then 89 else 2617))))
-
-private def factorHint15 (v : ℕ) : ℕ :=
-  (if Nat.blt v 21442207 then (if Nat.blt v 20503423 then (if Nat.blt v 20352511 then 151 else (if Nat.blt v 20436007 then 283 else 59)) else (if Nat.blt v 20503543 then 79 else (if Nat.blt v 20510263 then 2357 else 239))) else (if Nat.blt v 25930111 then (if Nat.blt v 22610047 then 911 else (if Nat.blt v 24608767 then 1423 else 89)) else (if Nat.blt v 26400607 then 73 else (if Nat.blt v 26685283 then 1123 else 751))))
-
-private def factorHint16 (v : ℕ) : ℕ :=
-  (if Nat.blt v 27262897 then (if Nat.blt v 27000703 then (if Nat.blt v 26968063 then 229 else 643) else (if Nat.blt v 27259543 then 157 else (if Nat.blt v 27259621 then 53 else 4007))) else (if Nat.blt v 28141951 then (if Nat.blt v 27552991 then 59 else (if Nat.blt v 27828223 then 397 else 3049)) else (if Nat.blt v 30414847 then 331 else (if Nat.blt v 30416863 then 1483 else 1277))))
-
-private def factorHint17 (v : ℕ) : ℕ :=
-  (if Nat.blt v 33318037 then (if Nat.blt v 33112063 then (if Nat.blt v 31913983 then 577 else (if Nat.blt v 33062023 then 139 else 877)) else (if Nat.blt v 33208507 then 3299 else (if Nat.blt v 33288223 then 1289 else 887))) else (if Nat.blt v 34844791 then (if Nat.blt v 33550207 then 709 else (if Nat.blt v 33646573 then 761 else 53)) else (if Nat.blt v 34845133 then 1699 else (if Nat.blt v 36231751 then 263 else 5927))))
-
-private def factorHint18 (v : ℕ) : ℕ :=
-  (if Nat.blt v 39890911 then (if Nat.blt v 36627967 then (if Nat.blt v 36336031 then 199 else (if Nat.blt v 36627901 then 103 else 3259)) else (if Nat.blt v 36634111 then 59 else (if Nat.blt v 38776477 then 439 else 4919))) else (if Nat.blt v 45088423 then (if Nat.blt v 42950461 then 313 else (if Nat.blt v 43660801 then 1109 else 887)) else (if Nat.blt v 46873663 then 1213 else (if Nat.blt v 47742223 then 277 else 107))))
-
-private def factorHint19 (v : ℕ) : ℕ :=
-  (if Nat.blt v 51939991 then (if Nat.blt v 49283071 then (if Nat.blt v 48938653 then 269 else (if Nat.blt v 49276867 then 61 else 607)) else (if Nat.blt v 51860191 then 3659 else (if Nat.blt v 51939967 then 103 else 191))) else (if Nat.blt v 53726521 then (if Nat.blt v 52802047 then 139 else (if Nat.blt v 53338981 then 97 else 691)) else (if Nat.blt v 53797327 then 59 else (if Nat.blt v 53805727 then 127 else 601))))
-
-private def factorHint20 (v : ℕ) : ℕ :=
-  (if Nat.blt v 61427581 then (if Nat.blt v 56273677 then (if Nat.blt v 55102951 then 211 else 1213) else (if Nat.blt v 60742783 then 71 else (if Nat.blt v 60752863 then 197 else 73))) else (if Nat.blt v 64987063 then (if Nat.blt v 64138453 then 1063 else (if Nat.blt v 64487551 then 1283 else 167)) else (if Nat.blt v 66576193 then 53 else (if Nat.blt v 66636127 then 61 else 71))))
-
-private def factorHint21 (v : ℕ) : ℕ :=
-  (if Nat.blt v 72672031 then (if Nat.blt v 67096573 then (if Nat.blt v 66636517 then 6571 else (if Nat.blt v 66639871 then 73 else 8059)) else (if Nat.blt v 72559231 then 397 else (if Nat.blt v 72631807 then 71 else 167))) else (if Nat.blt v 79459327 then (if Nat.blt v 78855967 then 179 else (if Nat.blt v 79435231 then 137 else 6067)) else (if Nat.blt v 79786183 then 2411 else (if Nat.blt v 80070301 then 241 else 2999))))
-
-private def factorHint22 (v : ℕ) : ℕ :=
-  (if Nat.blt v 89456701 then (if Nat.blt v 82829311 then (if Nat.blt v 81745063 then 61 else (if Nat.blt v 82826917 then 61 else 4813)) else (if Nat.blt v 87325087 then 463 else (if Nat.blt v 87326461 then 1801 else 673))) else (if Nat.blt v 90177277 then (if Nat.blt v 89456767 then 7951 else (if Nat.blt v 90166441 then 1033 else 2137)) else (if Nat.blt v 90440191 then 113 else (if Nat.blt v 93622663 then 373 else 79))))
-
-private def factorHint23 (v : ℕ) : ℕ :=
-  (if Nat.blt v 106033957 then (if Nat.blt v 98565391 then (if Nat.blt v 98548063 then 2731 else (if Nat.blt v 98553547 then 127 else 167)) else (if Nat.blt v 103879807 then 487 else (if Nat.blt v 104779063 then 1373 else 3989))) else (if Nat.blt v 107611423 then (if Nat.blt v 107517763 then 5897 else (if Nat.blt v 107594467 then 1439 else 2243)) else (if Nat.blt v 108167167 then 239 else (if Nat.blt v 110205817 then 709 else 251))))
-
-private def factorHint24 (v : ℕ) : ℕ :=
-  (if Nat.blt v 129972223 then (if Nat.blt v 127663153 then (if Nat.blt v 119571007 then 127 else 73) else (if Nat.blt v 128286943 then 349 else (if Nat.blt v 128287231 then 1787 else 79))) else (if Nat.blt v 133168897 then (if Nat.blt v 129989623 then 373 else (if Nat.blt v 132424003 then 2239 else 10271)) else (if Nat.blt v 133272151 then 109 else (if Nat.blt v 134193151 then 1021 else 1381))))
-
-private def factorHint25 (v : ℕ) : ℕ :=
-  (if Nat.blt v 145367143 then (if Nat.blt v 145092097 then (if Nat.blt v 134610943 then 229 else (if Nat.blt v 134809357 then 337 else 127)) else (if Nat.blt v 145341367 then 6229 else (if Nat.blt v 145366993 then 59 else 89))) else (if Nat.blt v 159563773 then (if Nat.blt v 155106001 then 7057 else (if Nat.blt v 159351757 then 83 else 487)) else (if Nat.blt v 162755071 then 8233 else (if Nat.blt v 165675007 then 3539 else 173))))
-
-private def factorHint26 (v : ℕ) : ℕ :=
-  (if Nat.blt v 180332023 then (if Nat.blt v 178913311 then (if Nat.blt v 171506497 then 61 else (if Nat.blt v 171537577 then 211 else 11779)) else (if Nat.blt v 178913341 then 59 else (if Nat.blt v 178913407 then 617 else 89))) else (if Nat.blt v 190896703 then (if Nat.blt v 180880927 then 53 else (if Nat.blt v 187214161 then 4463 else 12437)) else (if Nat.blt v 190899523 then 647 else (if Nat.blt v 190904173 then 409 else 967))))
-
-private def factorHint27 (v : ℕ) : ℕ :=
-  (if Nat.blt v 207759967 then (if Nat.blt v 197706493 then (if Nat.blt v 195744847 then 12107 else (if Nat.blt v 197131723 then 53 else 83)) else (if Nat.blt v 205443871 then 5657 else (if Nat.blt v 207440767 then 6043 else 113))) else (if Nat.blt v 215188747 then (if Nat.blt v 211208191 then 79 else (if Nat.blt v 211755391 then 83 else 1931)) else (if Nat.blt v 215222911 then 1093 else (if Nat.blt v 215744383 then 9001 else 101))))
-
-private def factorHint28 (v : ℕ) : ℕ :=
-  (if Nat.blt v 220413097 then (if Nat.blt v 218076973 then (if Nat.blt v 218063863 then 73 else (if Nat.blt v 218076871 then 2503 else 1307)) else (if Nat.blt v 218077183 then 3229 else (if Nat.blt v 220373137 then 14639 else 71))) else (if Nat.blt v 241025023 then (if Nat.blt v 221132551 then 5281 else (if Nat.blt v 222585343 then 109 else 5437)) else (if Nat.blt v 245710327 then 293 else (if Nat.blt v 256521487 then 1697 else 4211))))
-
-private def factorHint29 (v : ℕ) : ℕ :=
-  (if Nat.blt v 264896167 then (if Nat.blt v 262914991 then (if Nat.blt v 257913631 then 53 else (if Nat.blt v 259948543 then 167 else 67)) else (if Nat.blt v 264381877 then 2791 else (if Nat.blt v 264848383 then 157 else 113))) else (if Nat.blt v 266559487 then (if Nat.blt v 266337541 then 193 else (if Nat.blt v 266544511 then 131 else 191)) else (if Nat.blt v 278757991 then 661 else (if Nat.blt v 290526721 then 149 else 107))))
-
-private def factorHint30 (v : ℕ) : ℕ :=
-  (if Nat.blt v 319860733 then (if Nat.blt v 317740831 then (if Nat.blt v 290733733 then 61 else (if Nat.blt v 290734183 then 13229 else 509)) else (if Nat.blt v 319127551 then 16747 else (if Nat.blt v 319860223 then 3691 else 421))) else (if Nat.blt v 325491601 then (if Nat.blt v 320300863 then 151 else (if Nat.blt v 323747653 then 1601 else 107)) else (if Nat.blt v 325493821 then 89 else (if Nat.blt v 325493887 then 281 else 353))))
-
-private def factorHint31 (v : ℕ) : ℕ :=
-  (if Nat.blt v 349347133 then (if Nat.blt v 335044663 then (if Nat.blt v 328056823 then 5639 else (if Nat.blt v 331307671 then 307 else 97)) else (if Nat.blt v 349242391 then 9497 else (if Nat.blt v 349305343 then 67 else 131))) else (if Nat.blt v 374989123 then (if Nat.blt v 349349887 then 167 else (if Nat.blt v 360710143 then 191 else 139)) else (if Nat.blt v 381799423 then 4373 else (if Nat.blt v 381844543 then 109 else 251))))
-
-private def factorHint32 (v : ℕ) : ℕ :=
-  (if Nat.blt v 394216447 then (if Nat.blt v 391489507 then (if Nat.blt v 391184383 then 61 else 8819) else (if Nat.blt v 391489591 then 103 else (if Nat.blt v 394216441 then 571 else 1543))) else (if Nat.blt v 414900223 then (if Nat.blt v 394264063 then 311 else (if Nat.blt v 394827463 then 367 else 431)) else (if Nat.blt v 415519231 then 61 else (if Nat.blt v 422415967 then 1069 else 83))))
-
-private def factorHint33 (v : ℕ) : ℕ :=
-  (if Nat.blt v 436153951 then (if Nat.blt v 432668671 then (if Nat.blt v 431980543 then 4651 else (if Nat.blt v 432599473 then 71 else 20231)) else (if Nat.blt v 432746911 then 191 else (if Nat.blt v 436127743 then 79 else 409))) else (if Nat.blt v 481833343 then (if Nat.blt v 440826367 then 277 else (if Nat.blt v 481830463 then 18367 else 1471)) else (if Nat.blt v 486669823 then 83 else (if Nat.blt v 512906551 then 199 else 83))))
-
-private def factorHint34 (v : ℕ) : ℕ :=
-  (if Nat.blt v 536803327 then (if Nat.blt v 519833623 then (if Nat.blt v 513042631 then 6827 else (if Nat.blt v 515834881 then 8623 else 421)) else (if Nat.blt v 525558133 then 269 else (if Nat.blt v 528927463 then 1399 else 1231))) else (if Nat.blt v 581365471 then (if Nat.blt v 536870911 then 5197 else (if Nat.blt v 581053951 then 233 else 7523)) else (if Nat.blt v 581468263 then 3947 else (if Nat.blt v 585522463 then 223 else 14447))))
-
-private def factorHint35 (v : ℕ) : ℕ :=
-  (if Nat.blt v 635674111 then (if Nat.blt v 620414287 then (if Nat.blt v 586047487 then 653 else (if Nat.blt v 609381151 then 3361 else 73)) else (if Nat.blt v 620423647 then 7523 else (if Nat.blt v 633522247 then 10223 else 853))) else (if Nat.blt v 650987521 then (if Nat.blt v 637407031 then 1033 else (if Nat.blt v 647495311 then 59 else 113)) else (if Nat.blt v 656392063 then 101 else (if Nat.blt v 656406697 then 7583 else 5279))))
-
-private def factorHint36 (v : ℕ) : ℕ :=
-  (if Nat.blt v 721332223 then (if Nat.blt v 686194687 then (if Nat.blt v 671055871 then 73 else 181) else (if Nat.blt v 715653247 then 7127 else (if Nat.blt v 716023807 then 10333 else 179))) else (if Nat.blt v 723521401 then (if Nat.blt v 721414783 then 113 else (if Nat.blt v 721418911 then 167 else 487)) else (if Nat.blt v 757633231 then 179 else (if Nat.blt v 757887223 then 18713 else 173))))
-
-private def factorHint37 (v : ℕ) : ℕ :=
-  (if Nat.blt v 788384767 then (if Nat.blt v 782979391 then (if Nat.blt v 763714981 then 239 else (if Nat.blt v 763875583 then 17341 else 2389)) else (if Nat.blt v 787349503 then 2351 else (if Nat.blt v 787480423 then 53 else 103))) else (if Nat.blt v 789656173 then (if Nat.blt v 788432143 then 2521 else (if Nat.blt v 788529151 then 103 else 1171)) else (if Nat.blt v 821775391 then 179 else (if Nat.blt v 829763071 then 1129 else 53))))
-
-private def factorHint38 (v : ℕ) : ℕ :=
-  (if Nat.blt v 844832767 then (if Nat.blt v 838232257 then (if Nat.blt v 831039871 then 25307 else (if Nat.blt v 837931057 then 109 else 22349)) else (if Nat.blt v 844831831 then 151 else (if Nat.blt v 844831927 then 193 else 16301))) else (if Nat.blt v 863855623 then (if Nat.blt v 860754991 then 89 else (if Nat.blt v 860756683 then 8147 else 103)) else (if Nat.blt v 865178893 then 181 else (if Nat.blt v 872303743 then 1019 else 271))))
-
-private def factorHint39 (v : ℕ) : ℕ :=
-  (if Nat.blt v 956186047 then (if Nat.blt v 881652703 then (if Nat.blt v 872412733 then 229 else (if Nat.blt v 872415223 then 157 else 547)) else (if Nat.blt v 900378847 then 61 else (if Nat.blt v 956138041 then 197 else 727))) else (if Nat.blt v 1026215263 then (if Nat.blt v 1025814841 then 73 else (if Nat.blt v 1026207211 then 53 else 541)) else (if Nat.blt v 1031654527 then 113 else (if Nat.blt v 1031669767 then 1993 else 24337))))
-
-private def factorHint40 (v : ℕ) : ℕ :=
-  (if Nat.blt v 1062663127 then (if Nat.blt v 1057494721 then (if Nat.blt v 1051115707 then 79 else 577) else (if Nat.blt v 1057808671 then 293 else (if Nat.blt v 1058000893 then 2531 else 53))) else (if Nat.blt v 1066184191 then (if Nat.blt v 1062672067 then 61 else (if Nat.blt v 1066042717 then 1181 else 157)) else (if Nat.blt v 1066237951 then 11657 else (if Nat.blt v 1073545183 then 131 else 1483))))
-
-private def factorHint41 (v : ℕ) : ℕ :=
-  (if Nat.blt v 1172093311 then (if Nat.blt v 1162937221 then (if Nat.blt v 1115044351 then 8941 else (if Nat.blt v 1162541767 then 67 else 307)) else (if Nat.blt v 1162937473 then 151 else (if Nat.blt v 1172092927 then 6143 else 14173))) else (if Nat.blt v 1172307967 then (if Nat.blt v 1172094463 then 2731 else (if Nat.blt v 1172307943 then 397 else 61)) else (if Nat.blt v 1240847191 then 829 else (if Nat.blt v 1240848031 then 71 else 53))))
-
-private def factorHint42 (v : ℕ) : ℕ :=
-  (if Nat.blt v 1294992031 then (if Nat.blt v 1279442917 then (if Nat.blt v 1270803103 then 2111 else (if Nat.blt v 1270963711 then 7207 else 5861)) else (if Nat.blt v 1281196123 then 7699 else (if Nat.blt v 1281358207 then 10459 else 401))) else (if Nat.blt v 1302040447 then (if Nat.blt v 1294992121 then 14533 else (if Nat.blt v 1301975263 then 59 else 53)) else (if Nat.blt v 1307838463 then 227 else (if Nat.blt v 1307904511 then 7351 else 557))))
-
-private def factorHint43 (v : ℕ) : ℕ :=
-  (if Nat.blt v 1397223391 then (if Nat.blt v 1325396263 then (if Nat.blt v 1325389633 then 12227 else (if Nat.blt v 1325389951 then 107 else 20549)) else (if Nat.blt v 1396947553 then 71 else (if Nat.blt v 1397221303 then 53 else 59))) else (if Nat.blt v 1447067647 then (if Nat.blt v 1432011871 then 269 else (if Nat.blt v 1446802681 then 577 else 13441)) else (if Nat.blt v 1497809407 then 12979 else (if Nat.blt v 1504317193 then 7727 else 557))))
-
-private def factorHint44 (v : ℕ) : ℕ :=
-  (if Nat.blt v 1576856767 then (if Nat.blt v 1574506783 then (if Nat.blt v 1527196543 then 67 else (if Nat.blt v 1553331763 then 257 else 59)) else (if Nat.blt v 1574672767 then 4603 else (if Nat.blt v 1574960887 then 997 else 7607))) else (if Nat.blt v 1579312381 then (if Nat.blt v 1576865767 then 103 else (if Nat.blt v 1579312351 then 71 else 2267)) else (if Nat.blt v 1581638143 then 389 else (if Nat.blt v 1643445511 then 3617 else 139))))
-
-private def factorHint45 (v : ℕ) : ℕ :=
-  (if Nat.blt v 1730357791 then (if Nat.blt v 1721511487 then (if Nat.blt v 1662079717 then 71 else (if Nat.blt v 1689665023 then 89 else 127)) else (if Nat.blt v 1721513743 then 25951 else (if Nat.blt v 1727605783 then 233 else 457))) else (if Nat.blt v 1731185767 then (if Nat.blt v 1730456821 then 11351 else (if Nat.blt v 1731185713 then 349 else 13729)) else (if Nat.blt v 1731195673 then 863 else (if Nat.blt v 1744830463 then 7529 else 229))))
-
-private def factorHint46 (v : ℕ) : ℕ :=
-  (if Nat.blt v 1927430143 then (if Nat.blt v 1800757687 then (if Nat.blt v 1763293087 then 311 else (if Nat.blt v 1763393503 then 163 else 1621)) else (if Nat.blt v 1912276213 then 1091 else (if Nat.blt v 1912276591 then 643 else 83))) else (if Nat.blt v 2052430591 then (if Nat.blt v 1946550271 then 10259 else (if Nat.blt v 2045640703 then 71 else 89)) else (if Nat.blt v 2052595711 then 229 else (if Nat.blt v 2079469663 then 733 else 6131))))
-
-private def factorHint47 (v : ℕ) : ℕ :=
-  (if Nat.blt v 2119169341 then (if Nat.blt v 2115617311 then (if Nat.blt v 2079588673 then 281 else (if Nat.blt v 2079834103 then 25463 else 4021)) else (if Nat.blt v 2115710017 then 61 else (if Nat.blt v 2118905323 then 73 else 1973))) else (if Nat.blt v 2147090431 then (if Nat.blt v 2130702367 then 61 else (if Nat.blt v 2132354431 then 61 else 71)) else (if Nat.blt v 2147213311 then 7247 else (if Nat.blt v 2230063903 then 71 else 79))))
-
-private def factorHint48 (v : ℕ) : ℕ :=
-  (if Nat.blt v 2481696127 then (if Nat.blt v 2344189951 then (if Nat.blt v 2344185847 then 149 else 167) else (if Nat.blt v 2344583167 then 199 else (if Nat.blt v 2481694591 then 11071 else 3187))) else (if Nat.blt v 2542695193 then (if Nat.blt v 2481696253 then 1373 else (if Nat.blt v 2541928447 then 353 else 59)) else (if Nat.blt v 2542696447 then 53 else (if Nat.blt v 2558417341 then 89 else 5879))))
-
-private def factorHint49 (v : ℕ) : ℕ :=
-  (if Nat.blt v 2615808991 then (if Nat.blt v 2603934847 then (if Nat.blt v 2589984223 then 9887 else (if Nat.blt v 2589984247 then 1607 else 491)) else (if Nat.blt v 2603950087 then 83 else (if Nat.blt v 2611939711 then 36451 else 49307))) else (if Nat.blt v 2744276167 then (if Nat.blt v 2615841961 then 97 else (if Nat.blt v 2650800127 then 3229 else 67)) else (if Nat.blt v 2794797727 then 71 else (if Nat.blt v 2794799101 then 59 else 641))))
-
-private def factorHint50 (v : ℕ) : ℕ :=
-  (if Nat.blt v 2995426591 then (if Nat.blt v 2862616573 then (if Nat.blt v 2862613471 then 239 else (if Nat.blt v 2862614527 then 1123 else 61)) else (if Nat.blt v 2885152681 then 11393 else (if Nat.blt v 2885675647 then 2927 else 179))) else (if Nat.blt v 3054466783 then (if Nat.blt v 3002173567 then 83 else (if Nat.blt v 3054393343 then 1609 else 257)) else (if Nat.blt v 3054778723 then 4457 else (if Nat.blt v 3055419391 then 617 else 14897))))
-
-private def factorHint51 (v : ℕ) : ℕ :=
-  (if Nat.blt v 3351914623 then (if Nat.blt v 3158624767 then (if Nat.blt v 3148821343 then 2063 else (if Nat.blt v 3154091791 then 103 else 941)) else (if Nat.blt v 3287101693 then 59 else (if Nat.blt v 3319052287 then 61 else 131))) else (if Nat.blt v 3438497407 then (if Nat.blt v 3388086271 then 2053 else (if Nat.blt v 3415713943 then 479 else 35797)) else (if Nat.blt v 3443019967 then 3593 else (if Nat.blt v 3443022787 then 659 else 5081))))
-
-private def factorHint52 (v : ℕ) : ℕ :=
-  (if Nat.blt v 3461971231 then (if Nat.blt v 3460907041 then (if Nat.blt v 3443566591 then 83 else 293) else (if Nat.blt v 3461218303 then 61 else (if Nat.blt v 3461955481 then 59 else 83))) else (if Nat.blt v 3489021847 then (if Nat.blt v 3461971993 then 137 else (if Nat.blt v 3462371281 then 41023 else 59)) else (if Nat.blt v 3489234943 then 4261 else (if Nat.blt v 3489654061 then 89 else 59))))
-
-private def factorHint53 (v : ℕ) : ℕ :=
-  (if Nat.blt v 3854640703 then (if Nat.blt v 3606269983 then (if Nat.blt v 3562005877 then 67 else (if Nat.blt v 3601515391 then 109 else 55501)) else (if Nat.blt v 3824529307 then 197 else (if Nat.blt v 3824744191 then 443 else 15241))) else (if Nat.blt v 4093509631 then (if Nat.blt v 3888183841 then 8429 else (if Nat.blt v 4084504063 then 2267 else 61)) else (if Nat.blt v 4103259367 then 149 else (if Nat.blt v 4127719423 then 61 else 283))))
-
-private def factorHint54 (v : ℕ) : ℕ :=
-  (if Nat.blt v 4238336107 then (if Nat.blt v 4204468087 then (if Nat.blt v 4159698943 then 947 else (if Nat.blt v 4204465087 then 79 else 2347)) else (if Nat.blt v 4230110047 then 2239 else (if Nat.blt v 4231234687 then 787 else 73))) else (if Nat.blt v 4264737151 then (if Nat.blt v 4238344183 then 5431 else (if Nat.blt v 4261404481 then 1259 else 3931)) else (if Nat.blt v 4264951807 then 277 else (if Nat.blt v 4294436863 then 2909 else 21407))))
-
-private def factorHint55 (v : ℕ) : ℕ :=
-  (if Nat.blt v 4687807591 then (if Nat.blt v 4306761313 then (if Nat.blt v 4294959103 then 33601 else (if Nat.blt v 4294967293 then 59 else 9241)) else (if Nat.blt v 4466839303 then 223 else (if Nat.blt v 4643790847 then 83 else 269))) else (if Nat.blt v 4963388767 then (if Nat.blt v 4688371711 then 503 else (if Nat.blt v 4688373223 then 233 else 1229)) else (if Nat.blt v 4963392061 then 277 else (if Nat.blt v 4963392127 then 32381 else 97))))
-
-private def factorHint56 (v : ℕ) : ℕ :=
-  (if Nat.blt v 5117771773 then (if Nat.blt v 5083854847 then (if Nat.blt v 5083850293 then 2521 else 1283) else (if Nat.blt v 5083856863 then 79 else (if Nat.blt v 5084776027 then 127 else 1321))) else (if Nat.blt v 5179968127 then (if Nat.blt v 5124813823 then 701 else (if Nat.blt v 5125400383 then 5749 else 36467)) else (if Nat.blt v 5179968223 then 6269 else (if Nat.blt v 5207865631 then 27827 else 59))))
-
-private def factorHint57 (v : ℕ) : ℕ :=
-  (if Nat.blt v 5497648381 then (if Nat.blt v 5301559807 then (if Nat.blt v 5207902207 then 83 else (if Nat.blt v 5249171383 then 277 else 1613)) else (if Nat.blt v 5361358861 then 331 else (if Nat.blt v 5489515621 then 101 else 947))) else (if Nat.blt v 5588893663 then (if Nat.blt v 5587878271 then 103 else (if Nat.blt v 5588885503 then 461 else 719)) else (if Nat.blt v 5589553831 then 3727 else (if Nat.blt v 5771345791 then 137 else 677))))
-
-private def factorHint58 (v : ℕ) : ℕ :=
-  (if Nat.blt v 6298795903 then (if Nat.blt v 6061061791 then (if Nat.blt v 5788270591 then 149 else (if Nat.blt v 6000067921 then 14947 else 5651)) else (if Nat.blt v 6109557823 then 5281 else (if Nat.blt v 6263796031 then 30307 else 67))) else (if Nat.blt v 6307463101 then (if Nat.blt v 6299795041 then 607 else (if Nat.blt v 6307078111 then 2381 else 59)) else (if Nat.blt v 6308225023 then 239 else (if Nat.blt v 6574203133 then 577 else 127))))
-
-private def factorHint59 (v : ℕ) : ℕ :=
-  (if Nat.blt v 6886046977 then (if Nat.blt v 6831419953 then (if Nat.blt v 6758655391 then 2927 else (if Nat.blt v 6758655487 then 229 else 23053)) else (if Nat.blt v 6832255741 then 157 else (if Nat.blt v 6877005823 then 139 else 197))) else (if Nat.blt v 6924743071 then (if Nat.blt v 6911688703 then 941 else (if Nat.blt v 6923950591 then 25097 else 3691)) else (if Nat.blt v 6978043903 then 653 else (if Nat.blt v 6979268503 then 67 else 3313))))
-
-private def factorHint60 (v : ℕ) : ℕ :=
-  (if Nat.blt v 7204338937 then (if Nat.blt v 7053565951 then (if Nat.blt v 6979308541 then 1367 else (if Nat.blt v 7053565933 then 50647 else 5233)) else (if Nat.blt v 7124025343 then 33533 else (if Nat.blt v 7203020557 then 10711 else 25601))) else (if Nat.blt v 7649104081 then (if Nat.blt v 7204339711 then 61 else (if Nat.blt v 7466909551 then 1009 else 59)) else (if Nat.blt v 7709287423 then 149 else (if Nat.blt v 7786715263 then 71 else 1583))))
-
-private def factorHint61 (v : ℕ) : ℕ :=
-  (if Nat.blt v 8319378181 then (if Nat.blt v 8253366271 then (if Nat.blt v 8207196211 then 89 else (if Nat.blt v 8210382463 then 163 else 137)) else (if Nat.blt v 8317337983 then 269 else (if Nat.blt v 8318289943 then 61 else 181))) else (if Nat.blt v 8462469247 then (if Nat.blt v 8319401983 then 101 else (if Nat.blt v 8408930143 then 353 else 113)) else (if Nat.blt v 8476688383 then 97 else (if Nat.blt v 8521264897 then 12263 else 3079))))
-
-private def factorHint62 (v : ℕ) : ℕ :=
-  (if Nat.blt v 8933674423 then (if Nat.blt v 8588869633 then (if Nat.blt v 8521777213 then 191 else (if Nat.blt v 8529477631 then 821 else 157)) else (if Nat.blt v 8589868927 then 1447 else (if Nat.blt v 8613522943 then 761 else 6217))) else (if Nat.blt v 9301847977 then (if Nat.blt v 9080302183 then 5231 else (if Nat.blt v 9286447957 then 613 else 59)) else (if Nat.blt v 9303492223 then 257 else (if Nat.blt v 9303493783 then 44617 else 193))))
-
-private def factorHint63 (v : ℕ) : ℕ :=
-  (if Nat.blt v 9926775247 then (if Nat.blt v 9376742911 then (if Nat.blt v 9303497773 then 1489 else (if Nat.blt v 9376735231 then 281 else 61)) else (if Nat.blt v 9376753663 then 78191 else (if Nat.blt v 9750093853 then 71 else 193))) else (if Nat.blt v 10170777703 then (if Nat.blt v 10165853911 then 293 else (if Nat.blt v 10167706621 then 71 else 953)) else (if Nat.blt v 10170785791 then 69779 else (if Nat.blt v 10235543551 then 67 else 59))))
-
-private def factorHint64 (v : ℕ) : ℕ :=
-  (if Nat.blt v 10415802367 then (if Nat.blt v 10250865661 then (if Nat.blt v 10250849647 then 22091 else 17713) else (if Nat.blt v 10359932017 then 10193 else (if Nat.blt v 10415739391 then 67 else 131))) else (if Nat.blt v 10497818623 then (if Nat.blt v 10447758847 then 61609 else (if Nat.blt v 10463367847 then 3169 else 131)) else (if Nat.blt v 10603200511 then 467 else (if Nat.blt v 10720774783 then 53 else 49927))))
-
-private def factorHint65 (v : ℕ) : ℕ :=
-  (if Nat.blt v 11540611063 then (if Nat.blt v 11450454013 then (if Nat.blt v 10722737023 then 96757 else (if Nat.blt v 11450453983 then 1583 else 277)) else (if Nat.blt v 11538514303 then 139 else (if Nat.blt v 11540594437 then 66697 else 59393))) else (if Nat.blt v 11576379391 then (if Nat.blt v 11541299071 then 58099 else (if Nat.blt v 11542636543 then 5647 else 5527)) else (if Nat.blt v 12122122567 then 48497 else (if Nat.blt v 12122131711 then 227 else 43487))))
-
-private def factorHint66 (v : ℕ) : ℕ :=
-  (if Nat.blt v 12614914303 then (if Nat.blt v 12517876411 then (if Nat.blt v 12220169281 then 2003 else (if Nat.blt v 12515608003 then 1297 else 1447)) else (if Nat.blt v 12527663503 then 709 else (if Nat.blt v 12614878207 then 103 else 409))) else (if Nat.blt v 12616370167 then (if Nat.blt v 12614926327 then 53 else (if Nat.blt v 12616367167 then 167 else 311)) else (if Nat.blt v 13148407807 then 139 else (if Nat.blt v 13296637951 then 463 else 18587))))
-
-private def factorHint67 (v : ℕ) : ℕ :=
-  (if Nat.blt v 13662865063 then (if Nat.blt v 13517324287 then (if Nat.blt v 13411706983 then 4903 else (if Nat.blt v 13411720183 then 26951 else 1151)) else (if Nat.blt v 13572319447 then 433 else (if Nat.blt v 13662089257 then 53 else 53))) else (if Nat.blt v 13774266367 then (if Nat.blt v 13754011561 then 97 else (if Nat.blt v 13772115967 then 173 else 163)) else (if Nat.blt v 13821689983 then 937 else (if Nat.blt v 13842338143 then 29311 else 10177))))
-
-private def factorHint68 (v : ℕ) : ℕ :=
-  (if Nat.blt v 13956087391 then (if Nat.blt v 13845291871 then (if Nat.blt v 13844611063 then 503 else 251) else (if Nat.blt v 13847884927 then 81967 else (if Nat.blt v 13849552183 then 61 else 55793))) else (if Nat.blt v 13958536183 then (if Nat.blt v 13956926461 then 109 else (if Nat.blt v 13958533471 then 569 else 269)) else (if Nat.blt v 13958617087 then 167 else (if Nat.blt v 13958643583 then 4519 else 421))))
-
-private def factorHint69 (v : ℕ) : ℕ :=
-  (if Nat.blt v 15550152703 then (if Nat.blt v 14107148287 then (if Nat.blt v 14103880831 then 1471 else (if Nat.blt v 14106443431 then 73 else 61)) else (if Nat.blt v 14248009837 then 28927 else (if Nat.blt v 15298208671 then 5273 else 523))) else (if Nat.blt v 16413037471 then (if Nat.blt v 15573384703 then 1223 else (if Nat.blt v 16337965183 then 83 else 419)) else (if Nat.blt v 16417362847 then 521 else (if Nat.blt v 16419436801 then 101 else 59))))
-
-private def factorHint70 (v : ℕ) : ℕ :=
-  (if Nat.blt v 16817854147 then (if Nat.blt v 16633660543 then (if Nat.blt v 16506472447 then 97 else (if Nat.blt v 16506714253 then 317 else 61)) else (if Nat.blt v 16634612503 then 937 else (if Nat.blt v 16817851327 then 563 else 13049))) else (if Nat.blt v 16950267007 then (if Nat.blt v 16920440191 then 61 else (if Nat.blt v 16925673031 then 643 else 71)) else (if Nat.blt v 16951242403 then 8191 else (if Nat.blt v 16977607783 then 71 else 1973))))
-
-private def factorHint71 (v : ℕ) : ℕ :=
-  (if Nat.blt v 17176690693 then (if Nat.blt v 17045517343 then (if Nat.blt v 17043505663 then 193 else (if Nat.blt v 17043554431 then 251 else 331)) else (if Nat.blt v 17045521153 then 131 else (if Nat.blt v 17058848767 then 61 else 373))) else (if Nat.blt v 17179737823 then (if Nat.blt v 17177640967 then 263 else (if Nat.blt v 17177673727 then 67 else 73)) else (if Nat.blt v 17179738111 then 59 else (if Nat.blt v 17230151431 then 61 else 31643))))
-
-private def factorHint72 (v : ℕ) : ℕ :=
-  (if Nat.blt v 20277528703 then (if Nat.blt v 18756927103 then (if Nat.blt v 18160604383 then 73999 else 509) else (if Nat.blt v 19853568247 then 79 else (if Nat.blt v 19853570047 then 593 else 67))) else (if Nat.blt v 20331834751 then (if Nat.blt v 20331691957 then 2467 else (if Nat.blt v 20331697453 then 7349 else 151)) else (if Nat.blt v 20334272323 then 179 else (if Nat.blt v 20335403233 then 12157 else 13537))))
-
-private def factorHint73 (v : ℕ) : ℕ :=
-  (if Nat.blt v 20501757823 then (if Nat.blt v 20339104111 then (if Nat.blt v 20335427071 then 32467 else (if Nat.blt v 20339088481 then 127 else 127)) else (if Nat.blt v 20471086687 then 773 else (if Nat.blt v 20501718847 then 10499 else 113171))) else (if Nat.blt v 20831462527 then (if Nat.blt v 20501757943 then 977 else (if Nat.blt v 20719873021 then 521 else 73)) else (if Nat.blt v 20832648961 then 103 else (if Nat.blt v 20995489663 then 71 else 59))))
-
-private def factorHint74 (v : ℕ) : ℕ :=
-  (if Nat.blt v 22351513087 then (if Nat.blt v 21206234173 then (if Nat.blt v 20996685823 then 193 else (if Nat.blt v 21202517383 then 421 else 359)) else (if Nat.blt v 21206340223 then 193 else (if Nat.blt v 21952820737 then 239 else 14821))) else (if Nat.blt v 22900915711 then (if Nat.blt v 22355574271 then 311 else (if Nat.blt v 22900903933 then 76123 else 27793)) else (if Nat.blt v 23078305303 then 79 else (if Nat.blt v 23152758751 then 59 else 23819))))
-
-private def factorHint75 (v : ℕ) : ℕ :=
-  (if Nat.blt v 25228304383 then (if Nat.blt v 24443322367 then (if Nat.blt v 24430688923 then 1723 else (if Nat.blt v 24435144703 then 431 else 173)) else (if Nat.blt v 25035768061 then 6709 else (if Nat.blt v 25199378431 then 149 else 59))) else (if Nat.blt v 25229852287 then (if Nat.blt v 25228312573 then 3571 else (if Nat.blt v 25229756407 then 101 else 359)) else (if Nat.blt v 25232733583 then 35159 else (if Nat.blt v 25232883223 then 709 else 8089))))
-
-private def factorHint76 (v : ℕ) : ℕ :=
-  (if Nat.blt v 27034640383 then (if Nat.blt v 26823413713 then (if Nat.blt v 26817173881 then 57241 else 131) else (if Nat.blt v 26823413863 then 110863 else (if Nat.blt v 27034621951 then 83 else 73))) else (if Nat.blt v 27695775697 then (if Nat.blt v 27325711207 then 1499 else (if Nat.blt v 27329022967 then 89 else 2713)) else (if Nat.blt v 27699130783 then 173 else (if Nat.blt v 27699183361 then 257 else 1987))))
-
-private def factorHint77 (v : ℕ) : ℕ :=
-  (if Nat.blt v 28214081317 then (if Nat.blt v 27917072383 then (if Nat.blt v 27913846783 then 73 else (if Nat.blt v 27917066917 then 283 else 173)) else (if Nat.blt v 27917234167 then 647 else (if Nat.blt v 28209130381 then 33479 else 317))) else (if Nat.blt v 28496019847 then (if Nat.blt v 28214296063 then 71 else (if Nat.blt v 28490883583 then 479 else 3037)) else (if Nat.blt v 28812123133 then 877 else (if Nat.blt v 28817358847 then 113 else 35419))))
-
-private def factorHint78 (v : ℕ) : ℕ :=
-  (if Nat.blt v 33273380863 then (if Nat.blt v 32826019327 then (if Nat.blt v 30838882303 then 2593 else (if Nat.blt v 32676031537 then 143159 else 59)) else (if Nat.blt v 33013465087 then 62723 else (if Nat.blt v 33272889343 then 229 else 59))) else (if Nat.blt v 33277607863 then (if Nat.blt v 33277512727 then 69383 else (if Nat.blt v 33277589503 then 150889 else 68699)) else (if Nat.blt v 33635708671 then 26597 else (if Nat.blt v 33635719951 then 2309 else 73))))
-
-private def factorHint79 (v : ℕ) : ℕ :=
-  (if Nat.blt v 34355412991 then (if Nat.blt v 34091033671 then (if Nat.blt v 33900549127 then 10861 else (if Nat.blt v 33906656527 then 61 else 163771)) else (if Nat.blt v 34117670911 then 74887 else (if Nat.blt v 34355281951 then 739 else 53))) else (if Nat.blt v 37145791831 then (if Nat.blt v 34359670783 then 131 else (if Nat.blt v 35336345983 then 33773 else 67)) else (if Nat.blt v 37207391911 then 107 else (if Nat.blt v 37213950463 then 1493 else 523))))
-
-private def factorHint80 (v : ℕ) : ℕ :=
-  (if Nat.blt v 40665700351 then (if Nat.blt v 39707100427 then (if Nat.blt v 37506971647 then 5779 else 79) else (if Nat.blt v 39707128063 then 139 else (if Nat.blt v 40665655297 then 151 else 467))) else (if Nat.blt v 40670825983 then (if Nat.blt v 40668545023 then 83 else (if Nat.blt v 40670806471 then 2797 else 53)) else (if Nat.blt v 40670826487 then 2447 else (if Nat.blt v 40683110527 then 67 else 53))))
-
-private def factorHint81 (v : ℕ) : ℕ :=
-  (if Nat.blt v 42405036031 then (if Nat.blt v 41852943871 then (if Nat.blt v 41439747343 then 229 else (if Nat.blt v 41662924801 then 6653 else 809)) else (if Nat.blt v 41985988423 then 977 else (if Nat.blt v 41993291551 then 30763 else 229))) else (if Nat.blt v 42890952703 then (if Nat.blt v 42407382007 then 89 else (if Nat.blt v 42412680703 then 12163 else 24371)) else (if Nat.blt v 43981187071 then 797 else (if Nat.blt v 44353783783 then 653 else 317))))
-
-private def factorHint82 (v : ℕ) : ℕ :=
-  (if Nat.blt v 46305517567 then (if Nat.blt v 45473711137 then (if Nat.blt v 44716785577 then 2729 else (if Nat.blt v 44716785661 then 89 else 53)) else (if Nat.blt v 46162509823 then 197 else (if Nat.blt v 46170533791 then 857 else 53))) else (if Nat.blt v 48870278143 then (if Nat.blt v 48488526847 then 2267 else (if Nat.blt v 48870262807 then 1607 else 853)) else (if Nat.blt v 48870293503 then 102593 else (if Nat.blt v 48880677127 then 71 else 59))))
-
-private def factorHint83 (v : ℕ) : ℕ :=
-  (if Nat.blt v 50465468671 then (if Nat.blt v 50071536127 then (if Nat.blt v 50071457893 then 2521 else (if Nat.blt v 50071535743 then 77969 else 58153)) else (if Nat.blt v 50389527073 then 79 else (if Nat.blt v 50456625133 then 4271 else 57349))) else (if Nat.blt v 52593631231 then (if Nat.blt v 50465479951 then 1051 else (if Nat.blt v 50465865727 then 53 else 190759)) else (if Nat.blt v 52932356173 then 131 else (if Nat.blt v 53104836601 then 83 else 677))))
-
-private def factorHint84 (v : ℕ) : ℕ :=
-  (if Nat.blt v 54069297133 then (if Nat.blt v 53646827173 then (if Nat.blt v 53637368023 then 33191 else 1439) else (if Nat.blt v 53646880351 then 11299 else (if Nat.blt v 54069243391 then 22291 else 73))) else (if Nat.blt v 54648357031 then (if Nat.blt v 54069297151 then 1039 else (if Nat.blt v 54289277017 then 751 else 181)) else (if Nat.blt v 55088367427 then 223 else (if Nat.blt v 55381167487 then 53 else 97))))
-
-private def factorHint85 (v : ℕ) : ℕ :=
-  (if Nat.blt v 55834574821 then (if Nat.blt v 55397942911 then (if Nat.blt v 55391287717 then 73 else (if Nat.blt v 55397931367 then 61 else 31139)) else (if Nat.blt v 55398367231 then 619 else (if Nat.blt v 55827705343 then 1039 else 53))) else (if Nat.blt v 56428527487 then (if Nat.blt v 56415501313 then 67 else (if Nat.blt v 56425422847 then 53 else 151)) else (if Nat.blt v 56428592377 then 5309 else (if Nat.blt v 59724724537 then 8501 else 461))))
-
-private def factorHint86 (v : ℕ) : ℕ :=
-  (if Nat.blt v 66025889791 then (if Nat.blt v 65657525671 then (if Nat.blt v 61666451047 then 479 else (if Nat.blt v 62189221543 then 61 else 10729)) else (if Nat.blt v 65669451391 then 709 else (if Nat.blt v 65682866173 then 59 else 86293))) else (if Nat.blt v 66555183103 then (if Nat.blt v 66026865133 then 45853 else (if Nat.blt v 66546700333 then 67 else 283)) else (if Nat.blt v 66555215743 then 317 else (if Nat.blt v 67681760767 then 67 else 97))))
-
-private def factorHint87 (v : ℕ) : ℕ :=
-  (if Nat.blt v 68710301761 then (if Nat.blt v 67801186303 then (if Nat.blt v 67712055967 then 59 else (if Nat.blt v 67801068031 then 67 else 12101)) else (if Nat.blt v 67813474303 then 191 else (if Nat.blt v 68235341407 then 2017 else 7351))) else (if Nat.blt v 74427835903 then (if Nat.blt v 68719345663 then 151 else (if Nat.blt v 72642227143 then 20897 else 7243)) else (if Nat.blt v 74427982207 then 701 else (if Nat.blt v 75000146401 then 89 else 617))))
-
-private def factorHint88 (v : ℕ) : ℕ :=
-  (if Nat.blt v 78793792663 then (if Nat.blt v 75014078437 then (if Nat.blt v 75013947391 then 18713 else 15823) else (if Nat.blt v 75017073541 then 67 else (if Nat.blt v 77131333693 then 42967 else 59123))) else (if Nat.blt v 80802644983 then (if Nat.blt v 79414201927 then 163 else (if Nat.blt v 79414220287 then 101 else 15797)) else (if Nat.blt v 81341652991 then 1013 else (if Nat.blt v 81356353927 then 2381 else 59))))
-
-private def factorHint89 (v : ℕ) : ℕ :=
-  (if Nat.blt v 83982546943 then (if Nat.blt v 83326435327 then (if Nat.blt v 82879399423 then 283 else (if Nat.blt v 83326402813 then 83 else 89)) else (if Nat.blt v 83982024703 then 104369 else (if Nat.blt v 83982516223 then 967 else 887))) else (if Nat.blt v 87827283967 then (if Nat.blt v 83986082503 then 118691 else (if Nat.blt v 83986742143 then 23561 else 9871)) else (if Nat.blt v 88707504103 then 73 else (if Nat.blt v 89405953297 then 197 else 89))))
-
-private def factorHint90 (v : ℕ) : ℕ :=
-  (if Nat.blt v 97740652543 then (if Nat.blt v 91603730431 then (if Nat.blt v 89433521791 then 137 else (if Nat.blt v 89433571327 then 1051 else 587)) else (if Nat.blt v 92324843551 then 80527 else (if Nat.blt v 92595371173 then 349 else 569))) else (if Nat.blt v 100221335551 then (if Nat.blt v 100130882287 then 62459 else (if Nat.blt v 100143202303 then 191 else 231431)) else (if Nat.blt v 100221359731 then 101 else (if Nat.blt v 100780734463 then 183523 else 137))))
-
-private def factorHint91 (v : ℕ) : ℕ :=
-  (if Nat.blt v 100930961407 then (if Nat.blt v 100919409631 then (if Nat.blt v 100918833151 then 55373 else (if Nat.blt v 100919025631 then 2477 else 211)) else (if Nat.blt v 100919410687 then 1193 else (if Nat.blt v 100930961311 then 67 else 11927))) else (if Nat.blt v 108138486271 then (if Nat.blt v 100931538943 then 109 else (if Nat.blt v 107293760677 then 79 else 25169)) else (if Nat.blt v 109302719263 then 73 else (if Nat.blt v 109302844831 then 126433 else 53))))
-
-private def factorHint92 (v : ℕ) : ℕ :=
-  (if Nat.blt v 111655411711 then (if Nat.blt v 110783102791 then (if Nat.blt v 110594883583 then 114769 else (if Nat.blt v 110782575487 then 97 else 541)) else (if Nat.blt v 110796733447 then 167 else (if Nat.blt v 110796734437 then 3181 else 193373))) else (if Nat.blt v 112830342271 then (if Nat.blt v 111668271103 then 179897 else (if Nat.blt v 111668295847 then 461 else 15217)) else (if Nat.blt v 112836521527 then 73 else (if Nat.blt v 112857055231 then 103 else 83))))
-
-private def factorHint93 (v : ℕ) : ℕ :=
-  (if Nat.blt v 130727034631 then (if Nat.blt v 123349336063 then (if Nat.blt v 122384842351 then 431 else (if Nat.blt v 123348598783 then 61 else 97)) else (if Nat.blt v 123349365823 then 701 else (if Nat.blt v 130704126151 then 127 else 67))) else (if Nat.blt v 134542882303 then (if Nat.blt v 133069284223 then 2819 else (if Nat.blt v 133092639103 then 59 else 13477)) else (if Nat.blt v 134542979071 then 2861 else (if Nat.blt v 135399317791 then 25999 else 38839))))
-
-private def factorHint94 (v : ℕ) : ℕ :=
-  (if Nat.blt v 136340240383 then (if Nat.blt v 135602196511 then (if Nat.blt v 135585819583 then 71 else (if Nat.blt v 135601338043 then 53 else 3727)) else (if Nat.blt v 135609939043 then 35839 else (if Nat.blt v 135626626111 then 6473 else 2657))) else (if Nat.blt v 137421127807 then (if Nat.blt v 136364168977 then 34883 else (if Nat.blt v 136471638781 then 569 else 7687)) else (if Nat.blt v 137421651967 then 619 else (if Nat.blt v 137421914143 then 28627 else 7817))))
-
-private def factorHint95 (v : ℕ) : ℕ :=
-  (if Nat.blt v 158828546047 then (if Nat.blt v 148805335297 then (if Nat.blt v 137438953471 then 89 else (if Nat.blt v 145284834943 then 223 else 3637)) else (if Nat.blt v 148829567647 then 1009 else (if Nat.blt v 148836887623 then 2153 else 211))) else (if Nat.blt v 163994040703 then (if Nat.blt v 162674178943 then 577 else (if Nat.blt v 162732572671 then 53 else 338993)) else (if Nat.blt v 164013850591 then 3769 else (if Nat.blt v 164014062103 then 151 else 28729))))
-
-private def factorHint96 (v : ℕ) : ℕ :=
-  (if Nat.blt v 167942724721 then (if Nat.blt v 166652866591 then (if Nat.blt v 165758984191 then 9941 else 11383) else (if Nat.blt v 166661191441 then 89 else (if Nat.blt v 167164141567 then 66089 else 727))) else (if Nat.blt v 167972160001 then (if Nat.blt v 167943545983 then 2143 else (if Nat.blt v 167963729041 then 199 else 2473)) else (if Nat.blt v 167973156193 then 709 else (if Nat.blt v 167973484543 then 1439 else 22037))))
-
-private def factorHint97 (v : ℕ) : ℕ :=
-  (if Nat.blt v 184682184703 then (if Nat.blt v 183350330677 then (if Nat.blt v 183206063101 then 5689 else (if Nat.blt v 183207264223 then 124693 else 73)) else (if Nat.blt v 184649676097 then 1327 else (if Nat.blt v 184682135167 then 99089 else 1429))) else (if Nat.blt v 195546578431 then (if Nat.blt v 195445511203 then 89 else (if Nat.blt v 195481051231 then 11057 else 38189)) else (if Nat.blt v 200261953543 then 71 else (if Nat.blt v 200286144511 then 83 else 821))))
-
-private def factorHint98 (v : ℕ) : ℕ :=
-  (if Nat.blt v 218593428127 then (if Nat.blt v 212419346431 then (if Nat.blt v 201838819327 then 443059 else (if Nat.blt v 201838821241 then 1033 else 83)) else (if Nat.blt v 216277188541 then 4517 else (if Nat.blt v 216277188607 then 61 else 2543))) else (if Nat.blt v 221485469383 then (if Nat.blt v 220353277951 then 21613 else (if Nat.blt v 220353855487 then 398771 else 5407)) else (if Nat.blt v 221565150847 then 1361 else (if Nat.blt v 221565150943 then 2423 else 76289))))
-
-private def factorHint99 (v : ℕ) : ℕ :=
-  (if Nat.blt v 238898898151 then (if Nat.blt v 225714369511 then (if Nat.blt v 223337659903 then 503 else (if Nat.blt v 225660684511 then 67 else 199)) else (if Nat.blt v 227967010597 then 97 else (if Nat.blt v 227968158751 then 6301 else 283))) else (if Nat.blt v 262677805567 then (if Nat.blt v 246710738047 then 139 else (if Nat.blt v 261407442943 then 59 else 93997)) else (if Nat.blt v 264107427967 then 23567 else (if Nat.blt v 264107428063 then 1009 else 277))))
-
-private def factorHint100 (v : ℕ) : ℕ :=
-  (if Nat.blt v 270742421503 then (if Nat.blt v 266220101821 then (if Nat.blt v 266153800063 then 13249 else 59) else (if Nat.blt v 269085765631 then 229153 else (if Nat.blt v 270727043071 then 71 else 2473))) else (if Nat.blt v 274827567103 then (if Nat.blt v 270848228863 then 274529 else (if Nat.blt v 272941366783 then 179 else 10859)) else (if Nat.blt v 274841993473 then 677 else (if Nat.blt v 274842190087 then 4507 else 347))))
-
-private def factorHint101 (v : ℕ) : ℕ :=
-  (if Nat.blt v 300056313751 then (if Nat.blt v 290569670143 then (if Nat.blt v 274877120383 then 79 else (if Nat.blt v 275683210783 then 1511 else 173)) else (if Nat.blt v 300017968951 then 13781 else (if Nat.blt v 300055789567 then 32441 else 2131))) else (if Nat.blt v 315175186663 then (if Nat.blt v 300068294167 then 5209 else (if Nat.blt v 300110833663 then 107 else 9719)) else (if Nat.blt v 317656881151 then 1283 else (if Nat.blt v 325307004817 then 719 else 2687))))
-
-private def factorHint102 (v : ℕ) : ℕ :=
-  (if Nat.blt v 335868685303 then (if Nat.blt v 327986207743 then (if Nat.blt v 325464885247 then 1993 else (if Nat.blt v 326373308167 then 89 else 515377)) else (if Nat.blt v 328025600323 then 4289 else (if Nat.blt v 333303400447 then 7963 else 140443))) else (if Nat.blt v 335946973183 then (if Nat.blt v 335929555231 then 139 else (if Nat.blt v 335946312391 then 1439 else 541)) else (if Nat.blt v 339299736703 then 587 else (if Nat.blt v 339299746783 then 103 else 71))))
-
-private def factorHint103 (v : ℕ) : ℕ :=
-  (if Nat.blt v 366414921727 then (if Nat.blt v 357624209407 then (if Nat.blt v 339301443583 then 1109 else (if Nat.blt v 339301445473 then 7703 else 103)) else (if Nat.blt v 366369931231 then 131 else (if Nat.blt v 366414659581 then 83 else 59))) else (if Nat.blt v 369364269991 then (if Nat.blt v 369299374207 then 587 else (if Nat.blt v 369320689663 then 191 else 136739)) else (if Nat.blt v 369366130687 then 487 else (if Nat.blt v 400523529151 then 59 else 73))))
-
-private def factorHint104 (v : ℕ) : ℕ :=
-  (if Nat.blt v 403677638647 then (if Nat.blt v 403675578433 then (if Nat.blt v 403675332607 then 218599 else 773) else (if Nat.blt v 403676102527 then 163 else (if Nat.blt v 403677638527 then 457 else 67))) else (if Nat.blt v 403723845247 then (if Nat.blt v 403677642727 then 1229 else (if Nat.blt v 403723838863 then 367 else 103)) else (if Nat.blt v 403723845631 then 2221 else (if Nat.blt v 429175042711 then 494341 else 2833))))
-
-private def factorHint105 (v : ℕ) : ℕ :=
-  (if Nat.blt v 443132411167 then (if Nat.blt v 443027554303 then (if Nat.blt v 432553951231 then 269597 else (if Nat.blt v 432554246143 then 2677 else 13381)) else (if Nat.blt v 443035942903 then 839 else (if Nat.blt v 443052720127 then 227 else 4229))) else (if Nat.blt v 446673183421 then (if Nat.blt v 443186937343 then 158993 else (if Nat.blt v 446621646781 then 829 else 463)) else (if Nat.blt v 446675720191 then 572879 else (if Nat.blt v 446675746303 then 199 else 239))))
-
-private def factorHint106 (v : ℕ) : ℕ :=
-  (if Nat.blt v 522908138527 then (if Nat.blt v 493397344183 then (if Nat.blt v 451428739711 then 367 else (if Nat.blt v 493394010103 then 3907 else 134219)) else (if Nat.blt v 515246435377 then 317 else (if Nat.blt v 522816504607 then 1409 else 401))) else (if Nat.blt v 528211395577 then (if Nat.blt v 522910772221 then 89 else (if Nat.blt v 525260161351 then 79 else 103)) else (if Nat.blt v 532370413621 then 113 else (if Nat.blt v 542408455867 then 23609 else 4591))))
-
-private def factorHint107 (v : ℕ) : ℕ :=
-  (if Nat.blt v 630350225803 then (if Nat.blt v 549751611391 then (if Nat.blt v 549655150591 then 181 else (if Nat.blt v 549684510853 then 18719 else 1451)) else (if Nat.blt v 595424247391 then 18583 else (if Nat.blt v 600112627711 then 97 else 15383))) else (if Nat.blt v 650650484767 then (if Nat.blt v 635314049023 then 641491 else (if Nat.blt v 635314184191 then 971 else 853)) else (if Nat.blt v 656054964031 then 1009 else (if Nat.blt v 656056254463 then 71 else 1117))))
-
-private def factorHint108 (v : ℕ) : ℕ :=
-  (if Nat.blt v 678604832767 then (if Nat.blt v 671859070417 then (if Nat.blt v 671854916167 then 13327 else (if Nat.blt v 671855673343 then 1811 else 157)) else (if Nat.blt v 671892664831 then 6317 else (if Nat.blt v 678480576511 then 709879 else 587))) else (if Nat.blt v 732736193401 then (if Nat.blt v 715161108217 then 97 else (if Nat.blt v 715468570591 then 1663 else 71)) else (if Nat.blt v 732739846081 then 257 else (if Nat.blt v 732828925951 then 109 else 53))))
-
-private def factorHint109 (v : ℕ) : ℕ :=
-  (if Nat.blt v 807352205311 then (if Nat.blt v 775815662527 then (if Nat.blt v 738594324001 then 180239 else (if Nat.blt v 738732261031 then 167 else 1543)) else (if Nat.blt v 781924204927 then 24443 else (if Nat.blt v 801145618243 then 239 else 2311))) else (if Nat.blt v 807451262977 then (if Nat.blt v 807355277023 then 2029 else (if Nat.blt v 807447498751 then 89 else 53)) else (if Nat.blt v 865108754143 then 79 else (if Nat.blt v 865108754431 then 137 else 42221))))
-
-private def factorHint110 (v : ℕ) : ℕ :=
-  (if Nat.blt v 955595592607 then (if Nat.blt v 884534135041 then (if Nat.blt v 874528659583 then 61 else (if Nat.blt v 881415421951 then 61 else 127)) else (if Nat.blt v 884689167121 then 10331 else (if Nat.blt v 902648373247 then 491 else 181))) else (if Nat.blt v 986788790083 then (if Nat.blt v 955595979487 then 137 else (if Nat.blt v 986788020223 then 2087 else 53)) else (if Nat.blt v 995206925737 then 1063 else (if Nat.blt v 1045821544447 then 2857 else 193))))
-
-private def factorHint111 (v : ℕ) : ℕ :=
-  (if Nat.blt v 1064749236223 then (if Nat.blt v 1056430874623 then (if Nat.blt v 1056429711871 then 107 else (if Nat.blt v 1056429838327 then 124447 else 53)) else (if Nat.blt v 1064740064263 then 297601 else (if Nat.blt v 1064747141911 then 2927 else 1789))) else (if Nat.blt v 1082908172287 then (if Nat.blt v 1076342434813 then 2801 else (if Nat.blt v 1076343062527 then 71 else 307)) else (if Nat.blt v 1085015588863 then 4093 else (if Nat.blt v 1090787483647 then 569 else 61))))
-
-private def factorHint112 (v : ℕ) : ℕ :=
-  (if Nat.blt v 1200225255007 then (if Nat.blt v 1099369006081 then (if Nat.blt v 1091765469181 then 163 else 131) else (if Nat.blt v 1099371118591 then 1171 else (if Nat.blt v 1099375247623 then 1423 else 61))) else (if Nat.blt v 1301701662847 then (if Nat.blt v 1292842315873 then 1061 else (if Nat.blt v 1301228285311 then 698329 else 677)) else (if Nat.blt v 1301859540991 then 12983 else (if Nat.blt v 1312102146367 then 59 else 9697))))
-
-private def factorHint113 (v : ℕ) : ℕ :=
-  (if Nat.blt v 1465648460791 then (if Nat.blt v 1357209664903 then (if Nat.blt v 1343547319423 then 89 else (if Nat.blt v 1343720751103 then 1531 else 1531)) else (if Nat.blt v 1430937138493 then 46643 else (if Nat.blt v 1465479724927 then 30689 else 5743))) else (if Nat.blt v 1477188648007 then (if Nat.blt v 1465657851871 then 275897 else (if Nat.blt v 1465659686401 then 331 else 457)) else (if Nat.blt v 1477197408781 then 257 else (if Nat.blt v 1563658001083 then 149 else 122041))))
-
-private def factorHint114 (v : ℕ) : ℕ :=
-  (if Nat.blt v 1614907702543 then (if Nat.blt v 1614710554591 then (if Nat.blt v 1612479049351 then 1531 else (if Nat.blt v 1614710546431 then 151 else 847727)) else (if Nat.blt v 1614710571007 then 109 else (if Nat.blt v 1614904623103 then 83 else 373))) else (if Nat.blt v 1730217508351 then (if Nat.blt v 1699354771327 then 61 else (if Nat.blt v 1729996400287 then 1667 else 137)) else (if Nat.blt v 1748747423473 then 71 else (if Nat.blt v 2112859676671 then 15889 else 6911))))
-
-private def factorHint115 (v : ℕ) : ℕ :=
-  (if Nat.blt v 2183530938367 then (if Nat.blt v 2169373113343 then (if Nat.blt v 2152423345987 then 523 else (if Nat.blt v 2152687661023 then 947 else 1669)) else (if Nat.blt v 2169633823471 then 109 else (if Nat.blt v 2181826703647 then 179 else 180751))) else (if Nat.blt v 2198746431487 then (if Nat.blt v 2198729132161 then 277 else (if Nat.blt v 2198740140823 then 137 else 24169)) else (if Nat.blt v 2199006478303 then 61 else (if Nat.blt v 2199023255551 then 26627 else 13367))))
-
-private def factorHint116 (v : ℕ) : ℕ :=
-  (if Nat.blt v 2687417567521 then (if Nat.blt v 2541256950277 then (if Nat.blt v 2400450510847 then 640127 else 1303) else (if Nat.blt v 2624221609957 then 151 else (if Nat.blt v 2666445865471 then 439 else 353))) else (if Nat.blt v 2838640067863 then (if Nat.blt v 2687435393281 then 67 else (if Nat.blt v 2687575752703 then 467 else 3593)) else (if Nat.blt v 2838642140161 then 1613 else (if Nat.blt v 2861874276991 then 241711 else 115067))))
-
-private def factorHint117 (v : ℕ) : ℕ :=
-  (if Nat.blt v 3229805051911 then (if Nat.blt v 2954929044127 then (if Nat.blt v 2954377296007 then 33623 else (if Nat.blt v 2954914162687 then 20509 else 59)) else (if Nat.blt v 3127696819711 then 211969 else (if Nat.blt v 3229421141887 then 53419 else 1447))) else (if Nat.blt v 3572973174271 then (if Nat.blt v 3544220432383 then 50549 else (if Nat.blt v 3545488736287 then 79 else 97)) else (if Nat.blt v 3573385467391 then 241 else (if Nat.blt v 3573405973471 then 3469 else 2557))))
-
-private def factorHint118 (v : ℕ) : ℕ :=
-  (if Nat.blt v 4398012882943 then (if Nat.blt v 4367092441087 then (if Nat.blt v 4228991927263 then 5197 else (if Nat.blt v 4305370701823 then 587 else 42323)) else (if Nat.blt v 4397476024327 then 79 else (if Nat.blt v 4397509640191 then 151 else 503))) else (if Nat.blt v 4649114722303 then (if Nat.blt v 4398012891133 then 2297 else (if Nat.blt v 4410931372543 then 4421 else 449)) else (if Nat.blt v 4763357497573 then 206251 else (if Nat.blt v 5204913141247 then 137 else 4583))))
-
-private def factorHint119 (v : ℕ) : ℕ :=
-  (if Nat.blt v 5428823127583 then (if Nat.blt v 5248439712127 then (if Nat.blt v 5240598250567 then 97 else (if Nat.blt v 5247809300863 then 2134073 else 1879)) else (if Nat.blt v 5374839008977 then 1985779 else (if Nat.blt v 5428795787263 then 311677 else 97))) else (if Nat.blt v 6458842185727 then (if Nat.blt v 5908046157823 then 1193 else (if Nat.blt v 5908789987327 then 1657 else 113)) else (if Nat.blt v 6458842216447 then 59 else (if Nat.blt v 6797419085311 then 40771 else 137))))
-
-private def factorHint120 (v : ℕ) : ℕ :=
-  (if Nat.blt v 8458043050573 then (if Nat.blt v 7145953099783 then (if Nat.blt v 7145912270821 then 2308181 else 215447) else (if Nat.blt v 7221186809887 then 2152343 else (if Nat.blt v 7222859792383 then 173 else 131))) else (if Nat.blt v 8519067613183 then (if Nat.blt v 8516905355263 then 97 else (if Nat.blt v 8517985501183 then 847129 else 103)) else (if Nat.blt v 8796093022207 then 42293 else (if Nat.blt v 9601802043391 then 431 else 277))))
-
-private def factorHint121 (v : ℕ) : ℕ :=
-  (if Nat.blt v 13841740070911 then (if Nat.blt v 11725277487103 then (if Nat.blt v 10857677324287 then 5839 else (if Nat.blt v 11725269106687 then 1001401 else 53)) else (if Nat.blt v 12899832394783 then 61 else (if Nat.blt v 12919244849143 then 13697 else 173))) else (if Nat.blt v 17589832533073 then (if Nat.blt v 14293623898111 then 661 else (if Nat.blt v 17035955285983 then 7927 else 751)) else (if Nat.blt v 17590038560767 then 958289 else (if Nat.blt v 17592152489983 then 587 else 67))))
-
-private def factorHint122 (v : ℕ) : ℕ :=
-  (if Nat.blt v 23635159949311 then (if Nat.blt v 21715354638463 then (if Nat.blt v 21499398324223 then 16381 else (if Nat.blt v 21500605988863 then 2333 else 2029)) else (if Nat.blt v 22887949402111 then 446279 else (if Nat.blt v 23450537689087 then 137 else 59))) else (if Nat.blt v 28587083739007 then (if Nat.blt v 25799664789631 then 67 else (if Nat.blt v 25799868535057 then 103651 else 83)) else (if Nat.blt v 28884545081341 then 2003 else (if Nat.blt v 31846461224701 then 61 else 167))))
-
-private def factorHint123 (v : ℕ) : ℕ :=
-  (if Nat.blt v 41639337623551 then (if Nat.blt v 35179842253183 then (if Nat.blt v 34071715039447 then 71 else (if Nat.blt v 34071910572031 then 113 else 953)) else (if Nat.blt v 35180077105153 then 349 else (if Nat.blt v 38107151833087 then 13691 else 221581))) else (if Nat.blt v 51670737731551 then (if Nat.blt v 41644589809663 then 3967 else (if Nat.blt v 43001212043263 then 281 else 109)) else (if Nat.blt v 55359884809213 then 59 else (if Nat.blt v 55366960283647 then 61 else 137))))
-
-private def factorHint124 (v : ℕ) : ℕ :=
-  (if Nat.blt v 110719769618431 then (if Nat.blt v 63154793287681 then (if Nat.blt v 57174604120063 then 5387 else (if Nat.blt v 57769090162687 then 21841 else 20981)) else (if Nat.blt v 70368188432383 then 8117 else (if Nat.blt v 86861170041343 then 73523 else 1039))) else (if Nat.blt v 135328688809183 then (if Nat.blt v 114349209235453 then 3083 else (if Nat.blt v 114349209288703 then 8652781 else 3326593)) else (if Nat.blt v 136287902173207 then 491 else (if Nat.blt v 140719503179263 then 2083 else 3623821))))
-
-private def factorHint125 (v : ℕ) : ℕ :=
-  (if Nat.blt v 228698418470911 then (if Nat.blt v 206707917584383 then (if Nat.blt v 167950183037311 then 2351 else (if Nat.blt v 171974276334103 then 293 else 83)) else (if Nat.blt v 221467841134591 then 389927 else (if Nat.blt v 228696669913087 then 683 else 283))) else (if Nat.blt v 281439006359551 then (if Nat.blt v 254771689796983 then 479 else (if Nat.blt v 272575284575743 then 14207 else 2333)) else (if Nat.blt v 330967632863743 then 5779 else (if Nat.blt v 413415835172863 then 7603 else 7052429))))
-
-private def factorHint126 (v : ℕ) : ℕ :=
-  (if Nat.blt v 726692393009311 then (if Nat.blt v 562949953421311 then (if Nat.blt v 505238346301453 then 73 else (if Nat.blt v 562944575283217 then 1741 else 251677)) else (if Nat.blt v 666233544906751 then 127 else (if Nat.blt v 687983712337951 then 1401167 else 179))) else (if Nat.blt v 914791929479167 then (if Nat.blt v 885758156947423 then 101 else (if Nat.blt v 885871364538367 then 153059 else 72089)) else (if Nat.blt v 1117975664918527 then 479 else (if Nat.blt v 1125756025438207 then 18539 else 2617067))))
-
-private def factorHint127 (v : ℕ) : ℕ :=
-  (if Nat.blt v 3307326681350143 then (if Nat.blt v 2235947065098343 then (if Nat.blt v 1829573359296511 then 61 else (if Nat.blt v 1829587348619263 then 571 else 67)) else (if Nat.blt v 2251512049827973 then 739 else (if Nat.blt v 2251795517669377 then 67 else 269))) else (if Nat.blt v 5503880196521983 then (if Nat.blt v 4041906770411647 then 449117 else (if Nat.blt v 4361204553211903 then 1393097 else 8191)) else (if Nat.blt v 7318293437186047 then 12097 else (if Nat.blt v 9007130384269183 then 61 else 25793))))
+def subProdsLe : ℕ → List ℕ → List ℕ
+  | _, [] => [1]
+  | N, c :: t => subProdsLe N t ++
+      (if c ≤ N then (subProdsLe (N / c) t).map (fun x => c * x) else [])
+termination_by structural _ l => l
+
+
+/-- Packed pages of displacement values. The lookup tables supply candidate divisors
+for the search windows. The compositeness test checks the proper-factor inequalities
+and the division remainder for every lookup. -/
+private def offsetHint (i : ℕ) : ℕ :=
+  let packed : ℕ :=
+    (if Nat.blt i 1536 then
+      (if Nat.blt i 768 then
+        (if Nat.blt i 384 then
+          (if Nat.blt i 128 then
+            0x3008080611030613001301030200030010000c000005010301010001020510040f090f010107000100021b0226020d0602000101011205090803010005120705000000050907000903042b0327000002040b0512020009020b0100012102090d0803002000010207061e0118023c0001030120040910020c0b09051000020201
+           else
+            (if Nat.blt i 256 then
+              0xf2803070b010b03000306071b0415030f042000070a0a020401000003040135042e080406130e0200020f05041c0c1110060e020106030004021c0101030d0a0b02000200000801060706000c14000508021707000200150002020b0d0711000601000006010102000a0014050004040700000a01041a0505061b0813120e08
+             else
+              0x270003001600000200000b2603120a00130102020e01130d0d000205030600041534040c02270003060906023409000402140100010101021000000000060616010600121800070b010a01000d020707020205140300010148093d1416020e0503002e00060a00050700160b00000007070202000102120401040417010b010c))
+         else
+          (if Nat.blt i 512 then
+            0x82d0a170206020100310005000902020802060105020500000200100203001a0100012f060002000b06060d00000010010d1001040c2001000806000302000f00011311051a020605101a05070301103722120000000404010109030d00030009090200030126090a003b0405090511032201000103030007051c1b02000210
+           else
+            (if Nat.blt i 640 then
+              0x11b00010b00000204030c060006070f5e00010106090300050227020805002806001f17082f0608010d020100050700070402050113011707270036180b000900021207000a010200000014000217010201060000030001050600000803020b0601030409100107000a061a040002000406070e000c0b080502010459030011
+             else
+              0x6160800050211010c0722000506010d1201040000070005020000000b0001001500000826034500000a08002c000014031a0b0e0202100014090103000403040b2c024617000204002c000402331e000208482f0407000226130102041035140d03020c04010c1008011d0000010900011b020f000102000808090102040710)))
+       else
+        (if Nat.blt i 1152 then
+          (if Nat.blt i 896 then
+            0x513000200070502120010010b00010303041e0202040003080f000200051200290708001901000c0a2f000002080219050e09001f01012503051b0504050000060c0f0501020412001003070007001f02050641130200001501060e01090501091a010b01000001010109023a003606052b401a122a02050800081a000a19
+           else
+            (if Nat.blt i 1024 then
+              0x20080030010004090b060700001b00190921010000020501042e011204220b312102010001120c0619100601090204230019152602020401010401010a000b0d00000701021700000a050000140001030005240d0d121506011e0e090116192c0400050000000101160104000101062e02040b0407022f02050b0300174d011f
+             else
+              0x213020e0111000101020215060302040002030200010c0001430344240b0102090d050d1d070e0500001800000c000311040300020102050200000707060302061b060000000345200110040007080a000302050408050b120601163300000005222d0024000e040a0901021b020a0501050203073415100406000006001703))
+         else
+          (if Nat.blt i 1280 then
+            0x5170412090c39000a0a0502031302020108001000000206170a0002050a02080800020a00050105020608191200161507040600000b5b140e10050000020201010004090004010102020c090a0402180512000b0614170207042d04030300120e4d0a000006001100090c07130c0b050519000c05090900082014040b04110c
+           else
+            (if Nat.blt i 1408 then
+              0x8060601020a02140f330100022705080003020400110705060000060005080901040d00140917060c010c190201020806040a0019170600030c020c00371b03010e00071c000404190a3c121000010000010000130b0004000a2b360412110024201a470001020700000906190f060903020304071d16002000000121330001
+             else
+              0x300020500110c390103211902030514150a06000405020201000001006406150b040f00170909000200220e0a321500042a030203310109001a030e0d00060100040b060a000201010e180d14000804001300021e04070a030001162624040108040003680316010120040001081d050d15030b000401011d09160906022506))))
+     else
+      (if Nat.blt i 2304 then
+        (if Nat.blt i 1920 then
+          (if Nat.blt i 1664 then
+            0x1230b660101000301061206070011042f0701090b17012f0511050705000e0211010816220902030c0d0600021403120c00090605280001010108040c0011000905250100030106040e1a0e11010c000900043149030300100101050c070802017e0502021b000701053b0313650c0c0e24490002001625001f040009054b05
+           else
+            (if Nat.blt i 1792 then
+              0xe1c350b096f0309180008090d050c00001f0204020011450204040f02010900000e0d020002001c0401020102010e6b01010006023f0b3e0104042f000b01001a3b01001002070f0606011001068a012811060f1b081500001500020b000c1122040003000906043504032c110005040101030202002202000200020b16040a
+             else
+              0x1022000c00050003040a050e0402010742060201010c0d060a030701041d012900290222041f00060910040d121300140d00372b14031b1200010012020001210a160d230005060b2e17030100080c1b06200408050012012c1305000b0b011600025a020004103e0329020057004c1614120c0f06050404010900040d0002))
+         else
+          (if Nat.blt i 2048 then
+            0x20402340a00034802010409010e0c010b010127010d17020017000b04011100032f271f040300002901000600090c1f010b4802114b050007000000011100052c02171d0203011c000d0005002d0a133b0c4d0f08270600511d0d2a07020003170100031000000007050a0c0017070a0002000c0e030215041e000200091727
+           else
+            (if Nat.blt i 2176 then
+              0x260300000001071504276f0a201b0b04190813190a030111540f030305001305200004040000120628150501431303010424320000010b032e0706151f39100d00060904060307050313070814052c100d0506151b000016070401003b04010208002b17090005120a0a840301170000000b13270c031e220207080005000002
+             else
+              0xd2d000825080a0a101305081c0b05430801011f0c00101c00081039051c0415160f00080007000130020c0900003601170023010103010c0106860d00420510001d0016000714030d04061e00070105031f0214070906121a440c0f140103050600000108000600011c270c0010000000010200200436000009002109020003)))
+       else
+        (if Nat.blt i 2688 then
+          (if Nat.blt i 2432 then
+            0x1d791b00090b0103140f1302000b004e36240b0513a009030003080e05000b09040b00152c00170a01000b491a0011210501000703000400014801029a0004030500034d030000031a06023113023a0a31001602082d064407001e0a0003001206431a15080b0100000d0a070c0706051e2f040d030115000000030b030c
+           else
+            (if Nat.blt i 2560 then
+              0x60e05000c0005220100043827001801002b1d0c0623001608060302011e0713000a01080401030f1901020000503e000601160113230901150d000b26080b220e0600003a30060007004609090a132b0212011a00000003191d00000301540401071f03050600001904040b01010b0b01131300082c03091005090406001101
+             else
+              0x4250c03041c0800000e0919010800080c0e06042110050b0019150001011c3f020d0400000d000907000520000204061a000d050002010506030a0102001021080135270c1b020017051200000c0503130b010f29020804090001080203040f3708080500010e1a0021000100350007291e0d05090b120700000f0f03060205))
+         else
+          (if Nat.blt i 2816 then
+            0x35024b1d060f03100e1800055d000011090a00392e170819000205000508390008020100001e47000603202f050c030020041826050e0b0a2f0c080b010e000c16030b0e07370f000d042d020420063c0c10060008050001031e050207150f30040000002703160608100328150e0d010a192101070b011414132f0802030f0e
+           else
+            (if Nat.blt i 2944 then
+              0xc003b010911011a08000d050f0c14013606050022140002071b31180eb63f093b000509631c080a004a07121513100911261100020e0f04051a00291b3d0b0000130016190300031900000c00010a2102080314110703112c0f0608000145082d0800190f05093a040b09092b01060501040400321931326a23100031001d
+             else
+              0x15460015052717093e1811000513031606093701241b070f1200060600152803040126012107001f082f03302036011a01000223211e1c37)))))
+  (packed >>> ((i % 128) * 8)) % 256
+
+/-- Candidate divisors, stored in fixed-width fields of 128-entry pages. -/
+private def divisorHint (i : ℕ) : ℕ :=
+  let packed : ℕ :=
+    (if Nat.blt i 7552 then
+      (if Nat.blt i 3712 then
+        (if Nat.blt i 1792 then
+          (if Nat.blt i 896 then
+            (if Nat.blt i 384 then
+              (if Nat.blt i 128 then
+                0x30000030000030003c700000300000d00000d00000300000300000300000300000300000000000300000000001f00000500000300000b0000050000030000050000050000000000030000070000030000050000000000030000030000050000590000000000030000050000000000030000030000000000e500023b00000500000000000300000700000300000300002500000300000d0000030022ed0000000000000000030000030006a30001cf0000030000c700000000001300010d0000000000a700000500000000002500000000000300006100000300000300000500000300000300000b00000300116f00000000000300000300000300000500000300000b00000300000000000300000700000b0000030001cd0000000000470000030000050025e100000500000000001100000000000b00000300000700000300000300000700000300000d00000300000300000d00000000000000000000000300000300003d0000000000000000000000000008bf000007000003000003
+               else
+                (if Nat.blt i 256 then
+                  0x300004300002b00000500000300006100000300000300000300001f00000000000300000000000300000d00000000000000000000000700000300000300000000000500000000000300000700000300000000000000000300000300000500000300000000000300000500000300000000000b0000030000030000030000e900000300000300000300000b00000000001700000700000000000b00000300000300000300000300000300000300000500000300000300000300000300000000000500000700010d00000b00000500000b0000030000000000110000030001fd00000500000300000300000300004900000d00000300002b00000000000000000000002b00000300000300000300000700000000000300000300000300001700000300000300000300000300000300000700000300000300491900006d00000300000d00000700000300000300000300000300000300000700002f000003000007000005000003000053000005000007000011000029000005000003000003
+                 else
+                  0x3000003000005000000001aab00000500000300000300000300000300006100000500000000000500000300000300000300002500000000000300000300000500000000000700000700000300000000006100000000000000000000000300002500000300000000002f0000030000000000000000000000000000030000070000050000030000070000000000030000070000050000000000030019ab00028d0000000000031e4cf3001aff0000490000070000050000000000000000030000030000030003c700000300000d000007000000000003000003000000000017000003000005000000000000000003000003000005000003000005000003000000000007000003000000000003000000000003000005000005000000000000000003000003007eb900000300024b000003000007000005000003000005000003000003000005000005000003000000000005000003000000000000000000000003000029000003000003000000000000000000000003000003000013000003))
+             else
+              (if Nat.blt i 640 then
+                (if Nat.blt i 512 then
+                  0x8300000300000000000300000700000000000300000300000300000000000d00000000000000000300000000001300000000000000000300000300000300000300000300002b00000300000700001100000b00000000000000000300001300000300000500000300000500000500000000000000000300000700000300000300000300000500000300000500000300000000001d000005000000000000000000041d1d000003000000000005000000001a3500000000001f00000700000000000000000500453100000700000000000000000300001300000300000000000700000000000300000300000300000300000000000000000300000000000000000000000500001700000500000300000000000700001100000500003500003b00001100000000000000000300003b00000300000300000500000300000300000300000000000000000300000000000300000000000000000500000d000003000003000000000017000005000003000053000003000000000007000003
+                 else
+                  0x5bf0000000000030000170000030000030000030000000000030001f700000000000500002b00000000000300000500000300001d00000000000700000300000300000700000000000500001300000300000300000000000000000000000700003b00694700000000001700000300000b00000000000700000300000300000300000300000d00000000000d0025f700000300000300000b00000300000500000300000300002900000300000300000500000300001d00000300000b00133700000300000b00000300000500001d00000300000700001300000500000500000500000000000500000300000300000300000700000000000300000000000500000300000700000300000b0000030000001541c90000030003a90000000000050000050000650000030005fb00000300000300000300016100000500000000003b000007000003000003000000000000000000000059000007000007000003000003000000000003000003000000000000000003000000000000000003000003)
+               else
+                (if Nat.blt i 768 then
+                  0x8b00000300000300000300000300000300000300001100000300000300000300083f00000300000300000500009500000300000500000700000300000300000700010700000300000300000300000300000300000500000300000500000300000300000300000500000300000700000000000000000300001100000000000000000000000300000300000700000b00000300d84d00000000000700000000000700268f0000000000030000000000000000030000000000250000030000030000000000000000050000050000030000050000050000000000030000000000050000030000070000000000000000000000000000050000000000030000000000050000030000030003ad00000500000500000300000500000500000000002900000000000000004300000500000000000000000700000000000000000000000700000000000300000300000500000d0000030000030000000000030000030001f7000000000000000005000003000005000000000003000007000003000003
+                 else
+                  0xf5b00000000000300000300001d000000000003001cb5000000000269000000000000000003000000000000000000000000000000000000000003000005000000001e1700000300001300000000000000000000000000000300000000000000001f00000300000700000300000708bdcf00000300000500000500052f00003b0000e500000300000300000500002900000300000d00000300000000000000000300000300000d00000500003500000300001f00000300000000000700000000000300000300000300023900000000000000000300000000000000000300002b0000000000000000030000000000030000030000000000030000000000000000000000030000000000030000000000030000000000000000b500000000000000000300000300000000000300000300000300000700000300000300006d000003000bdd00000d0000030000350000000000030000000000b3000000000000000003000003000003000107000003000003000017000000000003000003)))
+           else
+            (if Nat.blt i 1280 then
+              (if Nat.blt i 1024 then
+                0x3000003000003000003000035000e0900000300000300000300000000000000000000000000000000000000000300000300003500000300000500000300000300000000000500000000000300000700000000003b0000c50000130000030000030000a700000300009500000300000d000003000003000003000007000003000003000005000003000005000000000003000017000029000003001e1300000000000300000000000500000700000000000000000500014b00000d0000000000000000030002c500000300000300000500000000000300000300000000000300023900000300000300000500000300000300000000000300000000000300000000000500000500000300000000000000000300000000000300000500000000000300000000000000000300003500000300058f00003b00000300000700000700000000000b000003000003000007000000000011000003000007000000000000000000000007000059000003000000000000000000000000000007003481
+               else
+                (if Nat.blt i 1152 then
+                  0x2900000000004300000300000b00000300000000000300003b00000700001f00000700000300008900000700000000000300000000000300000300000500042700001100000500000300000300000300000000000300001100000000000300000700004f00000300000000012500000000000000000000000300000000000300001100000000000300000700001d00000500000000000500000300083300000000000b00000300000000000300000000000500000300000500000500000500000300000b00000b00000700000000001f000000000000013a8f00000000000000000300000000001f0000030000030000f100006100000500000000000000000d000003000003000003000000000000000000000003000007000000000043000000000003000007000003000000000003000003010f0700000300000700000d00561500006100000300000300000300000300000300000500000300001300008b0000030000000000030002c500000300000300001100000d000095000003
+                 else
+                  0x300000500000000000500000300000500008300000300024100000300000300000500000300000300000300000300000500000700023900000300000300000500000300000b00028700000700000500000300000300000300000300000300000300000300000300000300000500000300000000000300000000000300006b0000030000030000030000070000030000000000050000110000070000030000110062db00000300001100000700000000000000000000000300000300001100000b00000000000300000300001100000000000000000000000000000000025f00000000000300000000000000004f00000700001f00000300000000000300000000000300000300000000000300000300000700012500000000000300000300004300000b0000030000000000050007d300000500000000000500000d001f0f0001990000050000000000070000030000250000070000030000000000070000030000050000110006bb00000000000000000300000000000d000000000005))
+             else
+              (if Nat.blt i 1536 then
+                (if Nat.blt i 1408 then
+                  0xb00000500001300000300001f00000300059500000700055d00000300000300003d00000700000300000500000300000300000300000300006d00008300000300012500000300001f00000300002500000300000300000300007f00000500000300000500000300007f000005000000000003000043000003000029000005000003000005000003000005000005000035000003000000000011005e690000110020290000f100000500000300000300001100000500000b00000000001d0000170000030000030000030004bd00000b00000500000300000300016100000700000000000300000304306100022d00000700000300000000000000000500000300000300000b00000300000000000000000300000300000300000300034700000300000000000b000bb700000300000700000500000300000300000d00000300000300000300000500000000000000000300001300001f00000300000000000000000300000000001d000003001fb5000003000003000003000003000003
+                 else
+                  0x700000700000700000300000300000000000300000300000500000500002b00000300000300003b0000030003e50000050000130000070000030000070000030007b500000300000300000500002500003d000003000003000000000003000003008a5b0000030000000000000000030000030000030000030000030000000000130000030000030002b300000000000000000300000300000300000b00000300000300000500000000000300000300000300000300000300000300000500000300000300000309c9d300000300003b00000500000300000300000300000000000000000500000000680300000300000000000300000500000000000300000300002b00000500001300000300000000000300000300000300000000000300000000000300062f0000000000ef00000700290300000500006500000300001100000b0000030017f300000300000300001100000b0097b700000300000700000b00011500000300000300000300000b000007000007000013000007000007)
+               else
+                (if Nat.blt i 1664 then
+                  0x300013300000000000500000000004300000000000300000300000b0000000000030000030000250000050000030000000000030000000002ab00000300000300000300000000000000000300000300049300000000000000000700000300000300000d0000030000000000030000070000070001150000030000000000030002d70000000000030000050000030000050000030000000000030000000000050000030000050000030000050000050000050000000000030000050000050000530000050000030000030000030009d900000700000300000300001700000300000300000300000300002b00375d00000300000300000300000000000300000000000500000d00000300001100000300000300000300000500001100000500000700001100000300000500000000000000000300000300000300000300000300009d00000300000300000b00000000000300003d00000000000300000b00000000000000001d000000000000000000000000000000000005000003000003
+                 else
+                  0x300000300000000029500000300000300000300000500002500000700000300000000000300000300000300000000000300000300000300000300000300000500000700000b00000500000700000300000b00001100000500000300001700000300000300000000001700000300000300d0ab00000300000b000003000003000003000003000003000003000000000f4300000300000000000000000000004700000300000300000300000000000000000000000300001300000000000300000300000000000000000000000d00000000000b00000300000000000500001d00169300001700001100000300001f00000300000300078b0089570000710000000000000000030000050000130000000000030000030000030000000000c100000300000000000d00002f000003000000000005000000008bff00000300001100000300000000000000000000000000000000000000000300000300000000000b00000300000000000000000300000300000500000700003b000005000005))))
+         else
+          (if Nat.blt i 2688 then
+            (if Nat.blt i 2176 then
+              (if Nat.blt i 1920 then
+                0x30000050000030000030001af0000070000000000000001eb00000000000300001300000300001f00000300000500000000059f0000030005fb00000000000300000700000000000000000032c28100000000000300000500000300000500000000000300000000000700000000000700000000000300000000000300000000000000000000000700000000000500002900000000000000000300000000000300000300000700000500000000000500000000000000000300016700000300000300000000000300000500000000026b00024b00000300000000002900000300000300000000000300000300000000000300703900000300000300000700000300000300000300003d0005a7000000000003000003000007000c9d000005002fe700000300001d0000030000a70000050000050000030083410000030000070000030000030029d7000003000067000003000003000003000003000003000003000005000005000007000003000005000013000003000005000003000003
+               else
+                (if Nat.blt i 2048 then
+                  0xd00000000000000000300000000000000000000006700000300000000000300000300000500003d0325ab0000030000030000030000ad00000300000300000500000300000500000300000300006100000300000000000000000000000300000500000500000d000003000003000003000a990000030000030008db00006500002b00000300000700000500000300003d00002f00000000000b000000000000000000000003000000000013000ae700000700002f0000050000000000030002bd00000500000500000700000000000000000300000300008b000003000185000003000000000e8f00004300000300003b0000030003f500000b0000000000050000030000030000050000000000030000000000030000000001150000050082fd00000500000300000000000300000300000300000300000300000300000500000300000503618d00001300051b00000000000000000300000d00000000000300000300000500000300000300000b00004f000000000003000013000007
+                 else
+                  0x300000300000000000500000300000300002f00000300000700000000000300000300000300000500000000000500000300000300000300000300000000000000000500000500000b00000300000000000000001300000000000300065500000300000300000300000000001300000500000300000d00000d00000000000700000500000000000d00000300000300002f0004cd00000500000000064d00000700005900000b00000300000300000500000500000700000000000d00000300000000000500000000001700000300000500000000000300000300000300011500046300000000028d00000000000300003500000000000000000300000000001d00000000000300018d00000000000300000d0000030000950000030000000000000000000000050000000000000000130000000000000000000000000000000000030000000000000000000000000000000000000000050000030000170000050000030000000000a3000003000003000005000000000003000005000000))
+             else
+              (if Nat.blt i 2432 then
+                (if Nat.blt i 2304 then
+                  0x30000030000050000000000110000030000050000030000000000030000030000000000030000030000000000030000c500000300000000000300000300005300000500000000000500000300000b00000300000700000500000b0038c500000300000300000300000b00000300000300000300000300000300000300000500000500000500000500000300000300000300001300000300000700000500000700000300000300000300000000000300000b0000030000000000030000050000050000050000030000070000050000000000000000030000030000030000030000030000050000050000030000050000030000030000030000000000070000000000000000490000000000070000110000050000030000030000030000130000430000000000530000070000030000030000050005a700000000000300000000000500000300003b00000000000300000000000500001100000300001f00002500004900000000000b000000000000000003000005000000000000000000
+                 else
+                  0x30000050005fb00000300000b00000000000300050300000b00000b00002f00000500000300000000000000000700000b00000000000300000300000000004300000000000000000000000300000000000700000300000000000700000300002900003d00000000000b0000000000530000070000000001cf00e005000003000000000000000003000003000003000003000007000000000000000005000003000003000000000005000000000003000013000003000005000003000003000003000335000003000003000000000007000003000000000003000000000003000003000003000003000005000000000003000000000005008e730000000000050000e900000300000300000500000000007100000300000700003d000003000011000003000003000000000003000e6b00000500000300001700000500000500000300000300000300000500000300000300000300000300000500000300000300009500000500000500000000000300000000000000000500000300001d)
+               else
+                (if Nat.blt i 2560 then
+                  0x300000300000700000300000300000000004f0000000000050008db00064d00000000000300000000000700000b00000b00046900001700000500000500000300000500000300000000002900000300000b0000030000070000030000000000050000050000030000e500000500000500000500000300000300000500000300000500001d00000300000300000000094d00000b00000000000b0000000000070000030000050000000000050000030000000002950000000000000000000000000000030000000000000000070000030000030000050000000000030000000000050000000000000000030000030000030000000000000000890000000000030000050000070000130000030004eb00000700002500000300000b00000300010f0000000000070000000000000000000000000000050001010000050000030000050000030000030000b500000b00000300000000000000000300007f00000300000300040f000003000000000003000000000005000007000003000007
+                 else
+                  0x290000000000830000070000000000030000030000000000000000000000050000030001b100000700000300000300000000000300000300000700000000000300000300000000000500000000000300000500000300000300000700000300000b0000030000050000030000030000030016750000070000110000070000c70000030000050000050000030000050004fd0000000000050000070000030000030000030000000000030000050000050000000000030000c100000000000500000000000500000000000300000500000500000300008900000d00000b000000048a8100000300000300000000000000000000000000000000000000000000000300000d000000000003000003000003000003000007000003000003000003000000000003000011000000000000000003000005000007000003000003000003000003000000000000000003000005000003000003000003000000000047000000000003001537000003000000000000000000000000000000000003)))
+           else
+            (if Nat.blt i 3200 then
+              (if Nat.blt i 2944 then
+                (if Nat.blt i 2816 then
+                  0x300000000000000000000000500000300000500000000000300000300000300000000000000000000000300000000000500000300000300000500000000000300000000000000000700000300000000000300000000000000000000000700000000000000000700658f00001100000b00000300000300000300005300000000000300000300000300000000000700000300000700000b00000500002f000000000000006fd30000000000050000050000050000000000030000000000050000000000050000030000000000030000030000030000030000030000050000000000070000030000030000030000030000030000030000050000430000030000000021350000030000050000030000670000030000030000fb00009700000000001f00002900000300185500000000000000000300000000000000000300000300000300000300000300001300067f00000300000300000000000000001700000500000300000000000300000300000300007100000500000b000003000003
+                 else
+                  0x5000000000003000017000003002e9700000300000500000500000300000300000300000300000000000500000300000500000500000000000000000500000000000300000300000300000500000000000500000500000000003d000000000005001d6900000300000300000300000300000300000300000300000300000000000300000300000500000300000300000300000500000300000300000300000000000000002f000005000003000003000059000003000003001ef700000300000300000500000500000b00000300000000000300000300001300000300000000000300000d00000500000000000300000300000500000500000500000700000300000300000300000300000700001100000500042d00010d00000300000000000b00000300000300000300000000000300000700001300001700000b00000300000300000500000500000500042500003b00000000000300004700000000000300000300000000000300000000000b000003000000000003000011000000)
+               else
+                (if Nat.blt i 3072 then
+                  0x500000300000300000000000d00000000004700001700000000000300001300000300000500002b00000300000300000500000300000300000700000300004f000005000003000003000003000003000003000000000017000003000005000003000003000003000003000003000005000003000007000000000003000003000083000003000007001cb70000000000e300000000000300000000000300000300000000000300000300000500b63300000300000300001f0000050003550000000000000000050000000000050000000000030000000000000000030000030000000000000000030000000000000000000000030000030000030000070000430000030000070003a900000500000500000500000300000300000500000300000000000000000500000300002500000300000300002f00000300000700000300000000000300000300000300000000000700013d0000030000000000030000030006fb0000030000030000030000ef00000300000300000300000b000007
+                 else
+                  0x70216230000030000030000030000030000050000000000030000050070ff00002b0000030000050000050000030000000000030000000000290000e500000b00000300000300000b00000000000500000000000300000300000500000000000000000300000300000000000000000300000000000300000300000300000500000300002b00000700000300000500000d0000030000050000030000030000030016cf00000300000700001700000d0000050000c700000300000000000300000000000300000300000000000500000000000b00000000000d00003b00000300003d000a6100000000000300000000001f0000030000050000000000030000030000030000030000000000006b9c8d00000000000300000500000300000000000300000000000300000000000000000000000300000b0000030000030000030000bf00000000007f0000000000000000030000110000ef00000300001300000700000b000003000003000003000005000003000003000000000000000000))
+             else
+              (if Nat.blt i 3456 then
+                (if Nat.blt i 3328 then
+                  0x500000300000000000300000300000000000300000300000300000300000500000300001300000000001f00000700011900000700000b00003b0000050000030000070000490000030000030000030000030000030000610000030000030000030000030000030000000000170000000000c700001100000300000300000300000300574d00000300000000000300000000000500000300000300000300000500008b00000300000000000300000300000300000300000300000000000000000300000500000300000500002900000300000d00000300000501309100000300000500000700000300000300000000000300000300000301b10f00000000000500003500000300000300000300000000000300000300000300000300000300000300000300000300001100000300000500000300000300000300000000000b0000050000e5000003000003000000000000000003000000000000000000000000000003000000000003000003000007000017000003000269000000000000
+                 else
+                  0x1100000000000500000300000000000000000000000500000000000000000d00000700000000000000000300000d00000000000000000300000000000300000300002500000300000700000b00000000000700000000000000000300000500000000000500000000000000000000000300000000000000000700000300000300000000000000000300000500000b00000700000000001300000000000000000000000300000000000000000500000300000002f35d00000300000500000000000700000b0000070000fb00000000003500000000002b00000000000500000500000300000500000000000300000000000300000500000300000300000300000d00000300000500003b000007000000000000000000000003000003000000006401000000000000000003000017000007000013000003000000000013010489000005000000003b8900000300000300000500000300018d00000000000000000300000000000300015d00000500000500000300000000001d000003000007)
+               else
+                (if Nat.blt i 3584 then
+                  0x500001100002900000300001100000300000700006100001f00000300000d00000b0000000000000000050000030000000000030000030000110051a10000050000000000030030950000030000030000e9000007000003000000000000000007000000000003000003001e890000110000030000000000000000000000030000050000000000c100000300000700000500000300000300000500000700000300000b00000000000000000300000000006700001f00000300002f00000300000000000500000300055d00000300000300000000000000000000000300000500000500766300000300000300019100000700000500002500000500000300000300000300000000000000005300000300000500008b0004c7000003000017000003000003000003000000000000000000000011000005000007002b3f0000000000050000070000030000250007ed000003000003000003000003000000000000000000000003000000000000000005000000000003000003000003000003
+                 else
+                  0x300000300000d0000030000030000000001fd00000000000300000300000300000b0001af00000300000700002b0000050000000000030000000000000000000000000000030000c10000050000000000000000030000030000000000030000df0000030000030000030000070000000000030000030000030009a300000500000300001300000300000500000000000300000300000300000500001100000300000500000300000300000300000000001100000700000300000000000300000300000500000300000000000000000300000700e2f300000000000300000300000300000300000500000300000300000300000700000002beb9000003000c7300000b00000000000000001300001d00002900000000000700000300000300000000000300000300002900000300000500000300000b00a7d700000700000000000000000700000500000300000300000300000300000300000000000000000300000b000013000000000005000005000017000000000011000003000287)))))
+       else
+        (if Nat.blt i 5632 then
+          (if Nat.blt i 4608 then
+            (if Nat.blt i 4096 then
+              (if Nat.blt i 3840 then
+                0x30000000000030000070000030000030000030000000000000000030035d50000470000000000470003b900000500003b00000300000b00000300000d00000500000300003b00000000000300000300000300000b00000b00000b00000000000000000b000011000000000005000000000003000003000000000000000000000000000005000000000000000003000003000000000007001e2f00000000000000000300000300000700000000021d00000000000500000000000000000000000300000000000000000300000300003b00001f00003d0000050000000000050000000000030003fb00000000000300000700000000000000068300000000001100000000000500001300001100000300000b00000300000700000500000000000300001700000d0000030000070000970000050000000000030000000000030000030000030000030000050028130000030000030000d300000300000300000500000500000b000005000017000003000003000003000003000000000003
+               else
+                (if Nat.blt i 3968 then
+                  0x300000300000000386f0000030000030002ef0000070001f70000000000030000070000030000030000110000030000030000000000000000030000030000030000030000030000000000000001d30000000000250000050000610000030000050000110000b300000300000500000500000700000500000500000000003500000500000300000500000500000000000300000300000300000300002500000300000300000b00000000000300000000000000000000000000000700000300000000000000000000000000000000000000000300000000000300000500285b00000500000500000300000500000300000000000300000700000000000b00000000098f00000300002b00000000000300000000001700000300006d0000030000030000030000050000030000050000000000030013d900000700001d00000000000300000300000000000300000500000300000300006700000500000000000000000000000300000300000300000000001d000005000065000003
+                 else
+                  0xc500035900005900001d00151f0000030000030000110000000000030000030000000000030002d700000300000300000300000300000300000700000000000300000700000300000000000000000300000000001d00000700005300000300000000000000000500001700000500000500000300000500000b000003000003000003002fc300000500000300000300000500000500000300000300000b00000500001700122b000003000003000005000c6d00000500000300000000000300000b00000000000300001100000500000300000000000300000300000000000300000000000000000500000700000300004900000000000300000300000300000300000d00000500000300000500000500000000009500000700000300004700000700000300000300000500000500000000002b0000030003b900000300001700000700000300000300000300008300001f001e0700000700000300000700000000000000000300001100001100000300001100000300033d0000030000ef))
+             else
+              (if Nat.blt i 4352 then
+                (if Nat.blt i 4224 then
+                  0x300000300000500000300001f000097000000000d2100000300000300000500000300000500000500000300000b00000300000500000000000500000000000000000300000300000000000000000000000000000500000300000500000000491f00000000000000003b00000000000300000000000b00000000000000000300000500000300001f00000000000500000300000000000000000500000300000000000700000300000300000300000300000300000300000000000000000300000500000000000300000000000300000000000500000000000300000300000500000300000300001300000000000500000300000000000300000000000300000300000300000300000500000300000300000000000500000000000300000000000000000000000300007f00000500b31d00000b00008300001f00000300001f00000d000003000003000af1000000000000003db5000025000003000003000003000003001073000003000003000003000007000003000003000003000003
+                 else
+                  0x300001d00000500000b00000300000300000300000300000300000b00000500000300000500004f00000300000300003d00000000000300000300028d00000000000300000300000300000000000000000300000300000500000300000000000000000300000b00000300002b00000500000000000300000000000300000300000300000300000500000000000300000000000300000300000300000300000700000d0000030035810000030005d10000e30000030000000000050000000000000000030000000000030000000000030000000000030000030000130000000006cd00000000001300000000000000000300000300001300000b00000000000000000500000300000300000000000700000000000700000000014b00000300000000000000000000001100036d000003000017000003000013000000000000000003000000000007000000003dcf0000070000050000050000050000470000030000000000030000030000030000030000d30000030000000000e5000003)
+               else
+                (if Nat.blt i 4480 then
+                  0x300000300000300000300000300001300000300000700000b0000030000070000000000250000000000030000110001df00000300000500000500000300000d00026b00000500000300000500000500000000000300000000002b00000b0000490000000000830000000000030000030000030000000000030000070000030000000000030000030000130000030000290001b10000000000a700031d00000500000000000300000000000700000500000500000500000000000300000300000300000300000300000300035f0000000000030000070000030000030000030000000003ad15614f00004900003500000300000d0000890000030000000000110000030000030000050000170000030000030000c700000300000300000300000500000000000300000000000300000300000300080f00002f00000500000000000000000300000700006700000300000300000500000500000300009d00001700000700000300000300000000000000000300000300000d
+                 else
+                  0x1d00000300241900000300000500000300000300000300004700000300002500000700000300000b000005000025000003000003000007000003000000000003000003000003000003000000000003000000000000000000000000001db300000300000500000000000000000300000d0000030000000000000000030000030000030000030000000000000000050000000000030000050000050000000000030000030000070000030000030000000000000000030001070000030000030000000000df00000000000500000000000d000003000b1100002900001100000300000000000500000500000700000300002900000000000300000700051100000000000d00000500000b00000300000300000300000000003b00000300000300001f00e6f300ae4900000700000000000000000300000300000300036d00000300000b00000500000700000300000000000500004900000300011500000000013900000000021d000007000007000005000003000003000003000065000003)))
+           else
+            (if Nat.blt i 5120 then
+              (if Nat.blt i 4864 then
+                (if Nat.blt i 4736 then
+                  0x1100000000000300001300000500000027eeeb00000300000000055700000300001300000000000000000d00000700000500000000000300000000000300000300000b00000700000000000000000300000300000300000700000000000500000300000500000300000000000300000000004f0000030000070000030000590000000000000000030000000000030000050000000000030043bd00000000000300000300161900000000002900000300000000000000000000001700000300000000000000000300000700001300000000001d00000300000300000300000500000000000000000700000300000500000700000300000300000300000300001d00000500000300000500000300000300000000000000000000000000000000000000000500000000000000000300000000000300000b00000500001d00000000014b000000000005000003000003000005000000000003000000000005000007000005000003000000000005000005000003000005000003
+                 else
+                  0x300000700000000000000000300003b00001d00000500059f00000000000300000300000300000000001300000300000500000500002f0000050000030000030000df0000030000030000050000000000030000030001a500000000000300000500000000000500000300000000000300000500000300000300000000001700000000000000000300000700009d00000500001d0009d90000030000030000a30000000000030000030000030000030000000000000000030000000000110000030003b300000500001d0000030000030000030000050000030000000000030000030000000000490000070000030000000000030001d30008590000030000030004cf00000300000300000300002500000000000300000300000300025100000500000b0000070000050000050000000000c100000300000300000b0000030000000000000000000000000000030001670000030000050000030000000000030000000002c5000003000003000003000043000000000000000000)
+               else
+                (if Nat.blt i 4992 then
+                  0x30000000000070000030000030000030000030001a300000000001300000300000500187d0000030000030000000000030000070001df0000030000000000000000050000030000000009fd0000000000050000000000030000050000000000000000110000030000070000030032b700000300111500000000000300004900000500000500003d00000300000000000300000000000300000300000500000300000300000500000700000300000300000500000300006d00002b00000000000300000300000300000300000300012500000300001100000b00090500000300000300000000000000000000000300000300000000000300000b00000300000000000300000300016f00000b00000300000000000000000000000300000300000000000500000300000300000500000500000000006d00000700000500000000001f0000070000070000170000030000030000bf000003000000000005000003000005000003000017000005000000000000000005000000000000000000
+                 else
+                  0x300000500001f0000070000030000030000000000000000050000b500000300000300000500000300000300002900000300000b0000070000030000030000030000e900000300000300000300000300000300001d0000070000030001e700000500000500000300000300000300000500000300000300000300000300000300000300002900000300000000000300000300000500000500000000000500000700000500000700000000000700000300000300000500013d00000300004f00000300000000000000000700000500000000001700000300000301c17b00000500000300000000000d0000030001cf00000500000300000b0000070000ad00001300000700000300000000000000000500008900000700000500001700000500000300000300000000000300000300000000000300001f00000300000300000300000300000300000500004700000000000000000300000300000300000000000500000300000300000000001100000000000000000300000300000b000003))
+             else
+              (if Nat.blt i 5376 then
+                (if Nat.blt i 5248 then
+                  0x30000050000030000030000000005e7000003000005000003000003000003010c5b0000030000030000030000050000050000000000000000030000170000030000030000030000050000030000030000ef00000300000700000000000300000300000700000000000300000000000300000300000000000500000500000300000000000000000300000300000300000300000500000000001300000000000300000000000000000000000700000300000500000000000300000700000300000700000000000000005901c0510000070000000000030000000000030000030000000011e70000000000030000290000030000050000110000830000030000000000030000000000030000000000950000070000050000000000050001750000000000470009a900000b00000300000000000300000300001100000300000700000300000300000300000300000300000300000000002500000000000500000300011b000000000007000003000003000003000005000005000003000003
+                 else
+                  0x300000300016100000700000700000700000300000300002500000300000300000000000500000300000000003d0000000000030000030000030000000000b3000003000000033c0100000700000000000300000000000000000000000000000b000003000000000005000003000003000007000013000000000119000000000003000003000007000007000005000005000003078b0500000500000300000300000500001f00000300000000000000000000000300003d00000300000000000000000500000000000000000300000000000500000300000300000300000700003500000300000000009d00000000000000000500000000000300001100000000000000000300001700000500000500000300000300000300000700000300000500001700000300000300001700000300000300000300000300000300000300000500000000001f00000300000300001d00000300003d00000000000000000300000b00001d00000500000300000300049d000003005c0900006d000007)
+               else
+                (if Nat.blt i 5504 then
+                  0x300000300000500000000000300000300000300000300000000002900000500000300000300000300002500000300000500000000000300000300000300001700000000000000000300000300000000000000015d007ed300000500000300000d0009070000000000030000070000070000030000000000000000bf00000300006d00000500000300000500009d00000b0001af0016e500000700000500000d00000300000500000300000700000300008900000500000500000700000300000500000500000300000300006500000300000300000300000000000b00000500000300006700000300000300000700000301cfa30000000000050000000000030000290000030000050000000000030000ef00000000000000000000005900000000000000000000010d00003d00000500061f00000000000000000500000d00000000000000000000000000000000000300001700000300000300000500e329000005000003000017000003000011000003000003000003000000000003
+                 else
+                  0x500000000000300000500000300000700003d00d9f100001700007100000300000500000500001100000300000500000300000d00001d00000000c5d700000700000300000300000000000000000500000300000300000300000300000000000300000300000700000300000300000300000300000300000300000500000300000300000500000700000500000500000000000000000300000700000300000500000300000300000000000000000500000d0000030000000000e500000300000300000000000300000300000700000000000300000000000700000500000500000300000000000300000300005900000500000300000d00000300000300000300000500000300000000000500038f00000300000b00000300000300000300000300000300000000000000000300000500000300000000000b0000000000030000000000000000030004c700000300000300000300000300000700000500000300000500000300000b00000501402f000003000003000c07000000000003))))
+         else
+          (if Nat.blt i 6528 then
+            (if Nat.blt i 6016 then
+              (if Nat.blt i 5760 then
+                0x300000d00001300000500000b00000500004f00000300050900001100000500000300000300000300006500000500000000000000000500000000000000000000000300000000000300000300000300000300000000000300004700000300000300000700000300000300006100000000000300000b00005300000000000d00000b00000300000300000300000000000300001700000700000700000700000300001700000500000300000500000300000700000b0000000000030000030000030000050000030000050000710000290000070000030000000000000000030005fb0000000000030000000000030000030000ef0032b30435b906c2b300000500000500000500000300000000000700000700000300000500000500000300000300000300000300000500000b00002b00000b000000000003000003000003000a7f0000030000030000290000030000030000bf0000170000030000050000d3012a01000003000005022f3700001700000000000300013d000005000005
+               else
+                (if Nat.blt i 5888 then
+                  0x500005900000000000000000500000300000300000500000000003d0000050002bd00001700001300000b00000000000000000300000000000300000300000700000700000300000300000700000300007100000700000300000b00000300000300000700000000000300000300000500000000000300000000001700000000000500000000000000000300000300000300000000000000003500000500000300000000000000000300000000000000016100000300000000000000000000000300000300000300000500000300000000000000000300000300000300000000000000000000000300000500000300000300000000000000000000000300000300000000000300000d0000070000000000030000000000050000000000030000030000050000030007e100000b00000500000300000d00004900000300000000000000000500000500000d000003000003000000000005000000000005000007000003000000000005000000000000000000000000000003000005000003
+                 else
+                  0x1700000000000300000000000000000300000000000500000300000300000300000300000000000500000000000000000001ba1300032900000000000300000300000500000700000300000300000000000300000300000500000700000300000500003d00000300000000003d00000500000300000300000b00000000000300000500000500000300000700000300000000000000000500075700062f00000500000300000300000300000300000500000d00000300000500001d00000500000500000300000500000d00000300000500000300001100000300000300000300001300029300000300000700005900000300000000000300000000000000008300000300000700000700000000000300000300000700000500000300091d0000000000030000030055510000030000000001e700000000000000000700000000000300000500000500000000000000000500000500000b00000000000000000500002500000000000000000b000003000283000003000005000007000000))
+             else
+              (if Nat.blt i 6272 then
+                (if Nat.blt i 6144 then
+                  0x130000050001150000030000000001370000070000050000df00000300000300000300000300000300000700000300000300000500003500011b0000070000050000050000670000050000130000030000030008db00000300000300015100000300000300001700000700000700000300060700000d00000000002b00000300000300005900000300000300000d00000500000300000500000300000b00000300057700000700000300000500000500000300000700000000000000000500000300000000000700000300001d00000300952d00000000000d00000300000000000300002b00000500000300000300000000000300000500000300000300000300000000000501022900000000000500000000001d00000500000300000300000300000300000300000300000300020b00000300005900000500000300000300000d000003000003000000000003000003000003000049000005000003000000000000000000000000000000000003000000000003000000000000000000
+                 else
+                  0x500000300000700000500000700000300000300000000001100000300000700001100000300000000000700000300000000000000000000000500000000000000000300000300000300000000000300000000000300000700000b00000500000300000500000300000500000000000500000000000500000b00000500000500000300000300000300000000000300000000000300000000000300000000000b00000300000300000500000500000300000500000300000700000500000500003d00006b00013700001700000300000700000b00000000001700002f00000500000b0000030027ef00003d0000030000030000030000030000030079a300000300000300000700000300000500000300002f00000700000500001100000300000300000000000b00000300000000000500000500000500000300000300000000000000001700000b00000300000700000300002b00000300000300000300000000000300000000003500004300000300000700000300000000000300000b)
+               else
+                (if Nat.blt i 6400 then
+                  0x50000000000000000000000030000030000030000000000610003d100000300000300001100000500000300000000008900000300000300000300000300000300000d0000000000070000030000000000030000c100000000001300000700000300000300000000000700000300000300000300000300000700000300000700000300000300000300000300000700000500001300000500010100000300000700000d00002f00000300000000000700000500000000000300000300000000000300000000000300001700146f0000000000000000030000000000000000110000050000030000070000030000050000030000030000030000000000030000030000050000000000130000000000000000000017b300001d000007000003000000000000000000000000001fd300000000006d000000000005000003000000000007000000000000000003000013000003000005000025000000000000000000000003000005000003000005000000000003000035000005000000000035
+                 else
+                  0x300000700501d000003000003000df300000500000300000300000300000b00020900000b0000030000b500000300005300000500000000000000000000000000000300002900000500000300001100000500000000000300000300000300000300000000000300000300000000000000000b0000030000030000030000ef00000300001f0000000000030000070000030000050000050000c500000300000b00000000000000000000000300000300003b00000300000000000500000300000000000300000000000300000000002b00000700000000000000000000000700000302249b0000710017090000030000110000000000030000430000000000030000000000030000000000030000050000030000000004a9000005000003000005000000000003000003000003000005000003005c390032f90000030000070000030000030000000000030002c50039e500000500001d00000000000000000000000b000c61000095000000000000000a21000000000003000000)))
+           else
+            (if Nat.blt i 7040 then
+              (if Nat.blt i 6784 then
+                (if Nat.blt i 6656 then
+                  0x700000000000000000300000000000000000700000300000500000300000700001100000500000300000006da5d00000700000300002f00000700000300003b000005002a6b00000000000000000000000d00000300000000000300000300000000000300000500000300000301831100000500000d00000300000500000300000300000000000000000d0000000000030001a5000301000000000000000003000005000003000007000000000003000003000029000000005c0f00000300000300005900000300000300000300000500000000000500000000000000000000000300000000000500000000023300000700000d00037700000500000000000300000000000000000500000300000000000300000300000000000300000000000000000000000300000000000300000000000000000000000300000000000000000b00000b00000000000300000000000000000300000000000300000000000300000300000300000300000300000300000700000000000300003b000003
+                 else
+                  0x300000300000000000000000000000300000b00000700001d00000500000300000000000000000000000000000d0000000000000000170000000007c900000000000300000500000b00000000000300000300000000000000000000001700000000000000047f00000300000300000300000000000700000500001f00000300000300000d00000300000302c20f00000300000300000000000b00000300000300000500000000000b00000300000300000300000000000300000300009d00006100000300000b0000030000110002ef00000b0000030016f7000000000003000003000003000003000003000007000000000007000003000005000003001d9f00000000000300000000000000000300000300000500000300000300000000001f00000300000300000300000500000300000000000700000300000300000300000300000500000700000300000300000300002f00000300000300000500000000000500000300000000000300000301dcb90000000003b900000300000b)
+               else
+                (if Nat.blt i 6912 then
+                  0x300172700000700000500a9df0000a70000030000000000000000030000030005d5000005000003000003000000000003000005000005000047000b5d000067000000000007000035000003000000000005000000000000000cf100000300000b00002f00000500000300000300000300000300000000000300000000003b00000500000300000300002b00000300000000000300504500000700000300000300000b00000700000300000300000000000000000500000000000300000300000300000300000000000500000000000300000300001f000000000003000005000107000000000003000000000aed00000500000300000500000d000000000003000003000000000003000f9500000300000300000000000b00000700000700000300000000000000000000000300000000007f000003000007000000000000000000000003000003001f7b0002c500000500000300000000000500000300000300000500000500000300000000001d000005000003000005000005000005
+                 else
+                  0xb00000300001700000300000300000300000000000d0000030000030000000000030000030000050000030000030016070000030000030000030000e90002ab0000890000030006fd000003000003000003000005000003000003001f990000000000000008c30000000000030000000000070000030000000000000000030000050000050000030000610000000000000000030000000023290000030000030000030000030000030000030000030000030000030000030088430000050000130000030000bf00000500000500000000000300000700093500000700000000000300000500000300000300000300000300000000000000003500000000000300000300000000007100000700000700000300001100000300000300000b00000300000300000300000300001100000300000500000300000300000300000300000700000500001300000d000003000003000003000003000005000003000005000007000005000003000005000003000003000005000003000003000005))
+             else
+              (if Nat.blt i 7296 then
+                (if Nat.blt i 7168 then
+                  0x30029e900000500000000000300001300000300000000000300000000000000000300000000000300000b00000300000000000000000300000300000300000000000000000000000000000300000d00000b000003000000000003000003002c57000005000003000000000003000035000000000005000003000017000000000000000000000005000fb500000000000000000300000000000300000300006700000000000300000000000300005300000000000300000000000300000000000300000500000300000300000000000000000300000500000300000000000000000000000300000000000300000000000300001d00000500002b00000000000300000000000500001300000300000500000300000500001d00000500000300000000000000000000000000000300000300000000000000001100000300002f00000300001d00004300002900001300000500001700000300000500000500001300004900000d000005000003000007000003000005000053000003000005
+                 else
+                  0x700000000000500000000000000000500000300000300000300000300000000000700000000000000000000000d0000000000030000070000290000e30000030000030000030003cb00000003d71d00000300000300000000000300000300000000000300000500000700000300000000000300000300000300000500000500001d00000500000000000300000000001300000300000000000500000700000300000000000500000300000000000700000000000300000300000300000000000300000300000300000700000300000300149900000000002900000300001700000300000300000000000700000300000b00000000000300000500000500000000000500000000000000000300000700059f00000300000300000300000300000300000500013300000300000300000000000300000b000003000003000003000003000000000005000003000d8d00000300000500000500000300000700000000000300001d000003000003000003000000000003000003000000)
+               else
+                (if Nat.blt i 7424 then
+                  0x300000300000300003500000000000500000500000500000300002b00000300000300000500000000000300000500000300000300000700000300000700000300000300000000000300000700002f00000300000000000000000000003b0010a50000000000000000000000000000050000000000000000030000000000050000000000030000050000030000000000ad000003005f110000030190c100000300000300004900000300000300000000000300000500000000000000000000000000000300000500000300000700000000000000000300000500000300000300000000000300000500001100000300026500001d0000030000050000170000050000070000030000050000030067e500000500000d00000000000500000300000300000500001100000300000000000000000300000000000000000300000000000300000700000000000000000300003d00095500000300000300000300c09b00000000000000000500000000000500000500000000000d00000d000097
+                 else
+                  0x300000300004700000300000300000500000300000300000300000300000000000300000b0000030000030000050000070000030004930000030000050000530000070000030000110000000000030000030000000000050000050000050000000000ad00000300000300000300000300000300000500000300001f00000b00000700000300002500000500000300000000189d00000300000300001100000300000500008900000300000d00000000000700000500000300002500000300000500006b00000300007f00002b00004300001700000500000300000b00001100000500020900000300000300008b00000500000d00000700000300000300000300000700000000000000000700000300000500000b00035500000000000300000300003500000300000000000000000300000300004900000300008b00006700000500000300000300000000000300000700000700000300000000000300003b00000000150b000003000013000000000003000013000005000000000000))))))
+     else
+      (if Nat.blt i 11392 then
+        (if Nat.blt i 9472 then
+          (if Nat.blt i 8448 then
+            (if Nat.blt i 7936 then
+              (if Nat.blt i 7680 then
+                0x650000030000030000000000030002230000050000000000030009ef00000300000000000300091d00001100001f00000300000500000700000b00000500000500000000000300000000000300000700000700000000000300000000000300000300001d00000000000300000300000b0000000000110000030000030000050000050000000000050000000000050000830000b500000000000700000700000300000000000000000000000300000000000000001d0000030000030000030000000000000000050000070000000000030000050000030000c100000000000500000000000500000300000300001300000000000300000300000500000300000700000300000500000300000000000300037700000b00000000000300000300000b00000700019100000500000b00000300000300000700000000000000000300000000000300000000000300002900000300000700000300000300001f00000300058100000500003d00000d000017000003000035000003000083000005
+               else
+                (if Nat.blt i 7808 then
+                  0x3000003000003000000000000000003000003000053000000000003000005000b290000e900042d00000000000300000000000000011b0000050000030000030000050000000000030000000000030001b700000300003500000300000300377f00000300000000000000000000000300000000000300000b0002390000050000030018ad00000000000300002900000300000d0000050000000000050001150001d300000700000000000000000300000300001300000000002900001d00000000004f0000000000000000000000030000000000030000030008ad0000000000030000070000030000030001390062090014bd000029000003000003000ce3000003000003000005000003000eb900000700000300000300002f00000300000300000d00000300000500001100000000000300003d00000700000300000b00000700000300000300000500000300000500000300000700000000000300000300000300000000000300000300000500000000000300000500008b
+                 else
+                  0x300000700000700003d00000000000300000300000500000300000300000300000700000000000300000000000000000000000300000500000300000000000300000300000000085f00002900000300000000000000000500000000000b00000701248700000700000000000000000300000000000500000500001300000000000300000000000300000500000300000300000000000300001300000300000000000d0000030000000000050000000000000000050002e300001d00000000000000000500000000008300000b0000130000030000030000030000130000050081a7000005000000000003000003000003001c4b0000070000000000050000030000000000030000030000030000030009c70001610000050000030000000000030000030000030000000000c500000300001f0005a700000700001d00000000000300000500002500000000000300000300000000006d00000300000300000000000700000d000313000005000000000000000003000005000000000003))
+             else
+              (if Nat.blt i 8192 then
+                (if Nat.blt i 8064 then
+                  0x300000000000300000300000300000300000500000300000300000300000300000300000300000700000500000300000300000000000000000000000300000500000000000300001f00000300000700000b00000500000300000000000300000300000300000300000300000b00000700000300000300000000000000000000000000045500000300000500000000000d00000300000d000005000003000000000011001b9100000700000300000000001d00000500000300000300000300000000000700000300000000005900000700000000000b00000000000500000300000300000300000000000500001f00000000001100000000000000000000000000000500000300000500002500000300000300000300000500000300001300000000000000000b00000500000300003500000300000300000000000300000b00001100000300000300041b00000300000300000300000000000700000700000300001300000300000300003b00000500000000000300000000002f
+                 else
+                  0x300000000000300000300000000000001295b00000300000300000300000000000300000500000000000300000300000300000500000000000000000700000500000700000000000300000300000300000300000000000000000300000000001300001300001f0000030000000000000000000000030000050000000000030000000000030000030000030000050000000000970000000000050000030000000000d300000b00000507dd3100000300000500000300001300000b000e090000000000030000030000000000050000000020ed00000500000000000300000300037700004f00000300000300000300000500004700000700000500835700000000000700000700000000000d00000300000300000000000500000300004300000500008900000d00000300001100000000000500000300000700000000000500006700000300000000000300000000000500000b000005000000000003000003000000000017000000000003000003000003000005000003000005)
+               else
+                (if Nat.blt i 8320 then
+                  0x300000000002b00028300001100000300000500000700000500000000000300000000000300000d00000700000000000500000000000700006700000700000000000301ede100000500000300000300000500001300000300000300000300000000000000000300000000000700000000000000000500001f00000300000300000000000000000500000300000300003b00782b00281f000003000007000003000003000b6f00000500000300000300000b00000000000500000300016f0000030000030000050000050002ab00000000000300000300000500000300000300000300000000000000486b00000300000000000000000b00000000000000000000001f00024100000300000300000000000000000700000300002900000300000500000000000000000300000300000d001d630000530033c10000000002a5000003000007000003000003000000000003000000000000000003000047000003000000000005000f7f000003000003000000000000000003000000000000
+                 else
+                  0x300000300001f0000050001a300000300000300000000004f00000500001700001d00000000000300000500000700000000f50300000300000300000300002500000000000300000000002900000300000300000300000300001100000300000300000500000300000300000500000300001100000b00000300000500000b0000030000030014a100000300000300000700000300000300000300000300000300000500000300000b00000300000300000500000300000300000300000700000300000000000300000300000300001d0000030000000000e500002500001700000300000b00000500000000000b00000000000000000000000500000300000300000000000700000500000300000300000300001300001f00000700000300000300000500000500000300000500000300000300082700000300000300000000000300000300000300000300001700011500000300000300000000000300000000000300000300000300000300001f009f43000005000005000003000003)))
+           else
+            (if Nat.blt i 8960 then
+              (if Nat.blt i 8704 then
+                (if Nat.blt i 8576 then
+                  0x700000000000000000000001100008900000300025f000003000000000000000000000007000003000e8f00000000000000000300000000000b00000300000000000000000500000300000b0000050000030000070000030000530000030000050000000000470000000000030011a500000000000000000300000000001700000300000000000000000700000300000300000300000300000300000300000000000000064700003d000005000000000003000003000003000003000005000003000003000003000013000003000003003c170000000000110000000000030000030000650000050000590000030016130000000000050035a100000300000300000302cce300000500000000000300001100000000000000000000000300002500000300000700000300001100000700000500000500000300000d0000070000050011ef00132700000500000300251900003b0000030000030000030000000000030000030000030000030000110000030000070001e7000000000dd3
+                 else
+                  0x300000000000000000000000700000700000b00000300000000000300000300000000000500000b0000000000070000050000050000030000000000030000110000000000050000030000000000030000030000000000030000030002cf00000000000500000300000300000000000300000300000000000000000300000300004900000500000300000500000500000300000b0000000000030000030000030000000000030000000000050000050000030000030000000000050000030000000000030000000000030000000000000000000000000000030000000000000000050000000000000001fd0000a300000000000300000300000000000700000300000300000500000300000500000b00000700006700000000000000000300002900000300000000000000000000000b00000500000300000300000300000000001100000300000300000700000300000000000700000d000003000005000017000003000005000000000003000003000000000003)
+               else
+                (if Nat.blt i 8832 then
+                  0x300000b00166f00000300001100000700000000000500000300000d00000300000500000300000300000300000300000300002500000b000000000000000003000047001f1b00000000000700000500000500000300000000000300000d00000300000700000000000300000b000003000011000003000003000003000025000005000005000003000000000003000005000003000005005f7b00000d000000000f6b00006100000000000000000000000300000000001100000300000300000b00000300000000000500001100000300357b0000030000000000000000030000030064c100000700000b00000000000000001700000300392f00000000000300001100000000000500001d000000000005000007000003000003000003000003000e3500001d00000300000300000000000700000000000000000000000300000300000500000300000300000700000500001f00000700000300003b00001700000000000300000300001f0000000000030000030000070615b3000005
+                 else
+                  0x3000003000003000003000005000003000005000000000003000007000000000005001471000003000003000007000005000003000003000000001c2700000300000300000700000500000300000000000500000700000500000300000500000300000700000300000700001100000300000500000300000300000700000500000700000d00000300000500000300000700000500001100000700000500000300000000000d00000300000b0000030000050000030000000000030034450000070000030000030008330000000000000000050000030000050000030000a700000700000300000300000300000d00000300000300000000000300000300000000000000000000000000000000000300000000000300000300008900000300000300000300000300000000000d0000030000030000000000130000050000050000bf000003000003000017000003000a7500000300001300000300001300000300006d00000300000300000000000500000000000000000300001d000000))
+             else
+              (if Nat.blt i 9216 then
+                (if Nat.blt i 9088 then
+                  0x700000700000b00000000009700655f0000c500002f0000030000050000050000070000a300000700001300000300092f0000030000030000050000030000110000030000030000030000030000000119990000070000130000070000250000030000050000030001f70000030000030004cd00000300000300000300000500000000000d00000500000500000300000300001d0000030000050000030000050000030000030000050000030000050000030005a700000000000500014b00000700000300000300002500000300000500094d0000030000000002c500004300000b0000170000050000030000b500000300000300002b00000500000300000300000300000300000300000700000300003500000300000300000300000300000300000500000300000300000b00000d00000300000d00001300000300000b0000030011a700000300000b00000300000300001100010100001300000300000300000300000700004700001100003d000003003a31000003000005
+                 else
+                  0x50000030000030000030000bf00000d00000300002b00000500000000000500000300000300000300000300000b00000700000300000500000300000300002b00000500e8010000050000030000030009ad00000300000300000300000b00000000000300000b00000000000300000300003b0000050000030000030005ab0000000000070000050000050000000000030017ff00000300000700000b00002f00000500000300000300001f0000fb00000500000300000500000000005900000300000000000b000007000007001d6300011b00000300002f0000000000000000000000050000070000030000030000050000050000050000030000000000ad00000000000000002500000700000300000700000b00000000000700000300000300000000000000000000000300000000000000000000000000010d0000000000000000000000050000000000590000000000050000000000000000030000000000000003a9000003000007000000000003000000000000000000000000)
+               else
+                (if Nat.blt i 9344 then
+                  0x300000000000000000500000d0000000000030000000000030179f500000b00000300000300000000000300000d000003000000000000000003024d690000030000000000000000000000000000000000030000000000030000030000250000ad00000300000700000300015d00000300000000000300000300000500001100000300000500000300000300000b00000300000d00001100001100000300000300001d00000300000300000700564b00000000000700000300000000000500000500000300000300000300000500000500000500000000000000002500000000000000000300000300000300000300000000000300000301e71500000500000000000000000000000000000000000000004900000300000000000300000300000000000300000000001100000500000000000000008900000000036d0000030000030000030000030000050000030000050008f900000300000300000300000300000300000500000300000300000300000300000b000005000007
+                 else
+                  0x300000300000300000300000300000000000000000300000000005300000300000300000000003d00000300000500004700000000000300000000000000000000000500000300000700000b0000000000030000030000050000050000000000050000000000430000050000030000000000000000030000000000000194e30000030000050000000000030000050000110000030000030000000000030000000000030000030000000000110000050000030000000000000000000000000000030000250004690000030000000000000000000003f1000003000003002c8100000500000300006500000000000000000500000000000700000300000300000300000000000000000000000503b02f00000500000700000000000000000000000300000000000000002f00000000000300000000000500000000000000000500000000000300002500000300000300000300000300000300013900010f000000000003000000000003000000000003000005000000000000000007))))
+         else
+          (if Nat.blt i 10368 then
+            (if Nat.blt i 9856 then
+              (if Nat.blt i 9600 then
+                0x300000500000b0000030000110000030000030000070000470000000000030000050000d300000300000000000300004900001100000700010d0000030002f9000003000003000003000005000000000c0b00000500000d00000700000500001700000300000300000300000d000005000003000003000007000003000003000003000005000003000000000013000000000cbb00000700489700000700000000000300000000000000000300000000000000000300000300000300000000000000000300009d00000700000300000700003b00006b00000000003500000000000000000b00000500000300000000000000000500000300000000000300000000000300000300002b0000ad00000000000500023b00000300000000000700004f00000300000300000700000300000b00000500000500000300000300000300000300000300000000000300000500000b00001700000000000300000000005900000000000b00000000000b003437000000000003000005000000000003
+               else
+                (if Nat.blt i 9728 then
+                  0x30000650000c100000000000700000d00000500000000000500000300000700001300000d00000300002b00000000000500001f00000300000000000000001f00000500000000000300000300000000000300000300000300000300001300000300000300002900000300000300000300000300000300000000000300000000000300000500007100000300000500000300000300000300000000000b00000300000300000000000000000500000300000300001100000300000300000500000500000000001700000000000300000300000300000300f0a90000000000030000050001cd00000000000500000300000300000700000000000500000500000000001700000300000300000009c47f0003770000000000000002410000070000000002f900000b00000000000000000000000000000300000000000000000000000000000000000300000300000500000500000300000700000300000300000d000043000003000007000003000053000003000007000003000003
+                 else
+                  0x1100000000001100000300000300000300000300006100000b00000300000300000000001700000300000b00000000000300000300000300000700000300000300000000000000003500000000000000000300000300000003499700000b00000300000000000500000300000300000300000300000500000000000300000300000d00000300000000000000000000000000000300000000000300000000000300000000000000000300000000000000000300000000000300000300000000000b00000500000700000b0000030000030000030000000000030000000000e300000500000b00000700000000000300000000001700000300000300000000000300000300001300007f00000b0000030001b70000030000050000030000030000000000070000000000000007b500000300000300000000000300000000000300000000000000000500000000000300000000003500000500001f00119b000000000003000000000003000003000003000000000005000003000000))
+             else
+              (if Nat.blt i 10112 then
+                (if Nat.blt i 9984 then
+                  0x1300000300000300000300000300024b00000300000500000300000500033d00000300000000000300000300000700000300004300000300000300000300000300000000c30700000500000300000700000500004900002500000000000300000500000000000300000300000300000000000300000500000500000300000300000000000300000300000300000300000700000300000300024b0000130000030000030000130000070000050000000000030000030000050000030000000000110000030000590000050000030000000000050000110000000000030000030000030000610000030000030000030000030005510000000000030000000000050000030005bf0000130000070000030001eb00000000000300000300000000000300000700000b00000700000300000000000000f3fb00000000000300024b00000300000000000300000500000b00000300000300000000000300000300003b0000000003f100000000000000000323385500000300000300010d000005
+                 else
+                  0x300489b00000500000d00000300000000002b000005000000000007000003000000000003000003000b0300000000000500000d00000700067900000300001300000300000300001300000000000300001300000300000000000500001100000500000000000300000300000300000700000000000500000000000000000300000500000d000000000000000000000aa90000030000000000000000430000030000000000170000030000000000030000030000030000030004a900002f00000300003d00000000003d0000070000000000030000110006a100000000000000000000000500000500000500000300000000a53500000500005900000000000500000300001f00000700000300000000000000000500000300000300008900000b00007f00000300000500000500001100000000000000114500000000000300001300000300000000000300000700000700064700000300000000000300169300001d000003000005000000000000000003000003000000000005)
+               else
+                (if Nat.blt i 10240 then
+                  0x500001300000300000300000000000b00000300002f00000300000b0000030002a100000000000500005300000000002b000e2100000300001700000300000000000000001300000300000500000300000300001f000000000000000000000000000007000003000005000000000003000003000000000003000000000003000011000003000005000003000003000003000003003e1100000500000300000d000000000017000003020c4b00000000000b00000000000300000500000000000500000000000500000300000500000700000000000300000300002500000000000300000700000300000b0000030011fb00000000000500000b00000700000b00000700000300000d000000000003000007000003000003000003000003000005000000000003000000000003000003000000000005000000000011000000000007000053000003000000000007000c9d00000300000300000b00000500000700000000000d00000d000000000003000005000000000005000355000005
+                 else
+                  0x3002f45000000000007002c2300000d0008690001150000000000000000030000030000030000030000050000030000050000000000000000000000030000030000a7000003000003000000000000000000000000000005000003000003001bd700001100000300000700000300000300000300001700000300000000000500000300000300000300000500000b0000030000070000000000000000000000030000030000030000030005030000050000050000000002830000030000030000030000030000000000000000df0000030000250000030000030000030000000000030000000000030000000000000000070000030000030000250000000000000000000000030000000000000000000000070000000000000000490000000000030000030000030000970002a100000300000000000500000000000300000300000300000000000300000300000500000300000300000000000500000300000300000300000300002900000300000500000d000000000000000005)))
+           else
+            (if Nat.blt i 10880 then
+              (if Nat.blt i 10624 then
+                (if Nat.blt i 10496 then
+                  0x300000300000500001f00000300000300000300000300000500000300000000000300003b00000500000300000500000300003d00001d00000300000000002900000d00000500000300000500000300000300000300000300000300000000000500004300bd7100000300000700001700000300000300001700000300001f005f3300000300001d00000700000300003b000007000e6b00000b00000700000300000300000300001f00000300000500000500000700000300000700000300000000000300000300000300000500000300006b00000000000300015100000000000300000000000000000500000000000300000300000700000000000000000000011900000300000000000300003500004700000300000300001700000d0000000000030000110000030000000000000000030000000000030000050000000000050000050000030000050000030000070000000000030000030019fd00000b000003000005000000000005000003000003000003000003000003000005
+                 else
+                  0x300001100000300001f00000700000500000300000700000000000500000d00000000001100000d00000300000000001f00000300000000000300000500000300000700000000000000000500004f0000b500000300000000000000001100000300000300000000000300000300000300000300000300001d00011b00000000637700000300000000000000000b00000300000000000000000500000000000700000300000300000300000b00000300000300000300000500000500002b00000500000300011900000300000300000300000300df9900004f00000300001d02e9270f47b900002b00000300000300000300000300000300000300000300000500001700000300000300000300000300000d00000300003b0000030000130000a700000700001d00000300000300000300000301e61f00000b00000500001d00000300000000000300000300000000000300001100000500000700000300000300000000000000144d00003b000003000003000003000003000003000003)
+               else
+                (if Nat.blt i 10752 then
+                  0x300000500009700000d00024b00000300000300000300000000000000000300340f00000300000500000500000000000d0000030001af000007000043000003000003000000000000000000000000000000000000000003000000000005000000001c4f000007000003002e0300000300000500000000000000000300000300000b00000300000000002900000000000b00000000000300000300000300000300000300000000000300000300000300000000000500000300000000000000000000000300000300000300000300000b00000000000300000000000000000000000500000500000300000300000300000000000000000300000000000500000000004900001100001300000300000000000300000300000300000300000300000000000300000700000300000300082700000000000300000000000000000300000000000000000700000000000500000000000000000300000300000300000300001300000000000000000d000003000005000000000003000005000003
+                 else
+                  0x8900000300000300000300000300000000000500036d00000300000300001700000700000300000300000300000300001100000500000000004900000300000000000000000500000000000000000700000300000300000000000300159700008900000300000000000000000000000d00001300000500000300000000000500000700000300000000000500000300000000000700000300000b0026d500000000000500000700000000000300000500000500000300000300000300000000000d00000300000300006d00034700000300000000000300000000000300001700000000000700000300000700000300000000000300000300000300000300000300001300000000000d00000300000300000000000300002f0000030003c700000300004900000300000500000700000700001100000500001700000300000300000000003d0000b50000030002a50000ef000007000003000003000003000000000259000005000003000003000005000003000005000007000013000003))
+             else
+              (if Nat.blt i 11136 then
+                (if Nat.blt i 11008 then
+                  0x30000000000050000030000030000050000000000030005a70000070000030000000000000000050000070000030000050000000000000000030000110000b300000300001d00000000000000000300000000006700000300000300000300002900000300000300000000000300001700001300092f0000000000050000050000ad0000030ced1900000000001700000500011500000300000000000300000000000300000000000300000300000000000500000300000300000500000500000000000000000000001300000300000300001700000300000520d7970000050001190009e30000610000610000030000110002a500000300000700000500000300000300001700000000002f0000030000000000050000430000030000030007c90000a700002500000700000300000300000500000300000700000b000005000000000fa70000050000030000030000050002090027c1000000000005000003000095000000000000000000000003000000000003000005000003
+                 else
+                  0xd00000b00000300000300000300003b00000000000300000000000300000000000000000300000700000300001700000300000000000500000300000000000300000300000300000300000d00004700000300002b00000500000000000000000000000000000300000300000300014b00000500000300000300000300000000000000000300001100000500080500000000000700000500000300000500000300000b00085300001300000300000300000300001700001300000300000000000000000700000300000700000300000300000300000300000300000000000500000000000d0001df000003000011000043000003000035000007000b6f00000700000000000000000000000300000000000700000500000500000300000000000300000000000500000300004300000300000500000300075700004900001700000300002b00001f000003007b9b000003000ffd000029000005000005000003000003000005000003000003000003000005000003006c91000003005a0d)
+               else
+                (if Nat.blt i 11264 then
+                  0x300000300000000000000000d000003000000000000000065000000000000000003002c7700000b00000300000300000700000700000500000500000500000300000300000300000b00000b00000500000300000500000300008b00000300000300000500000300000000000300000300000300000300000300010100001300000300000000000300000000000300000300002b00003d00000300000500000300008b000007000005000035000a3900002b0000030000000000030000000000000077e10000030000030000050000030000030000030000030001a500000500000300000300001100000300000500000700058f000005000003016f2d00001300000300000300000000000300000000000700003b00000000000700000000000500000000000000000300000b0000030000130000000000438407ed00000300001f00000000000b00000300000300022d0000000000030000030000050000000000030000070014a1000000000003000000000003000003000003
+                 else
+                  0x30000e5002a6d00000700000300001f0000030000590000030000030002dd00000300000000000500000d00000700000300000300000000000300000300000500000300000300000000000000000300000700000000000b0000030000030000070000030000030000a300000d00000500000300000b00000300000500000300000500000000000300000300002b00001100000300000500000300000300000500000300000300000300001100000700002f00000700035900000000000500000500000500000300000000000300000300001700001100000500000300000300000000000500000000001300000300000300001100000300000300001100000300000000000300000300a55300000300000300000000000500000300000300003500000700000500000d00000300000300000000000300000300000300000000000300000000000b00000300002b0000050aa7d900000500000300000000000300000300000300000500000500001100000304c17d00000000013d000061)))))
+       else
+        (if Nat.blt i 13312 then
+          (if Nat.blt i 12288 then
+            (if Nat.blt i 11776 then
+              (if Nat.blt i 11520 then
+                0xd00000000000500001100000000000d000000000003000003000003000003000003000000000005000003000003000003000003000003000005000005000000000005000003000000000005000003008bd500000300000300000300001700001300000300000500000000000500000000000300000300000b00000300001700000300000300000500000300000300000300000b00000300000300000500024100000000000300000000000300000300000500000500000000000300005900000b00000300000300000300006100000300000300000000000300002500416b00000300000300000300000700000300a03f0001cd00000500000300000300000300006700000700000000000500000300000d00000300039700000301511500009700000300000300000700000b00000500000000000500000300000300000300068500000300000000000000000300000500001300000300001300000000000000003d00000300001700000300000700000000002f000007000003000005
+               else
+                (if Nat.blt i 11648 then
+                  0x6d00000000000000000300000300000300002900000000000300000b00000500000700000000000000000000000000000300000000001300000300000300000300001d00000000000000000300000000000500000000000300000300000000000000008900000000000000000300000500000000000000000000000000000300000000000b00006b00000300000300000000000300000000001300000000000000000000000700000700000300000300000300000300000500000000000700000000000000000000000000000000000300000300000500000500002500002500011b00000b00000000000300000000007100000300000700000500000000000000000300000000000000000000000300000000000500000300000300000500000300000300000000000700000300000700013700000300000000000500000300000000000300000000000000000300000000000000000000000300000300000300000000000300000000000500000300000500003d00000b000003
+                 else
+                  0x300000300000300000000000500001100000700000500000300000300000300000000000300009700000300002f00000500000500000700000000000000000300000300000300000500000300000000000500001303880700000d00000500000300000300003d00000300000500000300000300000700000700003d0000b300000000000000000000000500005900000700000b0000030000970000000000030000890003f100000000000300000300000000000300000000000000000500000300000300000000000b00000300001d00000300000300000300000300000500000300000500000300000300000300000300000500000300000300000300000300000300001700000500000300000300000300000500000300000300000000000300003500000300000500000700000000000700000300000000000300000300000d000005000005000005000003000035000000000000000000000003000000000000000003000239000000000003000005000003002f41000003000000))
+             else
+              (if Nat.blt i 12032 then
+                (if Nat.blt i 11904 then
+                  0x500024100000300000000000000000300000000000700000300000500000300000700001d00000000000700000d00000500006100000000000000000000001100000300000300000000000500000300000300004700000000000300000000000500000300001700000500005900000000000000000300000500000000001700000300000000000000000300000300000500000b00000300000700000000000500003d00000300000300000700000000000300000500000300000300000300000300000b00000500000300011b00001d0000d300000b00000500000300000500000b00000300000300000300000320903900000300022d0000050000130001f70000030000030000130000030000110000000000030000050000030000030000000000ad0000000000ad00000000001100000000006500000000000700000b00000300000300000500000300000300000700000500000300017500000300005300000b00000300001f00000000024b00041b00000000007f000003000000
+                 else
+                  0x30255e300000700000300000300000300000300000d00000300000700001300000300000300285d00000000000300001100000500000000000000000000000d00000300000300000500000500000000000500000300000300000300000300000300001f0028db0000030000250000000000030000030000000000050000000000170000000000070000000000890000000000050000050000030000000000050000ef00194900000300000500000000000000000300000300000d00000300227300000b00000300000300000300000500000300000500163900000300000000000d000007000003000003000003000005000137000000000003000003000000000000000000000003000003374b8d00000300000000003b0000030000000000000000000000030000030000c50000030000130000030000030000030000050000000000000000030000030000050000000000000000030000030000050000030000050000030000070000030000030001bb00000700007f00001d000007)
+               else
+                (if Nat.blt i 12160 then
+                  0x1100021d00000500000300003d0000030355e700000300000b00000300000700003500002b0000030002cf00000300000300001300000000000300001300000000001300001100000500000500000000096b00000300000300000300001100000300000d00000300000b00000300000300000300001300000300000300006d00009700000300000300000500000300000300000500000300000300000500001f00000300000300000500000700000700000d00000300000300000500000500001700000300000500000d00000700000300000300000300000300000b00000500000300006700000300000b00000300000300000300000300002b000175000003000003000005000003026d1100000300000300000300000300000300000300000300000300000300000300000500000500000700000500000700000300000300000500001f00000700000300000500000300000300000300002b0000030000070000050000030000110000050197b10000050083ed00000300000b000047
+                 else
+                  0x500006b00000000000700000300000500000300000300000000108500000300000300000300001f00000500000300000500000300000300000500000700000500000700000500000300000300000500000300000b00000300000500004f00000300010d00000300000b00000000000500000300015d0000030000030000000000030000030000000000050000070000170000000000050000000000030000030000000000000009d900000000000300000500000000004f0000050000030000000000000000030000000000050000030000030000000000250001250000000000110000030000030000030000030000000000000000030000000000050000050000030000030000000000070005db00000000000000000300000000000300000300056500000000000300000300000000000000000000000d0000030000030000050000070000050000050000030004bd00000300000300000700000d0cef6f00000300000500000300000300000300000500571300000b00144d)))
+           else
+            (if Nat.blt i 12800 then
+              (if Nat.blt i 12544 then
+                (if Nat.blt i 12416 then
+                  0x300000300000300000000000000000000000300491900000b00000300000300000000000000000300000300000500000300000300000300000700000300000000000300000000000000000300000000000d00000300000000000700000300000000000000000300000300000000000700001d0000350000070000000000000007ed00060700000000000000000300000000000b00000000000000000000000000000000000000000700000000000000000000000000000300000000000000000000000300000000000700000700000300000000000300000300000300000300000700000300000000002500000300000000184900000700000300000300000300000300000300000300000300000500001300000000000500000300000b00000700000500001300000000000700000300000300000700000700000000000000004700000000000300001700000500000300000000000300000700000300000000008900000000000b000003000003000003000139000003000000000005
+                 else
+                  0xb000003000000001fff00000d00000500000000000000000000546d00000500000300000700000300000300000500000700000d0000030002e30000030000030000030000000000130000030000030000030027d100000300000300000500000500000300000700000300000300004f00000300000300000300000500000500000000000300001300000000000000000b0000050005cb00000300001300000300000500000300000300004700000300000300000300000500000700000000000300000500000000000300000000000300000000000700000000000000000000000300000300000000000000000000000b00000300000300000300000000000000000700000300000000000500000000000000000300000700000300000500000700000300010100000b00001300000500000700001d0000000000000000050000030000030000000000030000000000030000030000000003b3000003000000000003000003000000000000000003000003000000000005)
+               else
+                (if Nat.blt i 12672 then
+                  0xb0000050001df00000300001700001100000300000300000000000300000300000000000300000300000000000000000000000000000300000000000700000300000300000500153d000003003fad0000000008bf00000300000300000000000300000b00000300000300000000000500000500000300000300000300000300000000000500000000000500000702c00f00000300001700000300000000000300000000000000000000000300000300000300000000000300000300000300000300000300002f00000300000300000500001300000300000700000300000300071300000500000300000300000300000300000500000300000500000300000b00000300000500000000000300000500002b00000500000000000500005300000000000300000300000000003b0000000000050000050000030000030000110001cf000007000005000005000b6f00000300000300001300000300000300000500000500000300003500000000000300000300000300000300002500000b
+                 else
+                  0x1700000300000b00000300000500000300000000000300000000000300000b00000000000300000000000000000000000000000300000700000000000300000300000000000500000300000300000000000000000300000000000300000000000300000300000700000000000000000000000000000300000000000000001f0001df00000000000300005300000500000300000300000000000300000300000300000000001100000000000300007100000300000300000300000300000000000300000305f327000000000005000000000003000003000003000000000000000000000000000007000007000003000011000003000003000005000000000000000000000065000003000007000005000003000000000003000003000005000035000003000000000003000003000003000003000003000529000101002b3100000500003b00000500000700000b0000030000070000030000030000030000030034a5000003000003000000000003000005000003000003000013000007))
+             else
+              (if Nat.blt i 13056 then
+                (if Nat.blt i 12928 then
+                  0x300000000000000000500000b00000300000b0000050000050000000000050000030012cd00000700000300001100000300001700000300000300002f0000b300000700000300000500000300000300000300000500000300000300000300000300001100000300000000000500000000000300000000000000000500000300001300000300000000000000000000000000000000000000000500000700116900179b00000000000000000000000000000300000300097700000300000300000500000300000500001100000300000000000300001f000000000003000003000003000003000003006cb300000300000300001700000300000500030500000500000700000700000700000300000300000d00000d0000050000000000c100000300000500000300000300001100160f0000e300000500000000000300000700000300000000000500000300000300000000000000000300004900000000000000000500000d00000500000d00000300001700000500000d000005000003
+                 else
+                  0x500000b00000000000300000000000000001d00000000000300000300000000000b00000d00000d00001700003d00001300000000000300000000000000000300001d0000030000000002bd000003004f0700000000000300000000000300000300000300001300000700000300000b00001100000300000d00000b0000130000030000030000030000050000030000030000030000030000030000030000250001c900000300000500001f00000300625100000000000700000700001700001100000000000000000300000300000300000500000000000700000300042d00001f00000b00082300000b00000300000300003500000500000000000500000300002b0000070000000000000000a700000300000300000300000300000000028100000500000500000b00000000010f000003000005000003001cb7000005000003000005000003000007052c3100000000000700000000017500000000000300000d00000300000300000500001d000003000000000005000003)
+               else
+                (if Nat.blt i 13184 then
+                  0x300000300000000000700000300000500000300000500000300020b00000300000500000b00000300000d0000030000030000030000000000130000030003b30000000000030000030000030000000000030000050000030000030000030000000000000000030000030000030000030047bf00000300000000000300000000000d0000030000000000f10000000000030000050000000000030000030000000000030000000001c100001d000aab00000000005300000000013d00000300000000000000000d00000000000b00000300000300000300000500000b0000030000000000000000a30000000000000000050000050000000009a900000300000300000300000000000300000500015b00000300000000000000000000007f000000000000000000000000000000000000000003000000000269000000000000000000000005000000000000000000000003000003000000000003000003000053000000000003000000000000000000000000000003000000000003
+                 else
+                  0x300000000000d00000300000300000500000300000500000300000000000300000000000300004900000300000300000000000300000300000500000500000300000300000300000b00000300000700000300000300000300001d00000500000300000300001f00026b00000500000300003b00000300000500000300000300000300005300000300000300000300000300000300000500000700000d00001100000000000300000000000300000300000000000b00000300000000000300000700000700000b0000000000030000000000070000000000050000650000000000000000000000030000000000030010c100000300000300000300000300000500000300000300000500000300000300000000000000000300000300000300000000040900000700000000000000000300c57500000300041b0000000000050000000003fd00000000000300000700002b0000fb00000300000300000300000500000500000000000000002b00001100000000000300002b))))
+         else
+          (if Nat.blt i 14208 then
+            (if Nat.blt i 13696 then
+              (if Nat.blt i 13440 then
+                0x300000300000300000500000000000d00000300000500000300000000000300000300001100000700000300000500000300000300000300001100000300001100000d00001f00000300000300000500000300000300000700000500000500023900000300000700000300000500000b00000000000300000700000700004300000000000500000700000700000300000000000000002f00000300000300000b00000300000500000300000306cf4700000300000500000300000300000500000300000500a4ed00005300000300000700000300000300000300000700000700000300000300000300000300000300000300000300000300000300000b00001100000700000300000500001100000000013300000300000300000300004700000b00000300000300000300000b00000300070900000000000300000500000700001f0000000000070000050000000000000000030000070000030000030000030000030000610021af00000300003b00001d000007000005000003000005
+               else
+                (if Nat.blt i 13568 then
+                  0x500000000000300000300002900000000000000000300000500000300000000000000000000000300000300000300000300000000000000000000001700000b00000000000000000300000000000b00000000000300000000000b00020b00000500000500006b00000000000000000300000300000000000300000300000000000300000300000000000300000300000500000500000500000000001f00000000000000002500000000000000000700000300000300000000000700000300000300005900000500000300000500000000000500000500000000001100000300000000000300000000045500000000000300000000000000000700000300000000000300000000d8cd00000300000500000d0000030007d300000500001100000700000300000000000000000500000b00000000001300000300000300000300000700000000000300000d00000000000700000b00000300000500000300000300000500000b00000000000300000500000300000700000000000300004f
+                 else
+                  0x40f00000000000000040900000000000300000300064100000000000300001100000300000300000300000000000700000500000000000300000300001300000300000300000300000000000300000300000300000000000500000000000000000000001100000000000700000000000500000700000000000000000000000300000500000300000700000300000000539f00000000000300000b0000050000000000030000030000070000000001e700000500000500000300000000000500000000000000000000000000000000000300000000000000000300000300000300000000000300000000000501210f00000300000700003d00000300000300000300000300000000000300000300000000004f00001300727f0000000000030000000000000000030000030000030000000000030000000000050001cf0000000000000000030000000000030000030000030000030000030000a7000003000000000007000005000000027fbb00000b000003000007000003000005000003))
+             else
+              (if Nat.blt i 13952 then
+                (if Nat.blt i 13824 then
+                  0x700000300000300000300000500000300000500000d00000000000300000300002500000d0000030000030000030002bd00000700000000000300000700000300000300000000001100000300000700001100000000000300000700000000000500000300000000002b00000000045d00000300000000000500000300000300000500000300000300000300000b00000300000d002f7d00000000000000000000269f000071000003000000000463000000000000000003000000000000000047000005000005000003000007000003000003037f210000030000b300000300000000000300000300000300000000000500000300001300000300000000000000000000000000000300028d00000500001300000000000000001d00000300033500000000000300000000000700000300000000002b00000300000000000300000300000300000700000b00004900000500000000000000000000000000000000000000000000000000000500000300000300000700002b000003000003
+                 else
+                  0x500000500001f000b2d00000300001300000300000300000300000300000300006700000500000300000000000d00000300000b0000130000000000000000a7000003000007000000000003000003000000000005002d8900000300000500000b0000030000050000030000030000030000030000050000000000030000000000bf00000300000000000300000b00000300000300000700000500000300000700000b000011000003000287000005000005000000000003000003000003000000000000000005000003001fff00000500005900000500000000000000000300000b0000050000070000030000030000050000050000030000bf000003000005008e6300000000000300000300000500000300000500000500000500000300001300000300000b000013000003000003000003000003000003000000000007000003000003000003000000000025000000000017000000000003005d0b00000000000500000000000000000000001f000005000013000005000000000000)
+               else
+                (if Nat.blt i 14080 then
+                  0x30000030000000000000000030000b500000000000700000000000300000000001f0000030000000000a3000003000003000000000003000000000000000003000003003b7100000300000300000d0000000001a500002b007e7d00000300004f00000500000300000300000000000300000500000500000300000000000300000000000300000300000b0000130000030000000000030000050000050000030000050001c900000500000500000700000000000300023b00000d0002cf00000000000500002b000017000000000005000000000005000000000003000003000000000007000003000003000003000000000003000000000000000003000005000000003ffd0000030000000000050000000000030000000002a500003b00001f00000000000300000300030500000b00000500145900000500000b00000d00000500000b00000000000000000700000b00000700000500001d0000000000030000a700000300000500000300000000000300000300000700000300000d
+                 else
+                  0x30000030002c500000300000300000300000b00000300000300000300000000000500000000000300000300000000001f00000300000000000300000500000300002900000000004f00040900000300000300000300000300000300000000000000000300000300000300000000000300000000000000000500000300000300000700000300000300000300000500000500000700000500000500000500000000000500000000000000000300000000000300000700000700000300000500000500000500000b000000000007000be900000300000000000300000000000300000300000500000000000300000000002b00000300000000006500000300001100000300000000000000000500000500000000000000000500000300000700000300001300000300000300000700000500000500000000000300000300000300000700000b0000030000050033ad00000500003b00000300000300000000000300000000000d00000500000300000300000300003b000003000003000003)))
+           else
+            (if Nat.blt i 14720 then
+              (if Nat.blt i 14464 then
+                (if Nat.blt i 14336 then
+                  0x500000500000300000300000300000000000000000000000300000300001f00000000000000000300000000000300000300000300000000000300000300000300000000000000000000000300000b0000030000050000030000000000000000030000250000000005030000030000000000070000000000000000030000030000c7000000000003000003000000000199000aab00064900000000000300000300000d0000030000030000000000000004a90010af00000b0000000000000000070000030000000000030007c300000300000300001700000000000500000b00000300000000000000001100000300000300000300000000000000000500016700000300000000000000000300000b000003000003000003000000000003000017000003000000000003000011000003000000002f8300007f0000000000250000000000000000030000000000030000030000030005cb00000000000000000300000500000300001f0000030000000000b3000003000003000003000003
+                 else
+                  0x300000000000300000300000300000300000300000300000300001100000300001300000700001d00000300000300001300000300000300002500000000000500000300000500000000000500000700000300000300000500000000000500000700000000000300000300000300001300000300000000000700004700000300000300001300000300000000000000000b00000300000700000300001100019900000300000300000300000300000300000500000000000700002500000300000d0001910000030000050000030000c700000000000300000000000000000000000b011f3300000700000500000500000300000300000000000000000300001300000300000b00000300000500000300000300000500000000000300000300000700000300000000000000000300000300000300000000000d00000700002500000300000500000300000700000700000300001300000000000300000d00002900000300000000000300006b000000000003000083000000000000000011)
+               else
+                (if Nat.blt i 14592 then
+                  0x1100000000000300000300000300000300000000000500000300000300000300000300000700000300000b00000300000300001700000000000300000500000000001100000500000700000300000300000300000300000300000000000000000300000000000700000300000700000000000300000000000300000300002500008900000500003d00000300000300000d00000300001f00000300000700000500000500000500000300000000000300000500000500000300004700000300001100000500000000000300000000000500000300000300000000000000001700008300000000000000000700000300000300000000000300000300000000001100000000000300000000000300000000000300000300000300000000000700000700000300000000000000000300000300000000000000000000000300000500000000000000000500000000000000059f000003000000000000000000000000000003000000000003000000000047000003000003000003000000000000
+                 else
+                  0xc70000070000030000030000050000000000030000030000c500000300000300149f0000030000110000050000030082c70000030000030000050000030000b300000001316f0000000000030000000000030000030000030000050ad4f70000030000250000000000030000030000030000030000030000000000030000070000970000030000110000030000030000030000050000070000070000070000030000030000000000030000030000030000030000490000070000030000070000000000030000030000000e9f5100000300000300003b0000000000030000030001c900000300000000000000000000007100000000000000000500000500000300000500000300000500000300000b00000500000300000500002b00000000000300000300000000000300000300000500000700000300000000000500016f00000300000b00000000000000000300000000000300004900004300001d0000030000030000030000000000000000000003d1000053000003000005000003))
+             else
+              (if Nat.blt i 14976 then
+                (if Nat.blt i 14848 then
+                  0x300000b00000300000300000300000d00000300000300001d0000030002ef00000000000300000300000300000300000700000500000300000300000300000700000000000000000700000000000300000300000300000300000300000300001d00000b001db700000d00000000000300000700001300000500000300000300000000000300000300000300000000000300000300000000000d000005003a6300000300000300000300000300000300000300000000003d00003b000005002f4b00000300000300000500001100000300000b00003500018d00000300000000000500003d0000030000710000050000000000050000030000ef0000000000000000030000030000000000050000c100000300002500000000001100000300000700000500000000000300000300000300000000000300000000000000000300000000000300000500000000000500000300004700000000000300000300000b00000300000000001f00000300000500000b00000b000013000003
+                 else
+                  0x30000000000030000470000000000350000030003f100000300000b00000300000000000300000300000300000700000300000300000300001d00001700000300000300000700000500001300000b00000000000300000300000700000500000500000000000700000300000b00001100001f00000300000000000300000500000500000000000700000500000300000300008b000e4b00000700000500000000000500000300000300051700000500005300040f00000500000000000500000700002f00000500000000000300000000000000000500000300000b0000030110930000000000030000000000050000030000000000000000030000030000bf00000000000000000000000500000300000300000300000300000000000300000000000300044500006700000300000000000300000700000500000500000700000300000300000000000500000700001100000000000000000500000700000300001f00000000000300000300000500000000013d000007000003000003)
+               else
+                (if Nat.blt i 15104 then
+                  0x30000000000030000030000250000030000030000000000000000000000000001eb00000000000300000000000000000300000300042700000300000300000300001d00000000000300000000000000000300000500000300000000000700000000000300000300000300000300000500000000000500000000000000000b00000300000300000500003b00000000000000000000000300000300000000000000000300001300000500000700000300004900064700000300000300000300005300000000000500001300000b00000700007f0000030000030000030034e10000030000050000000051f500000000000000000000002500000000000000000000000000000700000000000000000300000300001700000300000300000000000000000500000300092b00000000001700000300000000000000000000000000000300000000000300000000000000000000000000000000000000000300000300000000000300000700002900000b000443000003000005000003000003
+                 else
+                  0xb000003000000)))))))
+  (packed >>> ((i % 128) * 24)) % 16777216
 
 private def factorHint (v : ℕ) : ℕ :=
-  (if Nat.blt v 10249627543 then (if Nat.blt v 381880801 then (if Nat.blt v 26863303 then (if Nat.blt v 2014981 then (if Nat.blt v 353281 then (if Nat.blt v 79501 then (if Nat.blt v 26623 then factorHint0 v else factorHint1 v) else (if Nat.blt v 170623 then factorHint2 v else factorHint3 v)) else (if Nat.blt v 999391 then (if Nat.blt v 641023 then factorHint4 v else factorHint5 v) else (if Nat.blt v 1413127 then factorHint6 v else factorHint7 v))) else (if Nat.blt v 7990783 then (if Nat.blt v 4160773 then (if Nat.blt v 2498911 then factorHint8 v else factorHint9 v) else (if Nat.blt v 5652607 then factorHint10 v else factorHint11 v)) else (if Nat.blt v 14464873 then (if Nat.blt v 10485247 then factorHint12 v else factorHint13 v) else (if Nat.blt v 20344381 then factorHint14 v else factorHint15 v)))) else (if Nat.blt v 111292513 then (if Nat.blt v 54090061 then (if Nat.blt v 36336007 then (if Nat.blt v 30718903 then factorHint16 v else factorHint17 v) else (if Nat.blt v 48936211 then factorHint18 v else factorHint19 v)) else (if Nat.blt v 80084887 then (if Nat.blt v 66636511 then factorHint20 v else factorHint21 v) else (if Nat.blt v 98417047 then factorHint22 v else factorHint23 v))) else (if Nat.blt v 216360247 then (if Nat.blt v 167542783 then (if Nat.blt v 134216671 then factorHint24 v else factorHint25 v) else (if Nat.blt v 190963711 then factorHint26 v else factorHint27 v)) else (if Nat.blt v 290682751 then (if Nat.blt v 256574431 then factorHint28 v else factorHint29 v) else (if Nat.blt v 326492461 then factorHint30 v else factorHint31 v))))) else (if Nat.blt v 2325874951 then (if Nat.blt v 1039793023 then (if Nat.blt v 662699767 then (if Nat.blt v 513042223 then (if Nat.blt v 429812863 then factorHint32 v else factorHint33 v) else (if Nat.blt v 586045951 then factorHint34 v else factorHint35 v)) else (if Nat.blt v 829791223 then (if Nat.blt v 763695103 then factorHint36 v else factorHint37 v) else (if Nat.blt v 872307487 then factorHint38 v else factorHint39 v))) else (if Nat.blt v 1515242587 then (if Nat.blt v 1270739671 then (if Nat.blt v 1073733631 then factorHint40 v else factorHint41 v) else (if Nat.blt v 1312067143 then factorHint42 v else factorHint43 v)) else (if Nat.blt v 1762974097 then (if Nat.blt v 1662078973 then factorHint44 v else factorHint45 v) else (if Nat.blt v 2079586303 then factorHint46 v else factorHint47 v)))) else (if Nat.blt v 5082958687 then (if Nat.blt v 3443028991 then (if Nat.blt v 2842266631 then (if Nat.blt v 2562403903 then factorHint48 v else factorHint49 v) else (if Nat.blt v 3131916631 then factorHint50 v else factorHint51 v)) else (if Nat.blt v 4129903933 then (if Nat.blt v 3525970207 then factorHint52 v else factorHint53 v) else (if Nat.blt v 4294443007 then factorHint54 v else factorHint55 v))) else (if Nat.blt v 6979301887 then (if Nat.blt v 5771350951 then (if Nat.blt v 5207901151 then factorHint56 v else factorHint57 v) else (if Nat.blt v 6757837111 then factorHint58 v else factorHint59 v)) else (if Nat.blt v 8521265023 then (if Nat.blt v 8169979903 then factorHint60 v else factorHint61 v) else (if Nat.blt v 9303493861 then factorHint62 v else factorHint63 v)))))) else (if Nat.blt v 165720555751 then (if Nat.blt v 37506940927 then (if Nat.blt v 17667039253 then (if Nat.blt v 13842862303 then (if Nat.blt v 12220104703 then (if Nat.blt v 10722707497 then factorHint64 v else factorHint65 v) else (if Nat.blt v 13331654143 then factorHint66 v else factorHint67 v)) else (if Nat.blt v 16420765183 then (if Nat.blt v 14103781777 then factorHint68 v else factorHint69 v) else (if Nat.blt v 17043473143 then factorHint70 v else factorHint71 v))) else (if Nat.blt v 26815290583 then (if Nat.blt v 20996625751 then (if Nat.blt v 20335413247 then factorHint72 v else factorHint73 v) else (if Nat.blt v 24244245127 then factorHint74 v else factorHint75 v)) else (if Nat.blt v 30837125443 then (if Nat.blt v 27699183583 then factorHint76 v else factorHint77 v) else (if Nat.blt v 33856028671 then factorHint78 v else factorHint79 v)))) else (if Nat.blt v 75004492237 then (if Nat.blt v 53104836607 then (if Nat.blt v 44702982151 then (if Nat.blt v 40683175681 then factorHint80 v else factorHint81 v) else (if Nat.blt v 48886644607 then factorHint82 v else factorHint83 v)) else (if Nat.blt v 59724748717 then (if Nat.blt v 55381484383 then factorHint84 v else factorHint85 v) else (if Nat.blt v 67681802623 then factorHint86 v else factorHint87 v))) else (if Nat.blt v 110586702871 then (if Nat.blt v 89422312981 then (if Nat.blt v 82006384147 then factorHint88 v else factorHint89 v) else (if Nat.blt v 100913250271 then factorHint90 v else factorHint91 v)) else (if Nat.blt v 135424114687 then (if Nat.blt v 112857184927 then factorHint92 v else factorHint93 v) else (if Nat.blt v 137437642753 then factorHint94 v else factorHint95 v))))) else (if Nat.blt v 1090913337343 then (if Nat.blt v 403049120017 then (if Nat.blt v 264107460607 then (if Nat.blt v 201838628863 then (if Nat.blt v 169651208191 then factorHint96 v else factorHint97 v) else (if Nat.blt v 223336535551 then factorHint98 v else factorHint99 v)) else (if Nat.blt v 325366431751 then (if Nat.blt v 274875736063 then factorHint100 v else factorHint101 v) else (if Nat.blt v 339299822023 then factorHint102 v else factorHint103 v))) else (if Nat.blt v 666611222527 then (if Nat.blt v 446676598783 then (if Nat.blt v 432499100071 then factorHint104 v else factorHint105 v) else (if Nat.blt v 545391140863 then factorHint106 v else factorHint107 v)) else (if Nat.blt v 874373295511 then (if Nat.blt v 733401322711 then factorHint108 v else factorHint109 v) else (if Nat.blt v 1056295879021 then factorHint110 v else factorHint111 v)))) else (if Nat.blt v 6920856834943 then (if Nat.blt v 2400444883777 then (if Nat.blt v 1591002910663 then (if Nat.blt v 1326071298301 then factorHint112 v else factorHint113 v) else (if Nat.blt v 2129766907903 then factorHint114 v else factorHint115 v)) else (if Nat.blt v 4169252677021 then (if Nat.blt v 2933586609823 then factorHint116 v else factorHint117 v) else (if Nat.blt v 5204942539777 then factorHint118 v else factorHint119 v))) else (if Nat.blt v 57174495592447 then (if Nat.blt v 20819798278303 then (if Nat.blt v 10165027801111 then factorHint120 v else factorHint121 v) else (if Nat.blt v 34067816382463 then factorHint122 v else factorHint123 v)) else (if Nat.blt v 466794636316663 then (if Nat.blt v 140737488355327 then factorHint124 v else factorHint125 v) else (if Nat.blt v 1829353541337061 then factorHint126 v else factorHint127 v)))))))
+  let b := (v * 2654435761 % 4294967291) % 3001
+  divisorHint (((v * 1103515281 % 4294967279) % 15107 + offsetHint b) % 15107)
 
-/-- A hint only certifies compositeness when remaindering verifies a proper divisor. -/
 def comp (v : ℕ) : Bool :=
-  [3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47].any (fun q => v % q == 0 && Nat.blt q v) ||
-    (let q := factorHint v; Nat.blt 1 q && Nat.blt q v && v % q == 0)
+  let q := factorHint v
+  Nat.blt 1 q && Nat.blt q v && v % q == 0
 
 /-- The open members of `X`: not closed, and dividing no `x + 1` with `x` in `X`. -/
 def opens (X : List ℕ) : List ℕ :=
@@ -481,14 +538,12 @@ def minOpt : List ℕ → Option ℕ
     | none => some v
     | some u => some (min v u)
 
-/-- The least member of `l` that is not dead, with the members of `l` above it (the candidates are looked at in
-increasing order, so that the expensive test `comp` is run on few of them). -/
-def firstLive (X Y : List ℕ) : ℕ → List ℕ → Option (ℕ × List ℕ)
-  | 0, _ => none
-  | f + 1, l => match minOpt l with
-    | none => none
-    | some v => if dead X Y v then firstLive X Y f (l.filter (fun u => u != v))
-      else some (v, l.filter (fun u => u != v))
+/-- Find the first live candidate and remove it from the filtered window. -/
+def firstLive (X Y : List ℕ) (_f : ℕ) (l : List ℕ) : Option (ℕ × List ℕ) :=
+  let live := l.filter (fun v => !dead X Y v)
+  match minOpt live with
+  | none => none
+  | some y => some (y, live.filter (fun v => v != y))
 
 /-- The weight of `X` alone is already too large. -/
 def upOkA (Pi S : ℕ) : Bool := Nat.ble (2 * 2187 * Pi) (2188 * S)
@@ -551,41 +606,34 @@ theorem excl {P : Finset ℕ} {X Y : List ℕ} {N y : ℕ} (h : St P X Y N) (hy 
 
 -- Section 3. Elementary lemmas.
 
-theorem mem_subProdsLe (N : ℕ) : ∀ (l : List ℕ), (∀ c ∈ l, c.Prime) → ∀ d : ℕ, d ∣ l.prod → d ≤ N →
-    d ∈ subProdsLe N l
-  | [], _, d, hd, _ => by
+theorem mem_subProdsLe (N : ℕ) (l : List ℕ) (hl : ∀ c ∈ l, c.Prime) (d : ℕ)
+    (hd : d ∣ l.prod) (hdN : d ≤ N) : d ∈ subProdsLe N l := by
+  induction l generalizing N d with
+  | nil =>
     rw [List.prod_nil, Nat.dvd_one] at hd
-    rw [hd]
-    exact List.mem_singleton.mpr rfl
-  | c :: t, hl, d, hd, hdN => by
+    exact List.mem_singleton.mpr hd
+  | cons c t ih =>
     have hc : c.Prime := hl c List.mem_cons_self
     have ht : ∀ x ∈ t, x.Prime := fun x hx => hl x (List.mem_cons_of_mem _ hx)
     rw [List.prod_cons] at hd
-    unfold subProdsLe
-    rw [List.mem_append, List.mem_filter, List.mem_map]
+    rw [subProdsLe, List.mem_append]
     by_cases hcd : c ∣ d
-    · obtain ⟨d', rfl⟩ := hcd
-      have hd'N : d' ≤ N := (Nat.le_mul_of_pos_left d' hc.pos).trans hdN
-      exact Or.inr ⟨⟨d', mem_subProdsLe N t ht d' (Nat.dvd_of_mul_dvd_mul_left hc.pos hd) hd'N, rfl⟩,
-        decide_eq_true hdN⟩
-    · have hcop : Nat.Coprime d c := ((Nat.Prime.coprime_iff_not_dvd hc).mpr hcd).symm
+    · obtain ⟨w, rfl⟩ := hcd
+      have hw : w ∣ t.prod := Nat.dvd_of_mul_dvd_mul_left hc.pos hd
+      have positive : 0 < t.prod := List.prod_pos (fun x hx => (ht x hx).pos)
+      have posW := Nat.pos_of_dvd_of_pos hw positive
+      have cN := (Nat.le_mul_of_pos_right c posW).trans hdN
+      have small : w ≤ N / c := (Nat.le_div_iff_mul_le hc.pos).mpr (by simpa only [mul_comm w c] using hdN)
+      rw [if_pos cN, List.mem_map]
+      exact Or.inr ⟨w, ih _ ht _ hw small, rfl⟩
+    · have cop : Nat.Coprime d c := ((Nat.Prime.coprime_iff_not_dvd hc).mpr hcd).symm
       rw [mul_comm] at hd
-      exact Or.inl (mem_subProdsLe N t ht d (Nat.Coprime.dvd_of_dvd_mul_right hcop hd) hdN)
+      exact Or.inl (ih _ ht _ (Nat.Coprime.dvd_of_dvd_mul_right cop hd) hdN)
 
 theorem not_comp {p : ℕ} (hp : p.Prime) (_hp2 : p ≠ 2) : comp p = false := by
-  have proper {q : ℕ} (lo : 1 < q) (hi : q < p) (h : p % q = 0) : False := by
-    rcases (Nat.dvd_prime hp).mp (Nat.dvd_of_mod_eq_zero h) with h | h <;> omega
-  have hsm : ∀ q ∈ [3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47], 1 < q := by decide
-  unfold comp
-  rw [Bool.or_eq_false_iff]
-  constructor
-  · rw [List.any_eq_false]
-    intro q hq hc
-    rw [Bool.and_eq_true, beq_iff_eq, Nat.blt_eq] at hc
-    exact proper (hsm q hq) hc.2 hc.1
-  · by_contra h
-    rw [Bool.not_eq_false, Bool.and_eq_true, Bool.and_eq_true, Nat.blt_eq, Nat.blt_eq, beq_iff_eq] at h
-    exact proper h.1.1 h.1.2 h.2
+  by_contra h
+  rw [Bool.not_eq_false, comp, Bool.and_eq_true, Bool.and_eq_true, Nat.blt_eq, Nat.blt_eq, beq_iff_eq] at h
+  rcases (Nat.dvd_prime hp).mp (Nat.dvd_of_mod_eq_zero h.2) with hq | hq <;> omega
 
 theorem minOpt_none : ∀ l : List ℕ, minOpt l = none → l = []
   | [], _ => rfl
@@ -642,55 +690,35 @@ theorem dead_cons {X Y : List ℕ} {y v : ℕ} (h : dead X (y :: Y) v = false) :
   rw [Bool.not_eq_false, memB_iff] at hc
   exact h2 (List.mem_cons_of_mem _ hc)
 
-theorem firstLive_some (X Y : List ℕ) : ∀ (f : ℕ) (l : List ℕ) (y : ℕ) (r : List ℕ),
-    firstLive X Y f l = some (y, r) →
+theorem firstLive_some (X Y : List ℕ) (f : ℕ) (l : List ℕ) (y : ℕ) (r : List ℕ)
+    (h : firstLive X Y f l = some (y, r)) :
     y ∈ l ∧ dead X Y y = false ∧ (∀ v ∈ l, dead X Y v = false → y ≤ v) ∧
-      (∀ v ∈ l, dead X Y v = false → v ≠ y → v ∈ r) ∧ ∀ v ∈ r, v ∈ l
-  | 0, _, _, _, h => by simp [firstLive] at h
-  | f + 1, l, y, r, h => by
-    unfold firstLive at h
-    split at h
-    · exact absurd h (by simp)
-    · rename_i v hv
-      obtain ⟨hvl, hvmin⟩ := minOpt_some l v hv
-      split_ifs at h with hd
-      · obtain ⟨hy, hyd, hymin, hrest, hsub⟩ := firstLive_some X Y f _ y r h
-        have hne : ∀ w ∈ l, dead X Y w = false → (w != v) = true := fun w _ hwd => by
-          rw [bne_iff_ne]
-          rintro rfl
-          rw [hd] at hwd
-          exact absurd hwd (by simp)
-        exact ⟨(List.mem_filter.mp hy).1, hyd,
-          fun w hw hwd => hymin w (List.mem_filter.mpr ⟨hw, hne w hw hwd⟩) hwd,
-          fun w hw hwd hwy => hrest w (List.mem_filter.mpr ⟨hw, hne w hw hwd⟩) hwd hwy,
-          fun w hw => (List.mem_filter.mp (hsub w hw)).1⟩
-      · rw [Option.some.injEq, Prod.mk.injEq] at h
-        obtain ⟨rfl, rfl⟩ := h
-        exact ⟨hvl, by simpa using hd, fun w hw _ => hvmin w hw,
-          fun w hw _ hwy => List.mem_filter.mpr ⟨hw, by rw [bne_iff_ne]; exact hwy⟩,
-          fun w hw => (List.mem_filter.mp hw).1⟩
+      (∀ v ∈ l, dead X Y v = false → v ≠ y → v ∈ r) ∧ ∀ v ∈ r, v ∈ l := by
+  let live := l.filter (fun v => !dead X Y v)
+  have member {v : ℕ} : v ∈ live ↔ v ∈ l ∧ dead X Y v = false := by simp [live]
+  dsimp only [firstLive] at h
+  split at h
+  · contradiction
+  · rename_i w hw
+    obtain ⟨rfl, rfl⟩ := (Prod.mk.injEq ..).mp (Option.some.inj h)
+    obtain ⟨hy, lower⟩ := minOpt_some live _ hw
+    exact ⟨(member.mp hy).1, (member.mp hy).2,
+      fun v hv hd => lower v (member.mpr ⟨hv, hd⟩),
+      fun v hv hd neq => List.mem_filter.mpr ⟨member.mpr ⟨hv, hd⟩, bne_iff_ne.mpr neq⟩,
+      fun _ hv => (member.mp (List.mem_filter.mp hv).1).1⟩
 
-theorem firstLive_none (X Y : List ℕ) : ∀ (f : ℕ) (l : List ℕ), l.length < f → firstLive X Y f l = none →
-    ∀ v ∈ l, dead X Y v = true
-  | 0, _, hf, _ => absurd hf (Nat.not_lt_zero _)
-  | f + 1, l, hf, h => by
-    unfold firstLive at h
-    split at h
-    · rename_i hn
-      rw [minOpt_none l hn]
-      intro v hv
-      exact absurd hv List.not_mem_nil
-    · rename_i v hv
-      obtain ⟨hvl, -⟩ := minOpt_some l v hv
-      split_ifs at h with hd
-      · have hlen : (l.filter (fun u => u != v)).length < l.length :=
-          List.length_filter_lt_length_iff_exists.mpr ⟨v, hvl, by simp⟩
-        have ih := firstLive_none X Y f _ (by omega) h
-        intro w hw
-        by_cases hwv : w = v
-        · rw [hwv]
-          exact hd
-        · exact ih w (List.mem_filter.mpr ⟨hw, by rw [bne_iff_ne]; exact hwv⟩)
+theorem firstLive_none (X Y : List ℕ) (f : ℕ) (l : List ℕ) (_hf : l.length < f)
+    (h : firstLive X Y f l = none) : ∀ v ∈ l, dead X Y v = true := by
+  dsimp only [firstLive] at h
+  split at h
+  · rename_i he
+    have empty := minOpt_none _ he
+    intro v hv
+    by_contra! failed
+    have member : v ∈ l.filter (fun w => !dead X Y w) := by simp [hv, failed]
+    rw [empty] at member
+    exact List.not_mem_nil member
+  · contradiction
 
 theorem dvd_of_primes {d D : ℕ} (hsq : ∀ c : ℕ, c.Prime → ¬ c * c ∣ d)
     (h : ∀ c : ℕ, c.Prime → c ∣ d → c ∣ D) : d ∣ D := by
@@ -1134,7 +1162,7 @@ def search (holes : List (List ℕ × List ℕ × ℕ)) :
     ℕ → List ℕ → List ℕ → ℕ → List ℕ → ℕ → ℕ → List ℕ → Bool
   | 0, _, _, _, _, _, _, _ => false
   | f + 1, X, Y, N, O, S, Pi, l =>
-    upOkA Pi S || lowOkA O S Pi N || holes.any (fun h => h.1 == X && h.2.1 == Y && h.2.2 == N) ||
+    upOkA Pi S || lowOkA O S Pi N || holes.any (fun h => h.2.2 == N && h.1 == X && h.2.1 == Y) ||
       match firstLive X Y (l.length + 1) l with
       | none => search holes f X Y (2 * N - 1) O S Pi (candsA O S (2 * N - 1))
       | some (y, r) =>
@@ -1823,6 +1851,54 @@ theorem unitary_exponent_lower {n : ℕ} (h : Erdos1052.IsUnitaryPerfect n)
     exact fourImpossible hp (fun hq => (Finset.mem_filter.mp hq).2 (Finset.mem_singleton_self 3)) hmult bal
   · exact high
 
+
+private theorem totient_prod {L : List ℕ} (nd : L.Nodup) (pr : ∀ p ∈ L, p.Prime) :
+    L.prod.totient = (L.map (fun p => p-1)).prod := by
+  induction L with
+  | nil => simp
+  | cons p L ih =>
+    obtain ⟨new,nd⟩ := List.nodup_cons.mp nd
+    have prime := pr p (List.mem_cons_self ..)
+    have ps (r : ℕ) (hr : r ∈ L) : r.Prime := pr r (List.mem_cons_of_mem _ hr)
+    have cop : p.Coprime L.prod := by
+      apply prime.coprime_iff_not_dvd.mpr
+      intro hd
+      obtain ⟨r,hr,dv⟩ := (Prime.dvd_prod_iff prime.prime).mp hd
+      have eqn : p = r := (Nat.prime_dvd_prime_iff_eq prime (ps r hr)).mp dv
+      exact new (eqn ▸ hr)
+    simp only [List.prod_cons,List.map_cons,Nat.totient_mul cop,Nat.totient_prime prime,ih nd ps]
+
+/-- The odd multipliers surviving the source-prime tests in each complete period. -/
+def exponentPeriod : ℕ := forbiddenMultipliers.prod
+
+open scoped Classical in
+theorem exact_survivors (a : ℕ) :
+    ((Finset.Ico a (a + 2 * exponentPeriod)).filter
+      (fun t => Odd t ∧ ∀ p ∈ forbiddenMultipliers, ¬ p ∣ t)).card =
+        400440702414394285778534400000 := by
+  classical
+  have prime : ∀ p ∈ forbiddenMultipliers, Nat.Prime p := by decide +kernel
+  have surviving (t : ℕ) : exponentPeriod.Coprime t ↔ ∀ p ∈ forbiddenMultipliers, ¬ p ∣ t := by
+    constructor
+    · intro cop p hp hd
+      exact (Nat.Prime.not_coprime_iff_dvd.mpr ⟨p, prime p hp, List.dvd_prod hp, hd⟩) cop
+    · intro no
+      by_contra share
+      obtain ⟨p,hp,hd,ht⟩ := Nat.Prime.not_coprime_iff_dvd.mp share
+      obtain ⟨q,hq,pq⟩ := (Prime.dvd_prod_iff hp.prime).mp hd
+      obtain rfl := (Nat.prime_dvd_prime_iff_eq hp (prime q hq)).mp pq
+      exact no p hq ht
+  have oddP : Odd exponentPeriod := Nat.odd_iff.mpr (by decide +kernel)
+  have eqn : ((Finset.Ico a (a + 2 * exponentPeriod)).filter
+      (fun t => Odd t ∧ ∀ p ∈ forbiddenMultipliers, ¬ p ∣ t)) =
+      (Finset.Ico a (a + 2 * exponentPeriod)).filter (fun t => (2 * exponentPeriod).Coprime t) := by
+    ext t
+    simp only [Finset.mem_filter, Nat.coprime_mul_iff_left, Nat.coprime_two_left, surviving]
+  rw [eqn, Nat.filter_coprime_Ico_eq_totient, Nat.totient_two_mul_of_odd oddP]
+  exact (totient_prod (L := forbiddenMultipliers) (by decide) prime).trans (by decide +kernel)
+
+theorem survivor_fraction : 400440702414394285778534400000 * 10000 < 2490 * exponentPeriod := by
+  decide +kernel
 
 def xs0 : List ℕ := [131071, 59407, 15583, 8191, 487, 79, 61, 31, 5, 7, 11, 13, 17, 23, 43, 47, 137, 547]
 def ys0 : List ℕ := [71551, 39103, 16381, 14851, 10111, 6793, 5503, 2053, 1117, 751, 631, 157, 127, 103, 3, 19, 991, 1663]
