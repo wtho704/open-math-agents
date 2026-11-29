@@ -44,13 +44,35 @@ Its exact ratio is
 
 The deficit is about 1.3824255×10⁻¹⁷. The checked divisibility ∏(p+1) | 2²³⁰·27∏p implies the odd-part hypothesis. Lucas certificates prove primality. This support reaches 2⁵⁶/(2⁵⁶+1) and lies wholly within the reviewed size cutoff.
 
+## Exact maximum with the reviewed prime cutoff
+
+For the original bound p ≤ 2¹²⁸, there is a unique admissible support U maximizing R subject to R < 1. It consists of W and the following 12 primes, giving 39 in total.
+
+    2305551638373467647, 2305843009213693951,
+    3463375619296291979263, 43339472279675984150527,
+    86678944559351968301053, 618970019642690137449562111,
+    23249985795741450336770981887, 162259276829213363391578010288127,
+    324518553658426726783156020051967, 47652253713179370855200168622424063,
+    158364737272662148719341616446308351, 170141183460469231731687303715884105727
+
+The exact largest value is
+
+    492012622892544834271389790732894657662927476722860263779722814473019822087813969212041474774160597375290836201288857198210756815506783814402799101977552824568363543598917391308333275538335033741802194070267666507650193099632451067528125735714134272643866558464
+    / 492012622892544840646158794583748541276425719372953614650835517447802464705594636806482084179787444143395119184500189308728684301432765273755709586377464027065097621248791328668492421778430280321758962826861176605279398787271550704185408081601781700645215692271.
+
+Its distance below 1 is approximately 1.2956515152748628×10⁻¹⁷. This determines the best possible constant in the finite separation problem. The exponent-57 bound above continues to apply to the unbounded problem.
+
+To verify optimality, any support matching this value must first cross the exponent-56 threshold, so its first 27 primes are W. At each subsequent state, enumerate candidates of the form 2ⁱd−1 up to 2¹²⁸, with d a subproduct of the unused odd factors. For every missing candidate Lean verifies either a proper divisor or a failed Fermat congruence at base 2, 3 or 5. The smallest remaining prime must appear in the resulting list. If the proposed next prime is skipped, the product of the chain bounds for all other terminal roots is strictly less than the gain needed to reach the displayed value. The comparison uses the earlier path inequality at horizon 2²⁵⁶ and exact rational arithmetic. Therefore the next prime is forced. Twelve strict comparisons force all twelve primes in order. At the thirteenth state there is no eligible prime left.
+
+The separate feasibility certificate supplies Lucas proofs for the added primes, verifies 39 distinct entries and checks the odd-part divisibility using the power 2⁸⁵⁸. The bound and its equality case hold for every finite support satisfying the hypotheses.
+
 ## Independent verification
 
-The complete Lean source has 60 stages. They include the chain estimates, finite certificates, independent primality certificates, the 42 numeric forest modules, and the final comparison with the reviewed declaration. The source works with the project's pinned Lean 4.33.1 and Mathlib. To reproduce the modular check, use the formal-conjectures checkout prepared by the project's setup and build the two imported OMAReductions modules named at the top of the Lean file. The command below extracts the embedded sources, verifies their SHA-256 hashes, compiles them, and prints the final axiom audits.
+The classification and maximum source files together have 65 stages. They include the chain estimates, finite certificates, independent primality certificates, the 42 numeric forest modules, and the final comparison with the reviewed declaration. The source works with the project's pinned Lean 4.33.1 and Mathlib. To reproduce the modular check, use the formal-conjectures checkout prepared by the project's setup and build the two imported OMAReductions modules named at the top of the Lean file. The command below extracts the embedded sources, verifies their SHA-256 hashes, compiles them, and prints the final axiom audits.
 
     python3 research/verify_erdos1052_seventeen.py --checkout /path/to/formal-conjectures --output /tmp/seventeen-check --jobs 2
 
-The main theorem names are `SeventeenClass.complete_gap`, `SeventeenClass.unique_prefix`, `SeventeenClass.unique_minimum`, and `OMA.solution`. The last declaration is checked against the root-qualified reviewed target. All four depend only on `propext`, `Classical.choice`, and `Quot.sound`.
+The main theorem names are `SeventeenClass.complete_gap`, `SeventeenClass.unique_prefix`, `SeventeenClass.unique_minimum`, and `OMA.solution`. The last declaration is checked against the root-qualified reviewed target. The maximizer and exact value are checked by `PrimeSeventeenMaximum.unique_maximum` and `PrimeSeventeenMaximum.exact_value`. The audited results depend only on `propext`, `Classical.choice`, and `Quot.sound`.
 
 ## Credits
 

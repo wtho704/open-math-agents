@@ -58,7 +58,9 @@ def verify(stages, destination, checkout, jobs):
             for task in completed:
                 done.add(task.result())
                 del active[task]
-    for name in ("Classified", "ReviewedClass"):
+    for name in ("Classified", "ReviewedClass", "MaximumResult"):
+        if name not in stages:
+            continue
         print((destination / f"{name}.log").read_text(), end="")
 
 
@@ -71,6 +73,12 @@ if __name__ == "__main__":
     destination = args.output.resolve()
     destination.mkdir(parents=True, exist_ok=True)
     stages = extract(ARCHIVE.read_text(), destination)
+    extension = ARCHIVE.with_name("Erdos1052SeventeenMaximum.lean")
+    if extension.exists():
+        more = extract(extension.read_text(), destination)
+        if stages.keys() & more.keys():
+            raise ValueError("Duplicate modules across source archives")
+        stages.update(more)
     if args.checkout:
         if args.jobs < 1:
             parser.error("--jobs must be positive")
