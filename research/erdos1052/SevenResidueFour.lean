@@ -11,7 +11,8 @@ import SevenNeither
 Let a be the exponent of 2 in a unitary perfect number whose only repeated odd
 prime is 3. If a is congruent to 4 modulo 8, the source-prime sieve gives a ≥ 332
 at every multiplicity of 3. At ternary exponent seven, @cole-dexter's merged
-reduction forces 5 and 7. The five concrete bounds below then give a ≤ 63.
+reduction forces 5 and 7. @PastaPastaPasta split the 13-divisible case
+according to divisibility by 19, 47 and 103. The five bounds give a ≤ 63.
 
 @Saevarl supplied the case without 13 in PR #61938 and @kernl supplied the
 case with 19 in PR #62386. @epowell40 supplied the three remaining cases in
