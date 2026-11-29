@@ -38,7 +38,7 @@ from bisect import bisect_left
 from collections import Counter
 from fractions import Fraction
 from functools import lru_cache
-from math import gcd, prod
+from math import gcd, isqrt, prod
 
 from enumerate_prime_tails import certified_factors, certified_prime, divisors_with_unused, split
 
@@ -48,8 +48,8 @@ from enumerate_prime_tails import certified_factors, certified_prime, divisors_w
 # support. Every reported solution is independently checked with Lucas.
 @lru_cache(maxsize=131072)
 def possible_prime(n):
-    if n == 1:
-        return False
+    if n < 2 or n % 2 == 0:
+        return n == 2
     for q in (3, 5, 7, 11, 13, 17, 19, 23, 29, 31):
         if n % q == 0:
             return n == q
@@ -174,6 +174,18 @@ def census_class(core, period, residue, limit, height):
     return True, visits, sorted(solutions)
 
 
+def odd_powerful_cores(bound):
+    # Unique representation s^2 t^3, with t the product of primes having
+    # odd exponent. A powerful number has all its odd exponents at least 3.
+    cores = []
+    t = 1
+    while t ** 3 <= bound:
+        if all(e == 1 for e in certified_factors(t).values()):
+            cores.extend(s ** 2 * t ** 3 for s in range(1, isqrt(bound // (t ** 3)) + 1, 2))
+        t += 2
+    return sorted(cores)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Exhaustive fixed-core unitary-perfect search")
     targets = parser.add_mutually_exclusive_group(required=True)
@@ -183,15 +195,20 @@ if __name__ == "__main__":
     parser.add_argument("--residue", type=int)
     parser.add_argument("--limit", type=int, default=150000)
     parser.add_argument("--height", type=int, default=31)
+    parser.add_argument("--mixed-only", action="store_true", help="at least two repeated odd primes")
     args = parser.parse_args()
-    cores = [args.core] if args.core is not None else range(1, args.through + 1, 2)
+    cores = [args.core] if args.core is not None else odd_powerful_cores(args.through)
     for core in cores:
-        if any(e == 1 for e in certified_factors(core).values()):
+        factors = certified_factors(core)
+        if args.mixed_only and len(factors) < 2:
+            continue
+        if any(e == 1 for e in factors.values()):
             if args.core is not None:
                 parser.error("the specified core is not powerful")
             continue
         # Extra residue information accelerates a few particularly large trees.
-        period = args.period or {25: 60, 243: 4, 625: 4, 2187: 4, 3025: 4}.get(core, 1)
+        period = args.period or {25: 60, 243: 4, 625: 4, 2187: 4, 3025: 4,
+                                 41503: 4, 54925: 4, 75625: 4, 180625: 4}.get(core, 1)
         residues = range(period) if args.residue is None else [args.residue]
         for residue in residues:
             complete, visits, answers = census_class(core, period, residue, args.limit, args.height)
