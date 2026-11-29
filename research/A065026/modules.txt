@@ -58,4 +58,5 @@ BarkerA4I16J16
 BarkerA4I17J17
 BarkerA4I18J18
 BarkerArity4
+BarkerCapped
 BarkerAudit

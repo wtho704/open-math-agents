@@ -1,3 +1,4 @@
+import BarkerCapped
 import BarkerEffective
 import BarkerArity4
 import BarkerOriginal
@@ -33,3 +34,7 @@ import BarkerGreedy
 #print axioms Barker065026.no_arity_4
 #print axioms Barker065026.agree_if_no_product
 #print axioms Barker065026.first_discrepancy
+#print axioms Barker065026.encode_subset
+#print axioms Barker065026.capped_greedy
+#print axioms Barker065026.exclusion_four
+#print axioms Barker065026.discrepancy_witness

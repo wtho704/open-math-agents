@@ -8,7 +8,7 @@ def write_certificates(folder, arity):
     modules = []
 
     def name(tags):
-        return 'cert' + str(arity) + '_' + '_'.join(map(str, tags))
+        return ('sortedCert' if len(tags)<2 else 'cert') + str(arity) + '_' + '_'.join(map(str, tags))
 
     def statement(tags):
         product = 1
