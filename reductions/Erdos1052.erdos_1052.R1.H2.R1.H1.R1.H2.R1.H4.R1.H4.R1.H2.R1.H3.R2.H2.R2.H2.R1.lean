@@ -3,10 +3,10 @@ import OMAReductions.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H2_R1_H4_R1_H4_R1_H2_
 /-!
 # Least-prime reduction of the repeated-257 branch
 
-The support families come from #48459. The structural hypothesis formalizes
-the exact least-prime alternatives in desk note #249728 together with the
-lower bound on the exponent of two from #231221. The remaining hypotheses
-each address one of the three prescribed prime supports.
+The support families come from #48459. The structural hypothesis combines
+the exact least-prime alternatives from desk note #249728 with stronger
+exponent restrictions. The remaining hypotheses each address one of the
+three prescribed prime supports.
 
 Exact lower-weight comparisons in the reduction exclude the other supports
 where they are incompatible and make the extra pairs disjoint in the two
@@ -19,13 +19,13 @@ open Finset
 open OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1 (kernel_balance_one)
 open OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1_H2_R1_H4_R1_H4_R1_H2_R1 (lower_kill)
 
-/-- The exponent lower bound and the least additional simple prime in each family. -/
+/-- The exponent restrictions and the least additional simple prime in each family. -/
 def H1 : Prop :=
   ∀ (a e : ℕ) (P : Finset ℕ), (∀ p ∈ P, p.Prime ∧ p ≠ 2) →
     ((2 ^ a + 1) * (1 + 257 ^ e) * (∏ p ∈ P, (p + 1)) =
       2 ^ (a + 1) * 257 ^ e * (∏ p ∈ P, p)) →
-    24 ≤ a → 32 ≤ e → a % 16 = 8 → {3, 5, 7, 19, 31, 223} ⊆ P →
-    488 ≤ a ∧
+    24 ≤ a → 32 ≤ e → a % 16 = 8 → e % 1024 = 0 → {3, 5, 7, 19, 31, 223} ⊆ P → 13 ∉ P →
+    1928 ≤ a ∧ (e % 2048 = 1024 ∨ e % 524288 = 0) ∧
     ({3, 5, 7, 19, 31, 223, 607, 3967} ⊆ P →
       ∃ p ∈ P \ {3, 5, 7, 19, 31, 223, 607, 3967}, p ∈ ([7933, 8191] : List ℕ) ∧
         ∀ q ∈ P \ {3, 5, 7, 19, 31, 223, 607, 3967}, p ≤ q) ∧
@@ -41,7 +41,7 @@ def H2 : Prop :=
   ∃ A : ℕ, ∀ (a e : ℕ) (P : Finset ℕ), (∀ p ∈ P, p.Prime ∧ p ≠ 2) →
     ((2 ^ a + 1) * (1 + 257 ^ e) * (∏ p ∈ P, (p + 1)) =
       2 ^ (a + 1) * 257 ^ e * (∏ p ∈ P, p)) →
-    e % 1024 = 0 → 32 ≤ e → a % 16 = 8 → 488 ≤ a →
+    (e % 2048 = 1024 ∨ e % 524288 = 0) → 32 ≤ e → a % 16 = 8 → 1928 ≤ a →
     {3, 5, 7, 19, 31, 223, 607, 3967} ⊆ P → Disjoint P {13, 257, 991, 4111} →
     ¬ (7933 ∈ P ∧ 8191 ∈ P) →
     ∀ p ∈ P \ {3, 5, 7, 19, 31, 223, 607, 3967}, p ∈ ([7933, 8191] : List ℕ) →
@@ -52,7 +52,7 @@ def H3 : Prop :=
   ∃ A : ℕ, ∀ (a e : ℕ) (P : Finset ℕ), (∀ p ∈ P, p.Prime ∧ p ≠ 2) →
     ((2 ^ a + 1) * (1 + 257 ^ e) * (∏ p ∈ P, (p + 1)) =
       2 ^ (a + 1) * 257 ^ e * (∏ p ∈ P, p)) →
-    e % 1024 = 0 → 32 ≤ e → a % 16 = 8 → 488 ≤ a →
+    (e % 2048 = 1024 ∨ e % 524288 = 0) → 32 ≤ e → a % 16 = 8 → 1928 ≤ a →
     {3, 5, 7, 19, 31, 223, 607, 4111} ⊆ P → Disjoint P {13, 257, 991, 3967} →
     ¬ (8191 ∈ P ∧ 8221 ∈ P) →
     ∀ p ∈ P \ {3, 5, 7, 19, 31, 223, 607, 4111}, p ∈ ([8191, 8221] : List ℕ) →
@@ -63,7 +63,7 @@ def H4 : Prop :=
   ∃ A : ℕ, ∀ (a e : ℕ) (P : Finset ℕ), (∀ p ∈ P, p.Prime ∧ p ≠ 2) →
     ((2 ^ a + 1) * (1 + 257 ^ e) * (∏ p ∈ P, (p + 1)) =
       2 ^ (a + 1) * 257 ^ e * (∏ p ∈ P, p)) →
-    e % 1024 = 0 → 32 ≤ e → a % 16 = 8 → 488 ≤ a →
+    (e % 2048 = 1024 ∨ e % 524288 = 0) → 32 ≤ e → a % 16 = 8 → 1928 ≤ a →
     {3, 5, 7, 19, 31, 223, 991, 1783, 4111} ⊆ P → Disjoint P {13, 257, 607} →
     ∀ p ∈ P \ {3, 5, 7, 19, 31, 223, 991, 1783, 4111}, p ∈ ([7927, 8191] : List ℕ) →
       (∀ q ∈ P \ {3, 5, 7, 19, 31, 223, 991, 1783, 4111}, p ≤ q) → a ≤ A
@@ -129,8 +129,8 @@ theorem main : H1 → H2 → H3 → H4 → OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H
     have hBase : {3, 5, 7, 19, 31, 223} ⊆ P := by
       simp only [Finset.insert_subset_iff, Finset.singleton_subset_iff]
       exact ⟨hp3, hp5, hp7, hp19, hp31, hp223⟩
-    obtain ⟨ha488, hLeast3967, hLeast4111, hLeast991⟩ :=
-      hSupport (padicValNat 2 n) (n.factorization 257) P hP E ha he32 hm hBase
+    obtain ⟨ha1928, heGap, hLeast3967, hLeast4111, hLeast991⟩ :=
+      hSupport (padicValNat 2 n) (n.factorization 257) P hP E ha he32 hm he hBase hp13
     rcases cases with ⟨h607, h3967 | h4111⟩ | ⟨h991, h1783, h4111⟩
     · have hp607 := mem_of_dvd (by norm_num) (by decide) (by decide) h607
       have hp3967 := mem_of_dvd (by norm_num) (by decide) (by decide) h3967
@@ -153,7 +153,7 @@ theorem main : H1 → H2 → H3 → H4 → OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H
         · exact hno4111 hqP
       have hDisjointExtra : ¬ (7933 ∈ P ∧ 8191 ∈ P) :=
         exclude_pair (r := 7933) (s := 8191) hP E hCore (by decide +kernel)
-      exact (hA2 _ _ P hP E he he32 hm ha488 hCore hDisj hDisjointExtra p hp hmenu hmin).trans hA2'
+      exact (hA2 _ _ P hP E heGap he32 hm ha1928 hCore hDisj hDisjointExtra p hp hmenu hmin).trans hA2'
     · have hp607 := mem_of_dvd (by norm_num) (by decide) (by decide) h607
       have hp4111 := mem_of_dvd (by norm_num) (by decide) (by decide) h4111
       have hCore : {3, 5, 7, 19, 31, 223, 607, 4111} ⊆ P := by
@@ -175,7 +175,7 @@ theorem main : H1 → H2 → H3 → H4 → OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H
         · exact hno3967 hqP
       have hDisjointExtra : ¬ (8191 ∈ P ∧ 8221 ∈ P) :=
         exclude_pair (r := 8191) (s := 8221) hP E hCore (by decide +kernel)
-      exact (hA3 _ _ P hP E he he32 hm ha488 hCore hDisj hDisjointExtra p hp hmenu hmin).trans hA3'
+      exact (hA3 _ _ P hP E heGap he32 hm ha1928 hCore hDisj hDisjointExtra p hp hmenu hmin).trans hA3'
     · have hp991 := mem_of_dvd (by norm_num) (by decide) (by decide) h991
       have hp1783 := mem_of_dvd (by norm_num) (by decide) (by decide) h1783
       have hp4111 := mem_of_dvd (by norm_num) (by decide) (by decide) h4111
@@ -193,7 +193,7 @@ theorem main : H1 → H2 → H3 → H4 → OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H
         · exact hp13 hqP
         · exact hp257 hqP
         · exact hno607 hqP
-      exact (hA4 _ _ P hP E he he32 hm ha488 hCore hDisj p hp hmenu hmin).trans hA4'
+      exact (hA4 _ _ P hP E heGap he32 hm ha1928 hCore hDisj p hp hmenu hmin).trans hA4'
   · exact (show padicValNat 2 n ≤ 8 by omega).trans (le_max_left _ _)
 
 end
