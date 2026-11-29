@@ -31,6 +31,11 @@ number exceeds c times their multiplicity in the binary seed. If the odd
 prime exponents below R are uniformly bounded, any positive integer c with
 2^(c-1) < R works. In particular, the lower bound 2626 on repeated odd
 prime factors in the thick case permits c = 12.
+
+The product of the prime powers left after removing their valuations in
+the seed can replace the pointwise valuation comparison. On the primes
+included in this product, a linear bound for the binary valuation of
+each odd component permits prime bases outside the seed.
 -/
 
 namespace Erdos1052SeedOrder
@@ -1194,6 +1199,28 @@ theorem primePowerMultiplicityLeByOtherPrimes {n t p u K L : ℕ}
     _ ≤ 2 ^ t * p ^ u := Nat.le_mul_of_pos_left _ (Nat.two_pow_pos _)
     _ ≤ _ := ha ▸ (Nat.le_succ _).trans hExp
 
+private theorem twoValuationOfDvdSubOne {x : ℕ}
+    (hx : 0 < x) (h4 : 4 ∣ x - 1) : (1 + x).factorization 2 = 1 := by
+  obtain ⟨z, hz⟩ := h4
+  have hcomponent : 1 + x = 2 * (2 * z + 1) := by omega
+  have hOdd : Odd (2 * z + 1) := ⟨z, rfl⟩
+  rw [hcomponent, Nat.factorization_mul (by decide) (by positivity), Finsupp.add_apply,
+    Nat.prime_two.factorization_self, Nat.factorization_eq_zero_of_not_dvd hOdd.not_two_dvd_nat,
+    add_zero]
+
+/-- The odd component contributes one factor of two when its base is
+one modulo four or its exponent is even. -/
+theorem twoValuationOfOddPower {p e : ℕ} (hp : Odd p) (he : p % 4 = 1 ∨ Even e) :
+    (1 + p ^ e).factorization 2 = 1 := by
+  refine twoValuationOfDvdSubOne (pow_pos hp.pos _) ?_
+  rcases he with hmod | heven
+  · have h4 : 4 ∣ p - 1 := Nat.dvd_iff_mod_eq_zero.mpr (by omega)
+    exact h4.trans (Nat.sub_one_dvd_pow_sub_one p e)
+  · obtain ⟨k, hk⟩ := even_iff_exists_two_mul.mp heven
+    rw [hk, pow_mul]
+    exact ((by decide : 4 ∣ 8).trans (Nat.eight_dvd_sq_sub_one_of_odd hp)).trans
+      (Nat.sub_one_dvd_pow_sub_one (p ^ 2) k)
+
 private theorem seedComponentTwoValuation {n t b p : ℕ}
     (ht : 0 < t) (hb : 0 < b) (hp : p ∈ n.primeFactors.erase 2)
     (hseed : p ∣ 2 ^ (2 ^ t * b) + 1) : (component n p).factorization 2 = 1 := by
@@ -1202,34 +1229,101 @@ private theorem seedComponentTwoValuation {n t b p : ℕ}
   have hpOrder := (seedOrder hb hpPrime hp2 hseed).2.1
   have hp4 : 4 ∣ p - 1 :=
     (pow_dvd_pow 2 (show 2 ≤ t + 1 by omega)).trans ((dvd_mul_right _ _).trans hpOrder)
-  have hPow4 := hp4.trans (Nat.sub_one_dvd_pow_sub_one p (n.factorization p))
-  obtain ⟨z, hz⟩ := hPow4
-  have hpp : 0 < p ^ n.factorization p := pow_pos hpPrime.pos _
-  have hcomponent : component n p = 2 * (2 * z + 1) := by
-    change 1 + p ^ n.factorization p = _
-    omega
-  have hOdd : Odd (2 * z + 1) := ⟨z, rfl⟩
-  rw [hcomponent, Nat.factorization_mul (by decide) (by positivity), Finsupp.add_apply,
-    Nat.prime_two.factorization_self, Nat.factorization_eq_zero_of_not_dvd hOdd.not_two_dvd_nat,
-    add_zero]
+  exact twoValuationOfDvdSubOne (pow_pos hpPrime.pos _) (hp4.trans (Nat.sub_one_dvd_pow_sub_one _ _))
 
 private def smallComponentMultiple (n : ℕ) (P : Finset ℕ) (p : ℕ) : ℕ :=
   n.factorization p * ∏ r ∈ insert 2 P, (p ^ (2 * (r - 1)) - 1)
 
-private theorem smallOddComponentProductDvd {n a c : ℕ} {Q : Finset ℕ}
-    (h : Erdos1052.IsUnitaryPerfect n) (ha : padicValNat 2 n = a) (ha0 : 0 < a) (hc : 0 < c)
-    (hQ : Q ⊆ otherOddPrimes n a)
-    (hshare : ∀ q ∈ Q, n.factorization q ≤ c * (2 ^ a + 1).factorization q) :
+/-- The product of the parts of the Q-prime powers of n left after
+removing the corresponding prime powers supplied by the binary seed. -/
+def remainingPrimePowerProduct (n a : ℕ) (Q : Finset ℕ) : ℕ :=
+  ∏ q ∈ Q, q ^ (n.factorization q - (2 ^ a + 1).factorization q)
+
+private theorem remainingPrimePowerProductPos {n a : ℕ} {Q : Finset ℕ}
+    (hQ : Q ⊆ n.primeFactors) : 0 < remainingPrimePowerProduct n a Q :=
+  Finset.prod_pos (fun _q hq => pow_pos (Nat.prime_of_mem_primeFactors (hQ hq)).pos _)
+
+theorem remainingPrimePowerProductFactorization {n a : ℕ} {Q : Finset ℕ}
+    (hQ : Q ⊆ n.primeFactors) (r : ℕ) :
+    (remainingPrimePowerProduct n a Q).factorization r =
+      if r ∈ Q then n.factorization r - (2 ^ a + 1).factorization r else 0 := by
+  rw [remainingPrimePowerProduct, Nat.factorization_prod (fun q hq =>
+    pow_ne_zero _ (Nat.prime_of_mem_primeFactors (hQ hq)).ne_zero), Finsupp.finsetSum_apply]
+  rw [Finset.sum_congr rfl (fun q hq => by
+    rw [(Nat.prime_of_mem_primeFactors (hQ hq)).factorization_pow, Finsupp.single_apply])]
+  exact Finset.sum_ite_eq' Q r _
+
+/-- Dividing the selected prime powers by their greatest common divisor
+with the seed computes the remaining product. -/
+theorem remainingPrimePowerProductEqDivGcd {n a : ℕ} {Q : Finset ℕ}
+    (hQ : Q ⊆ n.primeFactors) :
+    let U := ∏ q ∈ Q, q ^ n.factorization q
+    remainingPrimePowerProduct n a Q = U / Nat.gcd U (2 ^ a + 1) := by
+  let U := ∏ q ∈ Q, q ^ n.factorization q
+  let Y := 2 ^ a + 1
+  change remainingPrimePowerProduct n a Q = U / Nat.gcd U Y
+  have hU : U ≠ 0 := ppart_ne_zero hQ
+  have hY : Y ≠ 0 := by dsimp only [Y]; positivity
+  have hd : Nat.gcd U Y ∣ U := Nat.gcd_dvd_left _ _
+  have hDiv : U / Nat.gcd U Y ≠ 0 := by
+    intro hz
+    have hmul := Nat.div_mul_cancel hd
+    rw [hz, zero_mul] at hmul
+    exact hU hmul.symm
+  apply Nat.eq_of_factorization_eq (remainingPrimePowerProductPos hQ).ne' hDiv
+  intro r
+  rw [remainingPrimePowerProductFactorization hQ, Nat.factorization_div hd, Finsupp.tsub_apply,
+    Nat.factorization_gcd hU hY, Finsupp.inf_apply]
+  have hVal : U.factorization r = if r ∈ Q then n.factorization r else 0 := factorization_ppart hQ r
+  rw [hVal]
+  change (if r ∈ Q then n.factorization r - Y.factorization r else 0) =
+    (if r ∈ Q then n.factorization r else 0) - min (if r ∈ Q then n.factorization r else 0) (Y.factorization r)
+  split_ifs <;> omega
+
+theorem primePowerProductDvdSeedMulRemaining {n a : ℕ} {Q : Finset ℕ}
+    (hQ : Q ⊆ n.primeFactors) :
+    (∏ q ∈ Q, q ^ n.factorization q) ∣ (2 ^ a + 1) * remainingPrimePowerProduct n a Q := by
+  have hY : 2 ^ a + 1 ≠ 0 := by positivity
+  have hD := (remainingPrimePowerProductPos (a := a) hQ).ne'
+  apply (Nat.factorization_le_iff_dvd (ppart_ne_zero hQ) (Nat.mul_ne_zero hY hD)).mp
+  intro r
+  rw [factorization_ppart hQ, Nat.factorization_mul hY hD, Finsupp.add_apply,
+    remainingPrimePowerProductFactorization hQ]
+  split_ifs <;> omega
+
+private theorem remainingPrimePowerProductDvdSeedPower {n a c : ℕ} {Q : Finset ℕ}
+    (hc : 0 < c) (hQ : Q ⊆ n.primeFactors)
+    (hShare : ∀ q ∈ Q, n.factorization q ≤ c * (2 ^ a + 1).factorization q) :
+    remainingPrimePowerProduct n a Q ∣ (2 ^ a + 1) ^ (c - 1) := by
+  apply (Nat.factorization_le_iff_dvd (remainingPrimePowerProductPos hQ).ne' (by positivity)).mp
+  intro r
+  rw [remainingPrimePowerProductFactorization hQ, Nat.factorization_pow, Finsupp.smul_apply]
+  simp only [nsmul_eq_mul, Nat.cast_id]
+  split_ifs with hr
+  · have hle := hShare r hr
+    have hEq : c * (2 ^ a + 1).factorization r =
+        (c - 1) * (2 ^ a + 1).factorization r + (2 ^ a + 1).factorization r := calc
+      _ = (c - 1 + 1) * (2 ^ a + 1).factorization r := by rw [Nat.sub_add_cancel hc]
+      _ = _ := by rw [Nat.add_mul, one_mul]
+    omega
+  · exact Nat.zero_le _
+
+private theorem smallOddComponentProductDvd {n a : ℕ} {Q : Finset ℕ}
+    (h : Erdos1052.IsUnitaryPerfect n) (ha : padicValNat 2 n = a) (ha0 : 0 < a)
+    (hQ : Q ⊆ otherOddPrimes n a) :
     let P := otherOddPrimes n a \ Q
-    (∏ p ∈ P, component n p) ∣ (2 ^ a + 1) ^ (c - 1) * ∏ p ∈ P, smallComponentMultiple n P p := by
+    (∏ p ∈ P, component n p) ∣
+      remainingPrimePowerProduct n a Q * ∏ p ∈ P, smallComponentMultiple n P p := by
   let T := otherOddPrimes n a
   let P := T \ Q
   let F := insert 2 P
   let G := ∏ p ∈ P, component n p
   let H := ∏ p ∈ P, smallComponentMultiple n P p
   let Y := 2 ^ a + 1
-  change G ∣ Y ^ (c - 1) * H
+  let D := remainingPrimePowerProduct n a Q
+  change G ∣ D * H
   have hTsub : T ⊆ n.primeFactors.erase 2 := Finset.sdiff_subset
+  have hQsub : Q ⊆ n.primeFactors := hQ.trans (hTsub.trans (Finset.erase_subset _ _))
   have hPsub : P ⊆ n.primeFactors.erase 2 := Finset.sdiff_subset.trans hTsub
   have hNsub : P ⊆ n.primeFactors := hPsub.trans (Finset.erase_subset _ _)
   have hPrime (p : ℕ) (hp : p ∈ P) : p.Prime := Nat.prime_of_mem_primeFactors (hNsub hp)
@@ -1246,16 +1340,15 @@ private theorem smallOddComponentProductDvd {n a c : ℕ} {Q : Finset ℕ}
     Nat.mul_ne_zero (hVal p hp).ne' (hProdNZ p hp)
   have hG : G ≠ 0 := Finset.prod_ne_zero_iff.mpr (fun p _ => (componentPos n p).ne')
   have hH : H ≠ 0 := Finset.prod_ne_zero_iff.mpr hMultipleNZ
-  have hY : Y ≠ 0 := by dsimp [Y]; positivity
-  apply (Nat.factorization_le_iff_dvd hG (Nat.mul_ne_zero (pow_ne_zero _ hY) hH)).mp
+  have hD : D ≠ 0 := (remainingPrimePowerProductPos hQsub).ne'
+  apply (Nat.factorization_le_iff_dvd hG (Nat.mul_ne_zero hD hH)).mp
   intro r
-  rw [Nat.factorization_mul (pow_ne_zero _ hY) hH, Finsupp.add_apply,
-    Nat.factorization_pow, Finsupp.smul_apply]
-  simp only [nsmul_eq_mul, Nat.cast_id]
-  change (∏ p ∈ P, component n p).factorization r ≤ (c - 1) * Y.factorization r +
-    (∏ p ∈ P, smallComponentMultiple n P p).factorization r
-  rw [Nat.factorization_prod_apply (fun p _ => (componentPos n p).ne'),
-    Nat.factorization_prod_apply hMultipleNZ]
+  rw [Nat.factorization_mul hD hH, Finsupp.add_apply]
+  change (∏ p ∈ P, component n p).factorization r ≤
+    (remainingPrimePowerProduct n a Q).factorization r +
+      (∏ p ∈ P, smallComponentMultiple n P p).factorization r
+  rw [remainingPrimePowerProductFactorization hQsub, Nat.factorization_prod_apply
+    (fun p _ => (componentPos n p).ne'), Nat.factorization_prod_apply hMultipleNZ]
   by_cases hrF : r ∈ F
   · apply (Finset.sum_le_sum ?_).trans (Nat.le_add_left _ _)
     intro p hp
@@ -1275,10 +1368,6 @@ private theorem smallOddComponentProductDvd {n a c : ℕ} {Q : Finset ℕ}
   by_cases hrQ : r ∈ Q
   · obtain ⟨hr2, hrN⟩ := Finset.mem_erase.mp (hTsub (hQ hrQ))
     have hrPrime := Nat.prime_of_mem_primeFactors hrN
-    have hrShare : n.factorization r ≤ (c - 1) * Y.factorization r + Y.factorization r := calc
-      _ ≤ c * Y.factorization r := hshare r hrQ
-      _ = (c - 1 + 1) * Y.factorization r := by rw [Nat.sub_add_cancel hc]
-      _ = _ := by rw [Nat.add_mul, one_mul]
     have h2component : component n 2 = Y := by
       rw [component, Nat.factorization_def n Nat.prime_two, ha, Nat.add_comm 1]
     have hTwo := twoMemSupport h ha ha0
@@ -1288,6 +1377,8 @@ private theorem smallOddComponentProductDvd {n a c : ℕ} {Q : Finset ℕ}
       (f := fun p => (component n p).factorization r) hFsub).trans_eq (componentValuationSum h r)
     rw [show F = insert 2 P from rfl, Finset.sum_insert hNotTwo, h2component,
       oddPrimeValuation h.2.ne' hrPrime hr2] at hSum
+    rw [if_pos hrQ]
+    change (∑ p ∈ P, (component n p).factorization r) ≤ n.factorization r - Y.factorization r + _
     omega
   · have hNone : ∀ p ∈ P, (component n p).factorization r = 0 := by
       intro p hp
@@ -1361,25 +1452,14 @@ private theorem twoPowerDvdComponentMultiple {n p : ℕ} (hp : p ∈ n.primeFact
   rw [Nat.factorization_mul hExp.ne' hPos.ne', Finsupp.add_apply, Nat.add_comm]
   simpa only [component, Nat.add_comm 1] using hv
 
-private theorem seedShareProductDvd {n a c : ℕ} {Q : Finset ℕ}
-    (hQ : Q ⊆ n.primeFactors)
-    (hshare : ∀ q ∈ Q, n.factorization q ≤ c * (2 ^ a + 1).factorization q) :
-    (∏ q ∈ Q, q ^ n.factorization q) ∣ (2 ^ a + 1) ^ c := by
-  apply (Nat.factorization_le_iff_dvd (ppart_ne_zero hQ) (by positivity)).mp
-  intro p
-  rw [factorization_ppart hQ, Nat.factorization_pow, Finsupp.smul_apply]
-  simp only [nsmul_eq_mul, Nat.cast_id]
-  split_ifs with hp
-  · exact hshare p hp
-  · exact Nat.zero_le _
-
-private theorem exponentBoundWithLargeSeedShare (c s R D K L : ℕ)
+private theorem exponentBoundWithLargePrimePowerProduct (c s R D K L J H : ℕ)
     (hc : 0 < c) (hs : 1 < s) (hbase : 2 ^ (s * (c - 1)) < R ^ (s - 1)) :
     ∃ A : ℕ, ∀ {n t b : ℕ} {Q : Finset ℕ}, Erdos1052.IsUnitaryPerfect n →
       padicValNat 2 n = 2 ^ t * b → 0 < t → 0 < b →
       Q ⊆ otherOddPrimes n (2 ^ t * b) →
-      (∀ q ∈ Q, 2 ^ (2 * c * s) ≤ q ∧
-        n.factorization q ≤ c * (2 ^ (2 ^ t * b) + 1).factorization q) →
+      (∀ q ∈ Q, 2 ^ (c * s * (J + 1)) ≤ q ∧
+        (component n q).factorization 2 ≤ J * n.factorization q) →
+      remainingPrimePowerProduct n (2 ^ t * b) Q ≤ H * (2 ^ (2 ^ t * b) + 1) ^ (c - 1) →
       (∀ p ∈ n.primeFactors.erase 2, p < R → n.factorization p ≤ D) →
       ((otherOddPrimes n (2 ^ t * b)) \ Q).card ≤ K →
       (∀ p ∈ (otherOddPrimes n (2 ^ t * b)) \ Q, p ≤ L) →
@@ -1389,9 +1469,9 @@ private theorem exponentBoundWithLargeSeedShare (c s R D K L : ℕ)
   let u := c - 1
   let v := s - 1
   let E := s * u
-  let C₁ := R ^ (D * K) * G ^ K
+  let C₁ := H * R ^ (D * K) * G ^ K
   let C₂ := (B ^ 2) ^ K
-  let C := C₁ ^ v * C₂ ^ E
+  let C := C₁ ^ v * C₂ ^ E * 2 ^ (H * u)
   have hv : 0 < v := Nat.sub_pos_of_lt hs
   have hR : 0 < R := by
     have hp : 0 < R ^ (s - 1) := (Nat.two_pow_pos _).trans hbase
@@ -1400,8 +1480,8 @@ private theorem exponentBoundWithLargeSeedShare (c s R D K L : ℕ)
     rw [hz, zero_pow hv.ne'] at hp
     omega
   obtain ⟨W, hGrowth⟩ := exponentialOutgrowsPolynomial (Nat.two_pow_pos E) hbase C (K * v + K * E)
-  refine ⟨(C₂ * (W + 1) ^ K) ^ s * 2 ^ (s * W), ?_⟩
-  intro n t b Q h ha ht hb hQ hlarge hLow hK hsmall
+  refine ⟨(C₂ * (W + 1) ^ K) ^ s * 2 ^ (s * W + H), ?_⟩
+  intro n t b Q h ha ht hb hQ hlarge hRemaining hLow hK hsmall
   let a := 2 ^ t * b
   let U := n.primeFactors.erase 2
   let S := simpleSeed n a
@@ -1411,6 +1491,7 @@ private theorem exponentBoundWithLargeSeedShare (c s R D K L : ℕ)
   let M := ∑ p ∈ P, n.factorization p
   let N := ∑ q ∈ Q, n.factorization q
   let V := ∑ p ∈ P, (component n p).factorization 2
+  let VQ := ∑ q ∈ Q, (component n q).factorization 2
   have ha0 : 0 < a := Nat.mul_pos (Nat.two_pow_pos _) hb
   have hB : 0 < B := by dsimp [B]; omega
   have hSsub : S ⊆ U := Finset.filter_subset _ _
@@ -1478,14 +1559,17 @@ private theorem exponentBoundWithLargeSeedShare (c s R D K L : ℕ)
     _ = R ^ (D * P.card) * ∏ p ∈ P, component n p := by
       rw [Finset.prod_mul_distrib, Finset.prod_const, ← pow_mul]
     _ ≤ _ := Nat.mul_le_mul_right _ (Nat.pow_le_pow_right hR (Nat.mul_le_mul_left _ hK))
+  have hQsub : Q ⊆ n.primeFactors := hQ.trans (hTsub.trans (Finset.erase_subset _ _))
   have hSmallProduct : (∏ p ∈ P, component n p) ≤
-      (G ^ K * (M + 1) ^ K) * 2 ^ (u * (a + 1)) := calc
-    _ ≤ (2 ^ a + 1) ^ u * ∏ p ∈ P, smallComponentMultiple n P p :=
-      Nat.le_of_dvd (Nat.mul_pos (by positivity) (Finset.prod_pos hMultiplePos))
-        (smallOddComponentProductDvd h ha ha0 hc hQ (fun q hq => (hlarge q hq).2))
-    _ ≤ _ := (Nat.mul_le_mul hYPow hProdBound).trans_eq (Nat.mul_comm _ _)
+      H * (G ^ K * (M + 1) ^ K) * 2 ^ (u * (a + 1)) := calc
+    _ ≤ remainingPrimePowerProduct n a Q * ∏ p ∈ P, smallComponentMultiple n P p :=
+      Nat.le_of_dvd (Nat.mul_pos (remainingPrimePowerProductPos hQsub) (Finset.prod_pos hMultiplePos))
+        (smallOddComponentProductDvd h ha ha0 hQ)
+    _ ≤ (H * 2 ^ (u * (a + 1))) * (G ^ K * (M + 1) ^ K) :=
+      Nat.mul_le_mul (hRemaining.trans (Nat.mul_le_mul_left _ hYPow)) hProdBound
+    _ = _ := by ring
   have hMass : R ^ M ≤ C₁ * (M + 1) ^ K * 2 ^ (u * (a + 1)) := calc
-    _ ≤ R ^ (D * K) * ((G ^ K * (M + 1) ^ K) * 2 ^ (u * (a + 1))) :=
+    _ ≤ R ^ (D * K) * (H * (G ^ K * (M + 1) ^ K) * 2 ^ (u * (a + 1))) :=
       hLower.trans (Nat.mul_le_mul_left _ hSmallProduct)
     _ = _ := by dsimp only [C₁]; ring
   have hTwoSmall : 2 ^ V ≤ C₂ * (M + 1) ^ K := calc
@@ -1500,51 +1584,37 @@ private theorem exponentBoundWithLargeSeedShare (c s R D K L : ℕ)
     _ = (B ^ 2 * (M + 1)) ^ P.card := by simp
     _ ≤ (B ^ 2 * (M + 1)) ^ K := Nat.pow_le_pow_right (by positivity) hK
     _ = _ := mul_pow _ _ _
-  have hQsub : Q ⊆ n.primeFactors := hQ.trans (hTsub.trans (Finset.erase_subset _ _))
-  have hQInfo (q : ℕ) (hq : q ∈ Q) : q ∣ 2 ^ a + 1 ∧ 2 ≤ n.factorization q := by
-    have hqp := Nat.prime_of_mem_primeFactors (hQsub hq)
-    have hpos := hqp.factorization_pos_of_dvd h.2.ne' (Nat.dvd_of_mem_primeFactors (hQsub hq))
-    have hShare : n.factorization q ≤ c * (2 ^ a + 1).factorization q := (hlarge q hq).2
-    have hvq : 1 ≤ (2 ^ a + 1).factorization q := by
-      by_contra! hvq
-      have heq : (2 ^ a + 1).factorization q = 0 := by omega
-      rw [heq, Nat.mul_zero] at hShare
-      omega
-    have hpow := (hqp.pow_dvd_iff_le_factorization (k := 1) (by positivity :
-      2 ^ a + 1 ≠ 0)).mpr hvq
-    have hd : q ∣ 2 ^ a + 1 := by simpa only [pow_one] using hpow
-    have hne : n.factorization q ≠ 1 := fun he =>
-      (Finset.mem_sdiff.mp (hQ hq)).2 (Finset.mem_filter.mpr ⟨hTsub (hQ hq), hd, he⟩)
-    exact ⟨hd, by omega⟩
-  have hQBudget : s * (N + Q.card) ≤ a + 1 := by
-    have hPow : (2 ^ (2 * c * s)) ^ N ≤ (2 ^ (a + 1)) ^ c := calc
-      _ = ∏ q ∈ Q, (2 ^ (2 * c * s)) ^ n.factorization q :=
+  have hQBudget : s * ((J + 1) * N) ≤ a + 1 + H := by
+    have hYPower : (2 ^ a + 1) * (2 ^ a + 1) ^ u = (2 ^ a + 1) ^ c := by
+      rw [← pow_succ', show u + 1 = c from Nat.sub_add_cancel hc]
+    have hPow : (2 ^ (c * s * (J + 1))) ^ N ≤ 2 ^ (c * (a + 1 + H)) := calc
+      _ = ∏ q ∈ Q, (2 ^ (c * s * (J + 1))) ^ n.factorization q :=
         (Finset.prod_pow_eq_pow_sum _ _ _).symm
       _ ≤ ∏ q ∈ Q, q ^ n.factorization q :=
         Finset.prod_le_prod' (fun q hq => Nat.pow_le_pow_left (hlarge q hq).1 _)
-      _ ≤ (2 ^ a + 1) ^ c := Nat.le_of_dvd (by positivity)
-        (seedShareProductDvd hQsub (fun q hq => (hlarge q hq).2))
-      _ ≤ _ := Nat.pow_le_pow_left hY _
-    rw [← pow_mul, ← pow_mul] at hPow
-    have hRaw := (pow_le_pow_iff_right₀ (by decide : 1 < (2:ℕ))).mp hPow
-    have hScaled : c * (2 * s * N) ≤ c * (a + 1) := calc
-      _ = 2 * c * s * N := by ring
-      _ ≤ (a + 1) * c := hRaw
-      _ = _ := Nat.mul_comm _ _
-    have hCount : Q.card ≤ N := calc
-      _ = ∑ _q ∈ Q, (1:ℕ) := by simp
-      _ ≤ _ := Finset.sum_le_sum (fun q hq => (by decide : 1 ≤ 2).trans (hQInfo q hq).2)
-    calc
-      _ ≤ s * (N + N) := Nat.mul_le_mul_left _ (Nat.add_le_add_left hCount _)
-      _ = 2 * s * N := by ring
-      _ ≤ _ := Nat.le_of_mul_le_mul_left hScaled hc
+      _ ≤ (2 ^ a + 1) * remainingPrimePowerProduct n a Q :=
+        Nat.le_of_dvd (Nat.mul_pos (by positivity) (remainingPrimePowerProductPos hQsub))
+          (primePowerProductDvdSeedMulRemaining hQsub)
+      _ ≤ (2 ^ a + 1) * (H * (2 ^ a + 1) ^ u) := Nat.mul_le_mul_left _ hRemaining
+      _ = H * (2 ^ a + 1) ^ c := by
+        rw [← hYPower]
+        ring
+      _ ≤ 2 ^ H * (2 ^ (a + 1)) ^ c :=
+        Nat.mul_le_mul Nat.lt_two_pow_self.le (Nat.pow_le_pow_left hY _)
+      _ ≤ _ := by
+        rw [← pow_mul, ← pow_add]
+        apply Nat.pow_le_pow_right (by decide)
+        have hH : H ≤ c * H := Nat.le_mul_of_pos_left _ hc
+        rw [Nat.mul_add, Nat.mul_comm (a + 1) c, Nat.add_comm H]
+        exact Nat.add_le_add_left hH _
+    rw [← pow_mul, show c * s * (J + 1) * N = c * (s * ((J + 1) * N)) by ring] at hPow
+    exact Nat.le_of_mul_le_mul_left ((pow_le_pow_iff_right₀ (by decide : 1 < (2:ℕ))).mp hPow) hc
   have hSimpleCount : S.card ≤ M + N := (simpleSeedCountLe h ha ht hb).trans_eq
     (Finset.sum_sdiff hQ).symm
-  have hQTwo : ∑ q ∈ Q, (component n q).factorization 2 = Q.card := by
-    calc
-      _ = ∑ _q ∈ Q, (1:ℕ) := Finset.sum_congr rfl fun q hq =>
-        seedComponentTwoValuation ht hb (hTsub (hQ hq)) (hQInfo q hq).1
-      _ = _ := by simp
+  have hQTwo : VQ ≤ J * N := by
+    change (∑ q ∈ Q, (component n q).factorization 2) ≤ J * ∑ q ∈ Q, n.factorization q
+    rw [Finset.mul_sum]
+    exact Finset.sum_le_sum (fun q hq => (hlarge q hq).2)
   have hSTwo : ∑ p ∈ S, (component n p).factorization 2 = S.card := by
     calc
       _ = ∑ _p ∈ S, (1:ℕ) := Finset.sum_congr rfl (fun p hp => (simpleComponent h ha ht hb hp).1)
@@ -1553,19 +1623,24 @@ private theorem exponentBoundWithLargeSeedShare (c s R D K L : ℕ)
   change ∑ p ∈ U, (component n p).factorization 2 = a + 1 at hBalance
   rw [← Finset.sum_sdiff hSsub, hSTwo] at hBalance
   change (∑ p ∈ T, (component n p).factorization 2) + S.card = a + 1 at hBalance
-  rw [← Finset.sum_sdiff hQ, hQTwo] at hBalance
-  change V + Q.card + S.card = a + 1 at hBalance
-  have hExp : 2 ^ (a + 1) ≤ C₂ * (M + 1) ^ K * 2 ^ (M + N + Q.card) := calc
-    _ = 2 ^ V * 2 ^ (Q.card + S.card) := by rw [← hBalance, Nat.add_assoc, pow_add]
-    _ ≤ _ := Nat.mul_le_mul hTwoSmall (Nat.pow_le_pow_right (by decide) (by omega))
-  have hExpRaised : 2 ^ (v * (a + 1)) ≤ (C₂ * (M + 1) ^ K) ^ s * 2 ^ (s * M) := by
-    have hRaised : (2 ^ (a + 1)) ^ s ≤ (C₂ * (M + 1) ^ K) ^ s * 2 ^ (s * M) *
+  rw [← Finset.sum_sdiff hQ] at hBalance
+  change V + VQ + S.card = a + 1 at hBalance
+  have hExp : 2 ^ (a + 1) ≤ C₂ * (M + 1) ^ K * 2 ^ (M + (J + 1) * N) := calc
+    _ = 2 ^ V * 2 ^ (VQ + S.card) := by rw [← hBalance, Nat.add_assoc, pow_add]
+    _ ≤ _ := by
+      apply Nat.mul_le_mul hTwoSmall (Nat.pow_le_pow_right (by decide) ?_)
+      rw [Nat.add_mul, one_mul]
+      omega
+  have hExpRaised : 2 ^ (v * (a + 1)) ≤ (C₂ * (M + 1) ^ K) ^ s * 2 ^ (s * M + H) := by
+    have hRaised : (2 ^ (a + 1)) ^ s ≤ (C₂ * (M + 1) ^ K) ^ s * 2 ^ (s * M + H) *
         2 ^ (a + 1) := calc
-      _ ≤ (C₂ * (M + 1) ^ K * 2 ^ (M + N + Q.card)) ^ s := Nat.pow_le_pow_left hExp _
-      _ = (C₂ * (M + 1) ^ K) ^ s * 2 ^ (s * M) * 2 ^ (s * (N + Q.card)) := by
-        rw [mul_pow, ← pow_mul, show (M + N + Q.card) * s = s * M + s * (N + Q.card) by ring,
-          pow_add, Nat.mul_assoc]
-      _ ≤ _ := Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide) hQBudget)
+      _ ≤ (C₂ * (M + 1) ^ K * 2 ^ (M + (J + 1) * N)) ^ s := Nat.pow_le_pow_left hExp _
+      _ = (C₂ * (M + 1) ^ K) ^ s * 2 ^ (s * M + s * ((J + 1) * N)) := by
+        rw [mul_pow, ← pow_mul, show (M + (J + 1) * N) * s = s * M + s * ((J + 1) * N) by ring]
+      _ ≤ (C₂ * (M + 1) ^ K) ^ s * 2 ^ (s * M + H + (a + 1)) := by
+        apply Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide) ?_)
+        omega
+      _ = _ := by rw [pow_add (2 : ℕ) (s * M + H), Nat.mul_assoc]
     have hvS : v + 1 = s := Nat.sub_add_cancel (by omega)
     have hExpEq : (a + 1) * s = v * (a + 1) + (a + 1) := calc
       _ = (v + 1) * (a + 1) := by rw [hvS, Nat.mul_comm]
@@ -1579,22 +1654,96 @@ private theorem exponentBoundWithLargeSeedShare (c s R D K L : ℕ)
       rw [mul_pow, ← pow_mul (2:ℕ), ← pow_mul (2:ℕ)]
       congr 2
       ring
-    _ ≤ (C₁ * (M + 1) ^ K) ^ v * ((C₂ * (M + 1) ^ K) ^ s * 2 ^ (s * M)) ^ u :=
+    _ ≤ (C₁ * (M + 1) ^ K) ^ v * ((C₂ * (M + 1) ^ K) ^ s * 2 ^ (s * M + H)) ^ u :=
       Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hExpRaised _)
     _ = _ := by
       dsimp only [C, E]
       rw [mul_pow ((C₂ * (M + 1)^K)^s), ← pow_mul (C₂ * (M + 1)^K),
-        ← pow_mul (2:ℕ) (s * M), show s * M * u = (s * u) * M by ring,
-        pow_mul (2:ℕ) (s * u) M, mul_pow C₁, mul_pow C₂,
+        ← pow_mul (2:ℕ) (s * M + H), show (s * M + H) * u = (s * u) * M + H * u by ring,
+        pow_add (2:ℕ) ((s * u) * M), pow_mul (2:ℕ) (s * u) M, mul_pow C₁, mul_pow C₂,
         ← pow_mul (M + 1) K v, ← pow_mul (M + 1) K (s * u), pow_add (M + 1)]
       ring
   have hMW := hGrowth M hComb
-  have hA : 2 ^ (v * (a + 1)) ≤ (C₂ * (W + 1) ^ K) ^ s * 2 ^ (s * W) :=
+  have hA : 2 ^ (v * (a + 1)) ≤ (C₂ * (W + 1) ^ K) ^ s * 2 ^ (s * W + H) :=
     hExpRaised.trans (Nat.mul_le_mul (Nat.pow_le_pow_left (Nat.mul_le_mul_left _
       (Nat.pow_le_pow_left (Nat.add_le_add_right hMW _) _)) _)
-      (Nat.pow_le_pow_right (by decide) (Nat.mul_le_mul_left _ hMW)))
+      (Nat.pow_le_pow_right (by decide) (Nat.add_le_add_right (Nat.mul_le_mul_left _ hMW) _)))
   have haLE := (Nat.le_succ a).trans (Nat.le_mul_of_pos_left (a + 1) hv)
   exact ha ▸ haLE.trans (Nat.lt_two_pow_self.le.trans hA)
+
+/-- A bound by H times the (c-1)st power of the seed on the remaining
+prime-power product of Q gives a uniform bound on the even binary exponent.
+The odd primes outside Q and the simple seed have bounded size. The binary
+valuation of each Q-component is bounded linearly in its odd exponent. -/
+theorem exponentBoundByRemainingPrimePowerProduct (c R D L J H : ℕ)
+    (hc : 0 < c) (hbase : 2 ^ (c - 1) < R) :
+    ∃ A : ℕ, ∀ (n : ℕ) (Q : Finset ℕ),
+      Erdos1052.IsUnitaryPerfect n → 0 < padicValNat 2 n → Even (padicValNat 2 n) →
+      Q ⊆ otherOddPrimes n (padicValNat 2 n) →
+      (∀ p ∈ n.primeFactors.erase 2, p < R → n.factorization p ≤ D) →
+      (∀ p ∈ otherOddPrimes n (padicValNat 2 n) \ Q, p ≤ L) →
+      (∀ q ∈ Q, (1 + q ^ n.factorization q).factorization 2 ≤ J * n.factorization q) →
+      remainingPrimePowerProduct n (padicValNat 2 n) Q ≤
+        H * (2 ^ padicValNat 2 n + 1) ^ (c - 1) →
+      padicValNat 2 n ≤ A := by
+  obtain ⟨s, hs, hcompare⟩ := existsPowerComparison hbase
+  let cutoff := 2 ^ (c * s * (J + 1))
+  let L' := max L cutoff
+  obtain ⟨A, hA⟩ := exponentBoundWithLargePrimePowerProduct c s R D (L' + 1) L' J H hc hs hcompare
+  refine ⟨A, ?_⟩
+  intro n Q h ha0 heven hQ hLow hBound hTwo hRemaining
+  obtain ⟨t, b, hbOdd, hFact⟩ := Nat.exists_eq_two_pow_mul_odd ha0.ne'
+  have ht : 0 < t := by
+    by_contra! ht
+    have ht0 : t = 0 := by omega
+    have hd := even_iff_two_dvd.mp heven
+    exact hbOdd.not_two_dvd_nat (by simpa [hFact, ht0] using hd)
+  rw [hFact] at hQ hBound hRemaining
+  let a := 2 ^ t * b
+  let T := otherOddPrimes n a
+  let Q' := Q.filter (fun p => cutoff ≤ p)
+  let P := T \ Q'
+  have hQ' : Q' ⊆ Q := Finset.filter_subset _ _
+  have hTsub : T ⊆ n.primeFactors := Finset.sdiff_subset.trans (Finset.erase_subset _ _)
+  have hLarge (q : ℕ) (hq : q ∈ Q') : cutoff ≤ q ∧
+      (component n q).factorization 2 ≤ J * n.factorization q :=
+    ⟨(Finset.mem_filter.mp hq).2, hTwo q (hQ' hq)⟩
+  have hSmall (p : ℕ) (hp : p ∈ P) : p ≤ L' := by
+    obtain ⟨hpT, hnQ'⟩ := Finset.mem_sdiff.mp hp
+    by_cases hpQ : p ∈ Q
+    · have hnLarge : ¬ cutoff ≤ p := fun hle => hnQ' (Finset.mem_filter.mpr ⟨hpQ, hle⟩)
+      exact (lt_of_not_ge hnLarge).le.trans (le_max_right _ _)
+    · exact (hBound p (Finset.mem_sdiff.mpr ⟨hpT, hpQ⟩)).trans (le_max_left _ _)
+  have hPCard : P.card ≤ L' + 1 := by
+    have hSub : P ⊆ Finset.range (L' + 1) := fun p hp =>
+      Finset.mem_range.mpr (Nat.lt_succ_of_le (hSmall p hp))
+    simpa using Finset.card_le_card hSub
+  have hDvd : remainingPrimePowerProduct n a Q' ∣ remainingPrimePowerProduct n a Q :=
+    Finset.prod_dvd_prod_of_subset Q' Q _ hQ'
+  have hRemaining' := (Nat.le_of_dvd (remainingPrimePowerProductPos (a := a)
+    (hQ.trans hTsub)) hDvd).trans hRemaining
+  exact hA h hFact ht hbOdd.pos (hQ'.trans hQ) hLarge hRemaining' hLow hPCard hSmall
+
+/-- Under the same aggregate product bound, the unitary perfect numbers
+themselves are uniformly bounded. -/
+theorem numberBoundByRemainingPrimePowerProduct (c R D L J H : ℕ)
+    (hc : 0 < c) (hbase : 2 ^ (c - 1) < R) :
+    ∃ B : ℕ, ∀ (n : ℕ) (Q : Finset ℕ),
+      Erdos1052.IsUnitaryPerfect n → 0 < padicValNat 2 n → Even (padicValNat 2 n) →
+      Q ⊆ otherOddPrimes n (padicValNat 2 n) →
+      (∀ p ∈ n.primeFactors.erase 2, p < R → n.factorization p ≤ D) →
+      (∀ p ∈ otherOddPrimes n (padicValNat 2 n) \ Q, p ≤ L) →
+      (∀ q ∈ Q, (1 + q ^ n.factorization q).factorization 2 ≤ J * n.factorization q) →
+      remainingPrimePowerProduct n (padicValNat 2 n) Q ≤
+        H * (2 ^ padicValNat 2 n + 1) ^ (c - 1) →
+      n ≤ B := by
+  obtain ⟨A, hA⟩ := exponentBoundByRemainingPrimePowerProduct c R D L J H hc hbase
+  let K := A + 2
+  refine ⟨(2 * K * gapDenominator K + 1) ^ K, ?_⟩
+  intro n Q h ha0 heven hQ hLow hBound hTwo hRemaining
+  have hCount := (card_primeFactors_le h).trans
+    (Nat.add_le_add_right (hA n Q h ha0 heven hQ hLow hBound hTwo hRemaining) 2)
+  exact numberBoundWithFewPrimes h hCount
 
 /-- If odd primes below R have bounded exponents, a bound on the prime
 bases with v_p(n) > c * v_p(2^a+1) controls the even binary exponent
@@ -1607,41 +1756,42 @@ theorem exponentBoundByPrimeValuationRatio (c R D L : ℕ)
       (∀ p ∈ n.primeFactors.erase 2,
         c * (2 ^ padicValNat 2 n + 1).factorization p < n.factorization p → p ≤ L) →
       padicValNat 2 n ≤ A := by
-  obtain ⟨s, hs, hcompare⟩ := existsPowerComparison hbase
-  let cutoff := 2 ^ (2 * c * s)
-  let L' := max L cutoff
-  obtain ⟨A, hA⟩ := exponentBoundWithLargeSeedShare c s R D (L' + 1) L' hc hs hcompare
+  obtain ⟨A, hA⟩ := exponentBoundByRemainingPrimePowerProduct c R D L 1 1 hc hbase
   refine ⟨A, ?_⟩
   intro n h ha0 heven hLow hBound
-  obtain ⟨t, b, hbOdd, hFact⟩ := Nat.exists_eq_two_pow_mul_odd ha0.ne'
-  have ht : 0 < t := by
-    by_contra! ht
-    have ht0 : t = 0 := by omega
-    have hd := even_iff_two_dvd.mp heven
-    exact hbOdd.not_two_dvd_nat (by simpa [hFact, ht0] using hd)
-  let a := 2 ^ t * b
+  let a := padicValNat 2 n
   let T := otherOddPrimes n a
-  let Q := T.filter (fun p => cutoff ≤ p ∧ n.factorization p ≤ c * (2 ^ a + 1).factorization p)
-  let P := T \ Q
+  let Q := T.filter (fun q => n.factorization q ≤ c * (2 ^ a + 1).factorization q)
   have hQ : Q ⊆ T := Finset.filter_subset _ _
-  have hLarge (p : ℕ) (hp : p ∈ Q) : cutoff ≤ p ∧
-      n.factorization p ≤ c * (2 ^ a + 1).factorization p := (Finset.mem_filter.mp hp).2
-  have hSmall (p : ℕ) (hp : p ∈ P) : p ≤ L' := by
+  have hTsub : T ⊆ n.primeFactors.erase 2 := Finset.sdiff_subset
+  have hQsub : Q ⊆ n.primeFactors := hQ.trans (hTsub.trans (Finset.erase_subset _ _))
+  have hShare (q : ℕ) (hq : q ∈ Q) :
+      n.factorization q ≤ c * (2 ^ a + 1).factorization q := (Finset.mem_filter.mp hq).2
+  have hSmall (p : ℕ) (hp : p ∈ T \ Q) : p ≤ L := by
     obtain ⟨hpT, hnQ⟩ := Finset.mem_sdiff.mp hp
-    by_cases hbig : cutoff ≤ p
-    · have hDeficit : c * (2 ^ a + 1).factorization p < n.factorization p :=
-        lt_of_not_ge (fun he => hnQ (Finset.mem_filter.mpr ⟨hpT, hbig, he⟩))
-      have hpOdd := (Finset.mem_sdiff.mp hpT).1
-      have hDeficit' : c * (2 ^ padicValNat 2 n + 1).factorization p < n.factorization p := by
-        rw [hFact]
-        exact hDeficit
-      exact (hBound p hpOdd hDeficit').trans (le_max_left _ _)
-    · exact (lt_of_not_ge hbig).le.trans (le_max_right _ _)
-  have hPCard : P.card ≤ L' + 1 := by
-    have hSub : P ⊆ Finset.range (L' + 1) := fun p hp =>
-      Finset.mem_range.mpr (Nat.lt_succ_of_le (hSmall p hp))
-    simpa using Finset.card_le_card hSub
-  exact hA h hFact ht hbOdd.pos hQ hLarge hLow hPCard hSmall
+    have hDeficit := lt_of_not_ge (fun hpShare => hnQ (Finset.mem_filter.mpr ⟨hpT, hpShare⟩))
+    exact hBound p (hTsub hpT) hDeficit
+  have hTwo (q : ℕ) (hq : q ∈ Q) : (component n q).factorization 2 ≤ 1 * n.factorization q := by
+    have hPrime := Nat.prime_of_mem_primeFactors (hQsub hq)
+    have hpos := hPrime.factorization_pos_of_dvd h.2.ne' (Nat.dvd_of_mem_primeFactors (hQsub hq))
+    have hval : 1 ≤ (2 ^ a + 1).factorization q := by
+      by_contra! hlt
+      have hzero : (2 ^ a + 1).factorization q = 0 := by omega
+      have hle := hShare q hq
+      rw [hzero, Nat.mul_zero] at hle
+      omega
+    have hd := (hPrime.dvd_iff_one_le_factorization (by positivity)).mpr hval
+    obtain ⟨t, b, hbOdd, hFact⟩ := Nat.exists_eq_two_pow_mul_odd ha0.ne'
+    have ht : 0 < t := by
+      by_contra! ht
+      have ht0 : t = 0 := by omega
+      exact hbOdd.not_two_dvd_nat (by simpa [hFact, ht0] using even_iff_two_dvd.mp heven)
+    rw [show a = 2 ^ t * b from hFact] at hd
+    rw [seedComponentTwoValuation ht hbOdd.pos (hTsub (hQ hq)) hd, one_mul]
+    exact hpos
+  have hRemaining := Nat.le_of_dvd (by positivity)
+    (remainingPrimePowerProductDvdSeedPower hc hQsub hShare)
+  exact hA n Q h ha0 heven hQ hLow hSmall hTwo (by simpa only [one_mul] using hRemaining)
 
 /-- The same hypotheses give a uniform bound on the unitary perfect
 numbers themselves. -/
@@ -1722,6 +1872,29 @@ theorem numberBoundByTwelveTimesSeedValuations (L : ℕ) :
   refine ⟨B, fun n h ha0 heven hRepeated hBound =>
     hB n h ha0 heven (smallOddValuationLeOne h.2.ne' hRepeated) hBound⟩
 
+/-- In the thick case, the product left over on Q may grow as the
+eleventh power of the seed. The mod-four or parity condition supplies
+the binary valuation bound for these prime powers. -/
+theorem numberBoundByThickRemainingPrimePowerProduct (L H : ℕ) :
+    ∃ B : ℕ, ∀ (n : ℕ) (Q : Finset ℕ),
+      Erdos1052.IsUnitaryPerfect n → 0 < padicValNat 2 n → Even (padicValNat 2 n) →
+      Q ⊆ otherOddPrimes n (padicValNat 2 n) →
+      (∀ p ∈ n.primeFactors.erase 2, p ^ 2 ∣ n → 2626 ≤ p) →
+      (∀ p ∈ otherOddPrimes n (padicValNat 2 n) \ Q, p ≤ L) →
+      (∀ q ∈ Q, q % 4 = 1 ∨ Even (n.factorization q)) →
+      remainingPrimePowerProduct n (padicValNat 2 n) Q ≤ H * (2 ^ padicValNat 2 n + 1) ^ 11 →
+      n ≤ B := by
+  obtain ⟨B, hB⟩ := numberBoundByRemainingPrimePowerProduct 12 2626 1 L 1 H (by decide) (by decide)
+  refine ⟨B, ?_⟩
+  intro n Q h ha0 heven hQ hRepeated hBound hParity hRemaining
+  apply hB n Q h ha0 heven hQ (smallOddValuationLeOne h.2.ne' hRepeated) hBound ?_ hRemaining
+  intro q hq
+  have hOddSupport : q ∈ n.primeFactors.erase 2 := (Finset.mem_sdiff.mp (hQ hq)).1
+  obtain ⟨hqTwo, hqSupport⟩ := Finset.mem_erase.mp hOddSupport
+  have hPrime := Nat.prime_of_mem_primeFactors hqSupport
+  rw [twoValuationOfOddPower (hPrime.odd_of_ne_two hqTwo) (hParity q hq), one_mul]
+  exact hPrime.factorization_pos_of_dvd h.2.ne' (Nat.dvd_of_mem_primeFactors hqSupport)
+
 end Erdos1052SeedOrder
 
 #print axioms Erdos1052SeedOrder.seedReciprocal
@@ -1741,7 +1914,11 @@ end Erdos1052SeedOrder
 
 #print axioms Erdos1052SeedOrder.smallOddComponentProductDvd
 #print axioms Erdos1052SeedOrder.exponentialOutgrowsPolynomial
-#print axioms Erdos1052SeedOrder.exponentBoundWithLargeSeedShare
+#print axioms Erdos1052SeedOrder.exponentBoundWithLargePrimePowerProduct
+#print axioms Erdos1052SeedOrder.remainingPrimePowerProductFactorization
+#print axioms Erdos1052SeedOrder.primePowerProductDvdSeedMulRemaining
+#print axioms Erdos1052SeedOrder.exponentBoundByRemainingPrimePowerProduct
+#print axioms Erdos1052SeedOrder.numberBoundByRemainingPrimePowerProduct
 #print axioms Erdos1052SeedOrder.exponentBoundByPrimeValuations
 #print axioms Erdos1052SeedOrder.numberBoundByPrimeValuations
 
@@ -1750,3 +1927,7 @@ end Erdos1052SeedOrder
 #print axioms Erdos1052SeedOrder.numberBoundByPrimeValuationRatio
 #print axioms Erdos1052SeedOrder.exponentBoundByTwelveTimesSeedValuations
 #print axioms Erdos1052SeedOrder.numberBoundByTwelveTimesSeedValuations
+
+#print axioms Erdos1052SeedOrder.remainingPrimePowerProductEqDivGcd
+#print axioms Erdos1052SeedOrder.twoValuationOfOddPower
+#print axioms Erdos1052SeedOrder.numberBoundByThickRemainingPrimePowerProduct
