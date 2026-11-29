@@ -8,6 +8,7 @@ import tempfile
 import sys
 sys.dont_write_bytecode = True
 from certificates import write_certificates
+from prefix_certificates import write_prefix
 
 HERE = Path(__file__).resolve().parent
 ALLOWED = {"propext", "Classical.choice", "Quot.sound"}
@@ -25,6 +26,8 @@ def check(project, out):
     for arity in (4,5):
         if f"BarkerArity{arity}" in names:
             generated.update(write_certificates(out, arity))
+    if "BarkerUnrestricted" in names:
+        generated.update(write_prefix(out, 1024))
     for name in names:
         source = (HERE.parent.parent / "reductions" / "oeis-a065026.R1.lean"
                   if name == "BarkerReduction" else HERE / (name + ".lean"))

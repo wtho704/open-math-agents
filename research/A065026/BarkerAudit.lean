@@ -1,3 +1,8 @@
+import BarkerObstruction
+import BarkerDivisorPatterns
+import PairSeries
+import BarkerMinimal
+import BarkerBinary
 import BarkerCapped
 import BarkerEffective
 import BarkerArity4
@@ -38,3 +43,40 @@ import BarkerGreedy
 #print axioms Barker065026.capped_greedy
 #print axioms Barker065026.exclusion_four
 #print axioms Barker065026.discrepancy_witness
+#print axioms Barker065026.short_modular_period
+#print axioms Barker065026.two_adic_tail
+#print axioms Barker065026.eventual_divisibility_period
+#print axioms Barker065026.divisibility_chain
+#print axioms Barker065026.many_prior_divisors
+#print axioms Barker065026.divisor_product_excludes
+#print axioms Barker065026.unrestricted_prefix
+#print axioms Barker065026.unrestricted_recurrence_through_1024
+#print axioms Barker065026.no_arity_5
+#print axioms Barker065026.exclusion_five
+#print axioms Barker065026.greedy_for_caps_three_to_five
+#print axioms Barker065026.first_failure_needs_six
+#print axioms Barker065026.six_scaled_eq
+#print axioms Barker065026.scaled_odd
+#print axioms Barker065026.valuation_classes
+#print axioms Barker065026.weight_mul
+#print axioms Barker065026.weight_classes
+#print axioms Barker065026.weight_tail_upper
+#print axioms Barker065026.middle_lower
+#print axioms Barker065026.small_weight
+#print axioms Barker065026.any_arity_partition
+#print axioms Barker065026.class_count_inequalities
+#print axioms Barker065026.third_residues
+#print axioms Barker065026.first_failure_obstruction
+#print axioms BarkerPairs.strict_b
+#print axioms BarkerPairs.no_pair
+#print axioms BarkerPairs.initial_sums
+#print axioms BarkerPairs.short_pair_coverage
+#print axioms BarkerPairs.greedy_two
+#print axioms BarkerPairs.sharp_start
+#print axioms BarkerPairs.predicted_recurrence
+#print axioms BarkerPairs.predicted_gf
+#print axioms BarkerBinary.binary_sums
+#print axioms BarkerBinary.small_cap_reach
+#print axioms BarkerBinary.greedy_powers
+#print axioms BarkerMinimal.barker_minimal
+#print axioms BarkerMinimal.pair_minimal
