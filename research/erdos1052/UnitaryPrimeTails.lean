@@ -38,5 +38,40 @@ theorem balanced_million {a c : ℕ} (ha : 0 < a) (hc : Odd c) (S : Finset ℕ)
   have odd := odd_support ha S support
   exact ⟨at_most_seventeen hc.pos factors S odd budget, million_prime_tail hc.pos factors S odd budget⟩
 
+/-- The congruence used by the last mixed-core sieve. This applies to any
+odd prime factor of 2^a+1 whenever 2^b divides the exponent. -/
+theorem seed_order_modulus {p a b : ℕ} (hp : p.Prime) (odd : p ≠ 2)
+    (seed : p ∣ 2^a+1) (exponent : 2^b ∣ a) : 2^(b+1) ∣ p-1 := by
+  let : Fact p.Prime := ⟨hp⟩
+  obtain ⟨t,rfl⟩ := exponent
+  let x : ZMod p := (2:ZMod p)^t
+  have z := (ZMod.natCast_eq_zero_iff (2^(2^b*t)+1) p).mpr seed
+  have neg : x^(2^b) = -1 := by
+    apply eq_neg_iff_add_eq_zero.mpr
+    dsimp only [x]
+    rw [← pow_mul, Nat.mul_comm t (2^b)]
+    push_cast at z
+    exact z
+  have positive : 0 < 2^b := by positivity
+  have xnz : x ≠ 0 := by
+    intro h
+    rw [h,zero_pow positive.ne'] at neg
+    exact (one_ne_zero : (1:ZMod p) ≠ 0) (by simpa using (congrArg Neg.neg neg).symm)
+  have diff : (-1:ZMod p) ≠ 1 := by
+    intro h
+    have hz : (2:ZMod p) = 0 := by linear_combination -h
+    have dd : p ∣ 2 := (ZMod.natCast_eq_zero_iff 2 p).mp (by simpa using hz)
+    exact odd (((Nat.dvd_prime Nat.prime_two).mp dd).resolve_left hp.ne_one)
+  have pow1 : x^(2^(b+1)) = 1 := by rw [pow_succ,pow_mul,neg]; norm_num
+  have od := orderOf_dvd_of_pow_eq_one pow1
+  obtain ⟨j,hj,eq⟩ := (Nat.dvd_prime_pow Nat.prime_two).mp od
+  have big : b < j := by
+    by_contra! small
+    have div : orderOf x ∣ 2^b := eq ▸ pow_dvd_pow 2 small
+    exact diff (neg.symm.trans (orderOf_dvd_iff_pow_eq_one.mp div))
+  have og : orderOf x = 2^(b+1) := by rw [eq, show j=b+1 by omega]
+  rw [← og]
+  exact orderOf_dvd_of_pow_eq_one (ZMod.pow_card_sub_one_eq_one xnz)
+
 end OMA.Erdos1052Abundance
 
