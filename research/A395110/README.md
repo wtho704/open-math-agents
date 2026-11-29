@@ -76,7 +76,7 @@ For a numerical replay, run `python3 reproduce_counts.py squares 8 9 10` and `py
 
 ## Even-square quadrants determine each other
 
-Suppose an admissible 2m by 2m square restricts on each quadrant to one of the independently indexed profiles from the interpolation. The four binary words must be identical. Thus it suffices on even squares to recognize each individual quadrant. GridQuadrants.even_recognition proves the statement for the actual five-point square Laplacian.
+Suppose an admissible 2m by 2m square restricts on each quadrant to one of the independently indexed profiles from the interpolation. The four binary words must be identical. Thus it suffices on even squares to recognize each individual quadrant. GridGluing.even_recognition in GridQuadrants.lean proves the statement for the actual five-point square Laplacian.
 
 For adjacent quadrants write d(i) for the difference of their short central traces. If d(i)>0 at an interior seam point, the Laplacian’s lower bound on the smaller side forces that side’s i-th trace bit to be one. Indeed a zero bit also makes the last inward increment of its profile zero, by the folding recursion. Consequently 2d(i)≤d(i−1)+d(i+1) wherever d(i)>0. Since d(0)=0, a positive value strictly increases toward the center. If the two center heights differ, the higher quadrant’s last trace increment is therefore one. A globally maximal center with a lower adjacent center would have Laplacian at least three, two from its inward increments and at least one across the seams. All four centers agree. The trace comparison in both directions and recovery of each bit give equality of the four words.
 
@@ -92,4 +92,10 @@ Its stable Laplacian is the identity of the wired-grid sandpile group. The equiv
 
 The first square on which a corner can reach three has side ten. The formal result is the equivalence “some field has corner at least three iff n≥10.” For side nine, 1,663 local upper bounds show that even a field with only Δ≤3 has corner at most two. A 10 by 10 integer witness has corner three and every Laplacian between zero and three. A nonnegative field on a smaller square extends by zero to a subsolution on a larger square, where the greatest field dominates it. The 13 files generated from corner_certificates.py and corner-ten.json check the threshold. GridCornerGrowth, GridCornerBound and GridBurning prove the results for arbitrary size.
 
-At n=10 the direct exhaustive enumeration gives 396,520,097 fields. The fixed-corner counts for values zero through three are 1, 83,163,390, 313,301,643 and 55,063. At n=9 the independent monotone fixed-point enumeration also reproduced the corner histogram 1, 2,616,571 and 3,828,812.
+The fixed-corner counts from the interval enumeration are shown below. The normalized component enumeration independently reproduced the totals in all three rows. The independent monotone fixed-point enumeration also reproduced every corner count for sides eight and nine.
+
+| Square side | Corner 0 | Corner 1 | Corner 2 | Corner 3 | Total |
+|---:|---:|---:|---:|---:|---:|
+| 8 | 1 | 130,590 | 185,607 | 0 | 316,198 |
+| 9 | 1 | 2,616,571 | 3,828,812 | 0 | 6,445,384 |
+| 10 | 1 | 83,163,390 | 313,301,643 | 55,063 | 396,520,097 |
