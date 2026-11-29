@@ -74,14 +74,16 @@ theorem omit_valid {h w : ℕ} {f : ℕ × ℕ → ℤ} (v : rectvalid h (w+1) f
       4*f (i,phi j)-f (i-1,phi j)-f (i+1,phi j)-f (i,phi (j-1))-f (i,phi (j+1)) ≤ 2
     rw [left,right]; exact b
 
-noncomputable def longer_equiv (h w : ℕ) (wide : 2*budget h+3 ≤ w) :
+noncomputable def column_equiv_at (h w cutoff : ℕ) (wide : 2*cutoff+3 ≤ w)
+    (same : ∀ {W : ℕ} {f : ℕ × ℕ → ℤ}, rectvalid h W f →
+      ∀ j, cutoff ≤ j → j+cutoff+1 ≤ W → ∀ i, f (i,j)=f (i,j+1)) :
     {f : ℕ × ℕ → ℤ // rectvalid h w f} ≃ {f : ℕ × ℕ → ℤ // rectvalid h (w+1) f} := by
-  let c := budget h+1
-  have middle {W : ℕ} (size : 2*budget h+3 ≤ W) {f : ℕ × ℕ → ℤ} (v : rectvalid h W f) (i : ℕ) :
+  let c := cutoff+1
+  have middle {W : ℕ} (size : 2*cutoff+3 ≤ W) {f : ℕ × ℕ → ℤ} (v : rectvalid h W f) (i : ℕ) :
       f (i,c-1)=f (i,c) ∧ f (i,c)=f (i,c+1) := by
     constructor
-    · simpa [c] using middle_columns_equal v (budget h) le_rfl (by omega) i
-    · exact middle_columns_equal v c (by dsimp [c]; omega) (by dsimp [c]; omega) i
+    · simpa [c] using same v (cutoff) le_rfl (by omega) i
+    · exact same v c (by dsimp [c]; omega) (by dsimp [c]; omega) i
   refine ⟨fun f => ⟨repeatColumn c f.val,repeat_valid f.property c (by dsimp [c]; omega)
     (by dsimp [c]; omega) (middle wide f.property)⟩,
     fun f => ⟨omitColumn c f.val,omit_valid f.property c (by dsimp [c]; omega)
@@ -95,6 +97,10 @@ noncomputable def longer_equiv (h w : ℕ) (wide : 2*budget h+3 ≤ w) :
     · subst j; simp only [le_refl,if_true,lt_self_iff_false,if_false]
       exact (middle (by omega) f.property i).2.symm
     · split_ifs <;> first | rfl | simp only [Nat.add_sub_cancel,Nat.sub_add_cancel (show 1 ≤ j by omega)] | (congr 2 <;> omega)
+
+noncomputable def longer_equiv (h w : ℕ) (wide : 2*budget h+3 ≤ w) :
+    {f : ℕ × ℕ → ℤ // rectvalid h w f} ≃ {f : ℕ × ℕ → ℤ // rectvalid h (w+1) f} :=
+  column_equiv_at h w (budget h) wide (fun v => middle_columns_equal v)
 
 theorem stabilized_count (h w : ℕ) (wide : 2*budget h+3 ≤ w) :
     Nat.card {f : ℕ × ℕ → ℤ // rectvalid h w f} =

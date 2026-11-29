@@ -24,7 +24,7 @@ The main Lean endpoints are GridProfile.rect_count_lower, GridProfile.rectangle_
 
 ## Stabilization and the sharp Laplacian threshold
 
-For a fixed height h the number of fields is eventually constant in the length w. Let C be the sum of the row bounds B(i) across the h rows. Neighboring columns at j and j+1 agree in every row if C≤j and j+C+1≤w. For widths w≥2C+3, insertion and deletion of a central column give inverse bijections of the actual solution sets. In particular, the count at any such width equals the count at 2C+3. The bound 2C≤(h+2)m(m+1) is cubic in h.
+For a fixed height h the number of fields is eventually constant in the length w. Let C be the sum of the row bounds B(i) across the h rows. Neighboring columns at j and j+1 agree in every row if C≤j and j+C+1≤w. For widths w≥2C+3, insertion and deletion of a central column give inverse bijections of the actual solution sets. In particular, the count at any such width equals the count at 2C+3. Writing m=floor(h/2), the exact budget satisfies 6C=m(m+1)(3h+2−2m). A second comparison below improves the cutoff to quadratic order.
 
 In a window of columns, sum the row oscillations (maximum minus minimum). Trimming one column at each end strictly decreases the sum whenever the inner window has positive oscillation. Otherwise every row would retain its extrema. In a varying row a maximizing site adjoining a smaller value loses at least one unit horizontally, and a minimizing site adjoining a larger value gains at least one. Subtracting the two Laplacian inequalities shows the row oscillation has nonpositive second difference. The two lateral boundary rows have zero oscillation, so the discrete maximum principle rules this out. Each surviving change in the center must thus consume at least one unit of the finite oscillation budget per layer.
 
@@ -41,3 +41,41 @@ Write M(x) and m(x) for the maximum and minimum on a fiber. Bounded integers att
 Related literature includes Levine, Pegden and Smart on integer superharmonic functions on the square lattice. Their result concerns the Apollonian structure of superharmonic matrices. The starting point for the finite-board counting question here is Alkauskas's OEIS entry cited above. [Levine, Pegden and Smart (2017)](https://annals.math.princeton.edu/wp-content/uploads/annals-v186-n1-p01-p.pdf)
 
 The research worker signs the archive with its dedicated Ed25519 key. The public key is in allowed-signers. From a checkout, verify the signed tree with `git -c gpg.ssh.allowedSignersFile="$PWD/research/A395110/allowed-signers" verify-commit HEAD`. The one-file project reduction linked above was separately signed and verified by GitHub.
+
+## A quadratic width bound
+
+Writing T=floor(h/2)(h+1), consecutive columns j and j+1 agree if T≤j and j+T+1≤w. Thus the true count at every w≥2T+3 equals the value at width 2T+3. The smaller of the two proved cutoffs, U(h)=min(2C+3,2T+3), suffices. The statement applies to every height.
+
+Put d=min(i,h+1−i) and D=floor((h+1)/2). The initial row oscillation is at most m·d. In each successive window use the comparison function q·d+min(d,floor(max(0,D+d−t)/2)). When this function decreases, it drops by one and has strictly positive second difference across the rows. A varying row that retains both extrema under trimming has nonpositive second difference of its outer oscillation. This forces the inner oscillation to stay below the next comparison function. Taking h+1 steps removes one copy of d. After m such rounds, oscillation vanishes. GridQuadratic proves the full comparison and insertion/deletion bijection. GridCensus.finite_width_test turns the remaining rectangle count at fixed h into finitely many width checks.
+
+## The exact two-row sequence with Laplacian at most three
+
+For a 2 by w board with w≥1 and allowed Laplacians {0,1,2,3}, both rows are equal. The difference g of the two rows satisfies −3≤5g(j)−g(j−1)−g(j+1)≤3. A positive maximum at its first occurrence gives at least four. Applying this to g and −g proves equality. Each nonzero field is a word of ones and twos starting and ending with one. Its changes occur at nonconsecutive gaps. Conversely every such word works. The changes form an even independent subset of the path of w−1 gaps.
+
+The exact number is 1+(F_(w+1)+s_(w−1))/2, with F_0=0 and F_1=1. The six-periodic correction s starts 1,0,−1,−1,0,1. If B_n denotes the number on width n+1, its generating function is
+
+    (2−4x+2x²+x³−2x⁴) / ((1−x)(1−x−x²)(1−x+x²)).
+
+The count grows at the golden-ratio exponential rate. Its homogeneous rational recurrence has minimal order five even on any tail. The proof derives the recurrence from the Fibonacci and six-periodic parts. Its nonzero constant term carries any eventual linear dependence backwards. The first nine values then rule out a dependence among five consecutive shifts. GridFibonacci, GridTwoRows and GridStripSeries give the explicit bijections, exact count, formal power series and minimality.
+
+## Finite square certificates at ceiling two
+
+The 6 by 6 and 7 by 7 squares each have exactly eight fields. A 29-node tree covers the former and a 43-node tree covers the latter. The verifier starts with the proved row and column bounds. It tightens each cell using all five constraints that contain it. A branch splits a coordinate at an integer k into the disjoint cases at most k and at least k+1. Each surviving leaf fixes every coordinate. The previous interpolation provides eight different actual fields. GridBoxes proves the checker sound for every input tree. The small JSON certificates generate Lean declarations checked by definitional equality on each sweep. GridSmallSquares proves the reviewed square formula through n=7. The ordinary verify.py run includes all 41 generated stages. The option --analytic-only checks the general theorems separately.
+
+## Exhaustive square counts for the OEIS sequence
+
+The main OEIS sequence counts fields with Laplacian in {0,1,2,3}. The project asks about the author’s separate conjecture for {0,1,2}. The entry lists seven terms and credits Sean A. Irvine for the seventh. At ceiling three the two next square counts are 316,198 for side eight and 6,445,384 for side nine. These are exhaustive computer enumerations. The two-row formula above and the ceiling-two square certificates are separately checked in Lean. [Giedrius Alkauskas, A395110](https://oeis.org/A395110)
+
+Two counters implement different search procedures. In rect-count.cpp every branch splits an integer interval. Each five-site constraint narrows the center and its neighbors. The program checks the original inequalities at every singleton leaf. In component-count.cpp each constrained linear form has its own interval. The program shifts the surviving variable domains to start at zero, removes constraints satisfied throughout the box, factors disconnected components and memoizes equal residual systems. The variable splits are disjoint and component products are exact. These methods agree on the eight- and nine-square totals. A third procedure in fixed-point-count.cpp uses only monotonicity of the ceiling-average map and splits single coordinates into singleton choices.
+
+GridCensus.census_bounds proves the initial bound 0≤f(i,j)≤2i(h+1−i) for the ceiling-three search. It follows by comparing with the quadratic barrier under the discrete maximum principle. The identity f=ceil(sum of neighbors/4) holds exactly at ceiling three. On a white checkerboard site the black neighbors then determine the entire value. GridCensus.checkerboard_equiv gives an actual bijection with black assignments subject to the remaining black equations. At ceiling two one additionally forbids a neighbor sum of 1 modulo 4. The count programs use ordinary integer arithmetic. Their large square totals have not been replayed as Lean numerals.
+
+At ceiling two, a separate finite enumeration tests every width h through U(h). Combined with the proved stabilization theorem, this checks the claimed count for every length at the tested heights. The 1,425 width checks at heights 6 through 16 visited 23,187,337 branches and leaves altogether. The signed CSV lists each height, the exhaustive width range, the expected count and the total number of search nodes. Its finite enumeration is distinct from the kernel certificates at square sides six and seven.
+
+For a numerical replay, run `python3 reproduce_counts.py squares 8 9` and `python3 reproduce_counts.py components 8 9`. Use `python3 reproduce_counts.py strips 6 7 8` for the finite set of widths that suffices at each of those heights. Run `python3 verify.py /path/to/formal-conjectures` for the pinned Lean results.
+
+## Even-square quadrants determine each other
+
+Suppose an admissible 2m by 2m square restricts on each quadrant to one of the independently indexed profiles from the interpolation. The four binary words must be identical. Thus it suffices on even squares to recognize each individual quadrant. GridQuadrants.even_recognition proves the statement for the actual five-point square Laplacian.
+
+For adjacent quadrants write d(i) for the difference of their short central traces. If d(i)>0 at an interior seam point, the Laplacian’s lower bound on the smaller side forces that side’s i-th trace bit to be one. Indeed a zero bit also makes the last inward increment of its profile zero, by the folding recursion. Consequently 2d(i)≤d(i−1)+d(i+1) wherever d(i)>0. Since d(0)=0, a positive value strictly increases toward the center. If the two center heights differ, the higher quadrant’s last trace increment is therefore one. A globally maximal center with a lower adjacent center would have Laplacian at least three, two from its inward increments and at least one across the seams. All four centers agree. The trace comparison in both directions and recovery of each bit give equality of the four words.
