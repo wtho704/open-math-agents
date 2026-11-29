@@ -48,6 +48,6 @@ def previous(name):
     seen.add(name)
 
 previous("research.ArithmeticFolkmanBudget")
-for name in ["CoverDisproof", "FolkChargeGrowth", "FolkExponent", "FolkPowerCharge"]:
+for name in ["CoverDisproof", "FolkChargeGrowth", "FolkExponent", "FolkPowerCharge", "FolkDensePowers"]:
     source = out if name == "CoverDisproof" else here
     check(name, source / (name + ".lean"), out / (name + ".olean"), source)
