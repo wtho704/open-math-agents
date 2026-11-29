@@ -379,17 +379,12 @@ theorem dyadic_abundance {h d : ℕ} (hh : 2 ≤ h) (hd : 0 < d) (S : Finset ℕ
   exact (cutoff_abundance hn hd S prime budget).trans
     (mul_le_mul_of_nonneg_right (pow_le_pow_right₀ weight (Nat.add_le_add_left e _)) pos)
 
-/-- With at most ten prime factors in the initial resource, all simple
-primes of size at least 1048576 contribute less than 37 parts per million. -/
-theorem million_prime_tail {d : ℕ} (hd : 0 < d) (factors : d.primeFactorsList.length ≤ 10)
-    (S : Finset ℕ) (prime : ∀ p ∈ S, p.Prime ∧ p ≠ 2)
-    (budget : (∏ p ∈ S, jump p) ∣ d * ∏ p ∈ S, p) :
-    (∏ p ∈ S.filter (fun p => 1048576 ≤ p), ratio p) < (1000037:ℚ)/1000000 := by
+private lemma ranks_twenty_one : (mersenneRanks 21).card ≤ 7 := by
   let L : Finset ℕ := {2, 3, 5, 7, 13, 17, 19}
   have composite (q m : ℕ) (hq : 2 ≤ q) (hlt : q < m) (div : q ∣ m) : ¬ m.Prime := by
     intro h
     rcases (Nat.dvd_prime h).mp div with h | h <;> omega
-  have sub : mersenneRanks 20 ⊆ L := by
+  have sub : mersenneRanks 21 ⊆ L := by
     intro k hk
     obtain ⟨hk, hp⟩ := Finset.mem_filter.mp hk
     obtain ⟨lo, hi⟩ := Finset.mem_Icc.mp hk
@@ -414,7 +409,21 @@ theorem million_prime_tail {d : ℕ} (hd : 0 < d) (factors : d.primeFactorsList.
     · exact (composite 3 _ (by decide) (by norm_num) (by norm_num) hp).elim
     · decide
     · exact (composite 3 _ (by decide) (by norm_num) (by norm_num) hp).elim
-  have ranks : (mersenneRanks 20).card ≤ 7 := (Finset.card_le_card sub).trans (by decide)
+    · exact (composite 7 _ (by decide) (by norm_num) (by norm_num) hp).elim
+  exact (Finset.card_le_card sub).trans (by decide)
+
+/-- With at most ten prime factors in the initial resource, all simple
+primes of size at least 1048576 contribute less than 37 parts per million. -/
+theorem million_prime_tail {d : ℕ} (hd : 0 < d) (factors : d.primeFactorsList.length ≤ 10)
+    (S : Finset ℕ) (prime : ∀ p ∈ S, p.Prime ∧ p ≠ 2)
+    (budget : (∏ p ∈ S, jump p) ∣ d * ∏ p ∈ S, p) :
+    (∏ p ∈ S.filter (fun p => 1048576 ≤ p), ratio p) < (1000037:ℚ)/1000000 := by
+  have incl : mersenneRanks 20 ⊆ mersenneRanks 21 := by
+    intro k hk
+    obtain ⟨hk,pp⟩ := Finset.mem_filter.mp hk
+    obtain ⟨lo,hi⟩ := Finset.mem_Icc.mp hk
+    exact Finset.mem_filter.mpr ⟨Finset.mem_Icc.mpr ⟨lo,by omega⟩,pp⟩
+  have ranks := (Finset.card_le_card incl).trans ranks_twenty_one
   have start := dyadic_abundance (h:=20) (by decide) hd S prime budget
   change (∏ p ∈ S.filter (fun p => 1048576 ≤ p), ratio p) ≤
     rootWeight 1048576 ^ (d.primeFactorsList.length + (mersenneRanks 20).card) *
@@ -425,6 +434,118 @@ theorem million_prime_tail {d : ℕ} (hd : 0 < d) (factors : d.primeFactorsList.
   have fin := start.trans (mul_le_mul_of_nonneg_right lim (by norm_num))
   refine fin.trans_lt ?_
   norm_num [rootWeight]
+
+
+private def rank (N x : ℕ) : ℕ := (x.primeFactorsList.filter (fun q => q ≤ N)).length
+
+private lemma rank_mul {N x y : ℕ} (hx : x ≠ 0) (hy : y ≠ 0) :
+    rank N (x*y) = rank N x + rank N y := by
+  have e := ((Nat.perm_primeFactorsList_mul hx hy).filter (fun q => decide (q ≤ N))).length_eq
+  simpa [rank, List.filter_append] using e
+
+private lemma rank_dvd {N x y : ℕ} (hy : y ≠ 0) (div : x ∣ y) : rank N x ≤ rank N y := by
+  obtain ⟨k,rfl⟩ := div
+  rw [rank_mul (left_ne_zero_of_mul hy) (right_ne_zero_of_mul hy)]
+  omega
+
+private lemma rank_prod {N : ℕ} (S : Finset ℕ) (f : ℕ → ℕ) (pos : ∀ q∈S, 0 < f q) :
+    rank N (∏ q ∈ S, f q) = ∑ q ∈ S, rank N (f q) := by
+  classical
+  induction S using Finset.induction_on with
+  | empty => simp [rank]
+  | @insert q T hn ih =>
+    have hp := pos q (Finset.mem_insert_self _ _)
+    have ht : ∀ p∈T, 0 < f p := fun p h => pos p (Finset.mem_insert_of_mem h)
+    rw [Finset.prod_insert hn, Finset.sum_insert hn, rank_mul hp.ne' (Finset.prod_pos ht).ne', ih ht]
+
+private lemma rank_prime {p N : ℕ} (hp : p.Prime) :
+    rank N p = if p ≤ N then 1 else 0 := by
+  by_cases h : p ≤ N <;> simp [rank, Nat.primeFactorsList_prime hp, h]
+
+private lemma rank_jump {p N : ℕ} (hp : p.Prime) (odd : p ≠ 2) (small : p ≤ 2*N)
+    (nontriv : jump p ≠ 1) : 1 ≤ rank N (jump p) := by
+  let q := (jump p).minFac
+  have qp : q.Prime := Nat.minFac_prime nontriv
+  have qd : q ∣ jump p := Nat.minFac_dvd _
+  have jp : 0 < jump p := Nat.ordCompl_pos _ (by omega : 1+p≠0)
+  have evenp : 2 ∣ 1+p := by obtain ⟨k,hk⟩ := hp.odd_of_ne_two odd; omega
+  have v := Nat.prime_two.factorization_pos_of_dvd (by omega : 1+p≠0) evenp
+  have two := Nat.mul_le_mul_right (jump p) (Nat.pow_le_pow_right (by decide : 0<2) v)
+  change 2*jump p ≤ 2^(1+p).factorization 2 * jump p at two
+  have eq : 2^(1+p).factorization 2 * jump p = 1+p := Nat.ordProj_mul_ordCompl_eq_self _ _
+  have qle := Nat.le_of_dvd jp qd
+  have k := rank_dvd (N:=N) jp.ne' qd
+  rw [rank_prime qp,if_pos (by omega)] at k
+  exact k
+
+/-- Each prime in an octave must spend one old prime occurrence, unless its
+successor is a pure power of two. This counts every simple prime in the
+octave using only the initial resource and the Mersenne primes below it. -/
+theorem octave_card {d : ℕ} (N : ℕ) (hd : 0 < d) (S : Finset ℕ)
+    (prime : ∀ p ∈ S, p.Prime ∧ p ≠ 2)
+    (budget : (∏ p ∈ S, jump p) ∣ d * ∏ p ∈ S, p) :
+    (S.filter (fun p => N < p ∧ p ≤ 2*N)).card ≤ d.primeFactorsList.length +
+      (S.filter (fun p => p ≤ 2*N ∧ jump p = 1)).card := by
+  classical
+  let indicator := fun (P : ℕ → Prop) [DecidablePred P] (p : ℕ) => if P p then 1 else (0:ℕ)
+  let low := fun p : ℕ => p ≤ N
+  let mid := fun p : ℕ => N < p ∧ p ≤ 2*N
+  let mers := fun p : ℕ => p ≤ 2*N ∧ jump p = 1
+  have card_sum (P : ℕ → Prop) [DecidablePred P] :
+      (∑ p∈S, indicator P p) = (S.filter P).card := by
+    rw [Finset.card_eq_sum_ones,Finset.sum_filter]
+  have each (p : ℕ) (hp : p∈S) : indicator low p + indicator mid p ≤
+      rank N (jump p) + indicator mers p := by
+    by_cases small : p ≤ 2*N
+    · by_cases triv : jump p = 1
+      · by_cases bot : p ≤ N <;> simp [indicator,low,mid,mers,small,triv,bot] <;> split_ifs <;> omega
+      · have one := rank_jump (prime p hp).1 (prime p hp).2 small triv
+        by_cases bot : p ≤ N <;> simp [indicator,low,mid,mers,small,triv,bot] <;> split_ifs <;> omega
+    · have bot : ¬p≤N := by omega
+      simp [indicator,low,mid,mers,small,bot]
+  have ssum := Finset.sum_le_sum each
+  simp only [Finset.sum_add_distrib, card_sum] at ssum
+  have jp : ∀ p∈S, 0 < jump p := fun p _ => Nat.ordCompl_pos _ (by omega : 1+p≠0)
+  have pos : 0 < ∏ p∈S, p := Finset.prod_pos fun p hp => (prime p hp).1.pos
+  have bud := rank_dvd (N:=N) (Nat.mul_pos hd pos).ne' budget
+  rw [rank_prod S jump jp,rank_mul hd.ne' pos.ne',rank_prod S (fun p => p) (fun p hp => (prime p hp).1.pos)] at bud
+  have lows : (∑ p∈S, rank N p) = (S.filter low).card := by
+    calc _ = ∑ p∈S, indicator low p :=
+          Finset.sum_congr rfl fun p hp => rank_prime (prime p hp).1
+         _ = _ := card_sum _
+  rw [lows] at bud
+  have cap : rank N d ≤ d.primeFactorsList.length := List.length_filter_le _ _
+  change (S.filter mid).card ≤ d.primeFactorsList.length + (S.filter mers).card
+  omega
+
+/-- A support-independent bound for the number of primes in every dyadic interval. -/
+theorem dyadic_card {d : ℕ} (h : ℕ) (hd : 0 < d) (S : Finset ℕ)
+    (prime : ∀ p ∈ S, p.Prime ∧ p ≠ 2)
+    (budget : (∏ p ∈ S, jump p) ∣ d * ∏ p ∈ S, p) :
+    (S.filter (fun p => 2^h < p ∧ p ≤ 2*2^h)).card ≤
+      d.primeFactorsList.length + (mersenneRanks (h+1)).card := by
+  have start := octave_card (2^h) hd S prime budget
+  apply start.trans
+  apply Nat.add_le_add_left
+  apply le_trans _ (small_mersenne_count (h+1) S prime)
+  apply Finset.card_le_card
+  intro p hp
+  obtain ⟨hs, hsize, hm⟩ := Finset.mem_filter.mp hp
+  have oddp := (prime p hs).1.odd_of_ne_two (prime p hs).2
+  obtain ⟨k,hk⟩ := oddp
+  apply Finset.mem_filter.mpr
+  refine ⟨hs,?_,hm⟩
+  rw [pow_succ]; omega
+
+theorem at_most_seventeen {d : ℕ} (hd : 0 < d) (factors : d.primeFactorsList.length ≤ 10)
+    (S : Finset ℕ) (prime : ∀ p ∈ S, p.Prime ∧ p ≠ 2)
+    (budget : (∏ p ∈ S, jump p) ∣ d * ∏ p ∈ S, p) :
+    (S.filter (fun p => 1048576 < p ∧ p ≤ 2097152)).card ≤ 17 := by
+  have start := dyadic_card 20 hd S prime budget
+  change (S.filter (fun p => 1048576 < p ∧ p ≤ 2097152)).card ≤
+    d.primeFactorsList.length + (mersenneRanks 21).card at start
+  have ranks := ranks_twenty_one
+  omega
 
 
 end OMA.Erdos1052Abundance
