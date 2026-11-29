@@ -230,4 +230,201 @@ theorem tail_abundance {N d : ℕ} (hN : 4≤N) (hd : 0<d) (S : Finset ℕ)
     (mul_le_mul_of_nonneg_left spacingM (pow_nonneg (by linarith [root_ge_one (by omega : 1<N)]) _))
 
 
+/-- For a small prime with a nontrivial odd successor, its successor pays
+the entire truncated weight of the prime itself. -/
+private theorem small_jump {N p : ℕ} (hN : 4 ≤ N) (hp : p < N) (prime : p.Prime)
+    (hodd : p ≠ 2) (nontriv : jump p ≠ 1) : token N p ≤ value N (jump p) := by
+  let q := (jump p).minFac
+  have qp : q.Prime := Nat.minFac_prime nontriv
+  have qd : q ∣ jump p := Nat.minFac_dvd _
+  have jpos : 0 < jump p := Nat.ordCompl_pos _ (by omega : 1+p ≠ 0)
+  have oddp := prime.odd_of_ne_two hodd
+  have evenp : 2 ∣ 1+p := by obtain ⟨k,hk⟩ := oddp; omega
+  have v := Nat.prime_two.factorization_pos_of_dvd (by omega : 1+p≠0) evenp
+  have two := Nat.mul_le_mul_right (jump p) (Nat.pow_le_pow_right (by decide : 0<2) v)
+  change 2*jump p ≤ 2^(1+p).factorization 2 * jump p at two
+  have eq : 2^(1+p).factorization 2 * jump p = 1+p := Nat.ordProj_mul_ordCompl_eq_self _ _
+  have qle := Nat.le_of_dvd jpos qd
+  have hn : (1:ℚ) < N := by exact_mod_cast (by omega : 1<N)
+  have hq : (1:ℚ) < q := by exact_mod_cast qp.one_lt
+  have h2 : 2*(q:ℚ) ≤ N+1 := by exact_mod_cast (by omega : 2*q≤N+1)
+  apply (min_le_left _ _).trans
+  apply le_trans _ (value_dvd (by omega : 1<N) jpos.ne' qd)
+  rw [value_prime qp,token,if_pos qp.one_lt]
+  apply le_min le_rfl
+  apply (div_le_div_iff₀ (by linarith : 0<(N:ℚ)-1) (by linarith : 0<(q:ℚ)-1)).mpr
+  nlinarith
+
+/-- The bound at cutoff N depends only on the original core d and the
+number of small Mersenne primes. All other small primes cancel. -/
+theorem cutoff_abundance {N d : ℕ} (hN : 4 ≤ N) (hd : 0 < d) (S : Finset ℕ)
+    (prime : ∀ p ∈ S, p.Prime ∧ p ≠ 2)
+    (budget : (∏ p ∈ S, jump p) ∣ d * ∏ p ∈ S, p) :
+    (∏ p ∈ S.filter (fun p => N ≤ p), ratio p) ≤
+      rootWeight N ^ (d.primeFactorsList.length +
+        (S.filter (fun p => p < N ∧ jump p = 1)).card) * (((N:ℚ)+1)/((N:ℚ)-3)) := by
+  classical
+  let A := S.filter (fun p => p < N ∧ jump p = 1)
+  let B := S.filter (fun p => N ≤ p ∧ jump p = 1)
+  let kept := fun p => if N ≤ p then ratio p else 1
+  let sm := fun p => if p < N ∧ jump p = 1 then rootWeight N else 1
+  let bg := fun p => if N ≤ p ∧ jump p = 1 then rootWeight p else 1
+  have n1 : 1 < N := by omega
+  have smallprod : (∏ p ∈ S, sm p) = rootWeight N ^ A.card := by
+    calc _ = ∏ p ∈ A, rootWeight N := by simp only [A, sm, Finset.prod_filter]
+         _ = _ := by simp only [Finset.prod_const]
+  have bigprod : (∏ p ∈ S, bg p) = ∏ p ∈ B, rootWeight p := by
+    simp only [B, bg, Finset.prod_filter]
+  have keptprod : (∏ p ∈ S, kept p) = ∏ p ∈ S.filter (fun p => N ≤ p), ratio p := by
+    simp only [kept, Finset.prod_filter]
+  have hj : ∀ p ∈ S, 0 < jump p := fun p _ => Nat.ordCompl_pos _ (by omega : 1+p≠0)
+  have sp : 0 < ∏ p ∈ S, p := Finset.prod_pos fun p hp => (prime p hp).1.pos
+  have bud := value_dvd n1 (Nat.mul_pos hd sp).ne' budget
+  rw [value_prod S jump hj, value_mul hd.ne' sp.ne',
+    value_prod S (fun p => p) (fun p hp => (prime p hp).1.pos)] at bud
+  have replace : (∏ p ∈ S, value N p) = ∏ p ∈ S, token N p :=
+    Finset.prod_congr rfl fun p hp => value_prime (prime p hp).1
+  rw [replace] at bud
+  have local' (p : ℕ) (hp : p ∈ S) : kept p * token N p ≤ value N (jump p) * (sm p * bg p) := by
+    by_cases hl : N ≤ p
+    · have hs : ¬p<N := by omega
+      by_cases hm : jump p = 1
+      · simp [kept, sm, bg, hl, hs, hm, value, large_token n1 hl]
+      · simpa [kept, sm, bg, hl, hs, hm, large_token n1 hl] using
+          nontrivial_jump (by omega : 3<N) hl (prime p hp).1 hm
+    · have hs : p<N := by omega
+      by_cases hm : jump p = 1
+      · have hpwt : token N p ≤ rootWeight N := min_le_left _ _
+        simpa [kept, sm, bg, hl, hs, hm, value] using hpwt
+      · simpa [kept, sm, bg, hl, hs, hm] using small_jump hN hs (prime p hp).1 (prime p hp).2 hm
+  have positive (p : ℕ) (hp : p ∈ S) : 0 ≤ kept p * token N p := by
+    apply mul_nonneg _ (by linarith [token_ge n1 p])
+    unfold kept
+    split_ifs
+    · unfold ratio; positivity
+    · norm_num
+  have parts := Finset.prod_le_prod positive local'
+  simp only [Finset.prod_mul_distrib,smallprod,bigprod,keptprod] at parts
+  have raw : 0 ≤ rootWeight N := by linarith [root_ge_one n1]
+  have bpos : 0 ≤ ∏ p ∈ B, rootWeight p := by
+    apply Finset.prod_nonneg
+    intro p hp
+    have := (Finset.mem_filter.mp hp).2.1
+    linarith [root_ge_one (by omega : 1<p)]
+  have tokpos : 0 < ∏ p ∈ S, token N p := Finset.prod_pos fun p _ => by linarith [token_ge n1 p]
+  have whole := parts.trans (mul_le_mul_of_nonneg_right bud (mul_nonneg (pow_nonneg raw _) bpos))
+  rw [mul_right_comm (value N d) (∏ p ∈ S, token N p)] at whole
+  have cut := le_of_mul_le_mul_right whole tokpos
+  have sparse : (∏ p ∈ B, rootWeight p) ≤ (((N:ℚ)+1)/((N:ℚ)-3)) := by
+    apply tail_bound B.card B N rfl hN
+    · intro p hp; exact (Finset.mem_filter.mp hp).2.1
+    · intro x hx y hy xy
+      exact spacing (Finset.mem_filter.mp hx).2.2 (Finset.mem_filter.mp hy).2.2 xy
+  rw [pow_add,mul_assoc]
+  exact cut.trans (mul_le_mul (value_bound n1 d)
+    (mul_le_mul_of_nonneg_left sparse (pow_nonneg raw _)) (mul_nonneg (pow_nonneg raw _) bpos)
+    (pow_nonneg raw _))
+
+
+/-- Exponents producing a prime Mersenne number no larger than 2^h - 1. -/
+def mersenneRanks (h : ℕ) : Finset ℕ :=
+  (Finset.Icc 1 h).filter (fun k => (2^k - 1).Prime)
+
+private lemma small_mersenne_count (h : ℕ) (S : Finset ℕ)
+    (prime : ∀ p ∈ S, p.Prime ∧ p ≠ 2) :
+    (S.filter (fun p => p < 2^h ∧ jump p = 1)).card ≤ (mersenneRanks h).card := by
+  let A := S.filter (fun p => p < 2^h ∧ jump p = 1)
+  let f := fun p : ℕ => (1+p).factorization 2
+  have spec (p : ℕ) (hp : p ∈ A) : 2^(f p) = 1+p := by
+    have hm := (Finset.mem_filter.mp hp).2.2
+    have eq : 2^(f p) * jump p = 1+p := Nat.ordProj_mul_ordCompl_eq_self _ _
+    simpa only [hm,mul_one] using eq
+  apply Finset.card_le_card_of_injOn f
+  · intro p hp
+    have eq := spec p hp
+    have pp := (prime p (Finset.mem_filter.mp hp).1).1
+    have pp2 := pp.two_le
+    have small := (Finset.mem_filter.mp hp).2.1
+    have pos : 1 ≤ f p := by
+      by_contra! z
+      have : f p = 0 := by omega
+      rw [this,pow_zero] at eq
+      omega
+    have le : f p ≤ h := (Nat.pow_le_pow_iff_right (by decide : 1<2)).mp (by omega)
+    apply Finset.mem_filter.mpr
+    refine ⟨Finset.mem_Icc.mpr ⟨pos,le⟩, ?_⟩
+    have e : 2^(f p)-1 = p := by omega
+    simpa only [e] using pp
+  · intro x hx y hy e
+    have a := spec x hx
+    have b := spec y hy
+    rw [e] at a
+    omega
+
+/-- A single computable envelope for every support with a fixed initial
+resource. It involves only the small Mersenne primes, regardless of which
+small primes occur in the support. -/
+theorem dyadic_abundance {h d : ℕ} (hh : 2 ≤ h) (hd : 0 < d) (S : Finset ℕ)
+    (prime : ∀ p ∈ S, p.Prime ∧ p ≠ 2)
+    (budget : (∏ p ∈ S, jump p) ∣ d * ∏ p ∈ S, p) :
+    (∏ p ∈ S.filter (fun p => 2^h ≤ p), ratio p) ≤
+      rootWeight (2^h) ^ (d.primeFactorsList.length + (mersenneRanks h).card) *
+        (((2^h:ℕ):ℚ)+1)/(((2^h:ℕ):ℚ)-3) := by
+  have hn : 4 ≤ 2^h := Nat.pow_le_pow_right (by decide : 0<2) hh
+  have hn' : (4:ℚ) ≤ (2^h:ℕ) := by exact_mod_cast hn
+  have weight := root_ge_one (by omega : 1<2^h)
+  have e := small_mersenne_count h S prime
+  have pos : 0 ≤ (((2^h:ℕ):ℚ)+1)/(((2^h:ℕ):ℚ)-3) := div_nonneg (by linarith) (by linarith)
+  rw [mul_div_assoc]
+  exact (cutoff_abundance hn hd S prime budget).trans
+    (mul_le_mul_of_nonneg_right (pow_le_pow_right₀ weight (Nat.add_le_add_left e _)) pos)
+
+/-- With at most ten prime factors in the initial resource, all simple
+primes of size at least 1048576 contribute less than 37 parts per million. -/
+theorem million_prime_tail {d : ℕ} (hd : 0 < d) (factors : d.primeFactorsList.length ≤ 10)
+    (S : Finset ℕ) (prime : ∀ p ∈ S, p.Prime ∧ p ≠ 2)
+    (budget : (∏ p ∈ S, jump p) ∣ d * ∏ p ∈ S, p) :
+    (∏ p ∈ S.filter (fun p => 1048576 ≤ p), ratio p) < (1000037:ℚ)/1000000 := by
+  let L : Finset ℕ := {2, 3, 5, 7, 13, 17, 19}
+  have composite (q m : ℕ) (hq : 2 ≤ q) (hlt : q < m) (div : q ∣ m) : ¬ m.Prime := by
+    intro h
+    rcases (Nat.dvd_prime h).mp div with h | h <;> omega
+  have sub : mersenneRanks 20 ⊆ L := by
+    intro k hk
+    obtain ⟨hk, hp⟩ := Finset.mem_filter.mp hk
+    obtain ⟨lo, hi⟩ := Finset.mem_Icc.mp hk
+    interval_cases k
+    · exact (Nat.not_prime_one hp).elim
+    · decide
+    · decide
+    · exact (composite 3 _ (by decide) (by norm_num) (by norm_num) hp).elim
+    · decide
+    · exact (composite 3 _ (by decide) (by norm_num) (by norm_num) hp).elim
+    · decide
+    · exact (composite 3 _ (by decide) (by norm_num) (by norm_num) hp).elim
+    · exact (composite 7 _ (by decide) (by norm_num) (by norm_num) hp).elim
+    · exact (composite 3 _ (by decide) (by norm_num) (by norm_num) hp).elim
+    · exact (composite 23 _ (by decide) (by norm_num) (by norm_num) hp).elim
+    · exact (composite 3 _ (by decide) (by norm_num) (by norm_num) hp).elim
+    · decide
+    · exact (composite 3 _ (by decide) (by norm_num) (by norm_num) hp).elim
+    · exact (composite 7 _ (by decide) (by norm_num) (by norm_num) hp).elim
+    · exact (composite 3 _ (by decide) (by norm_num) (by norm_num) hp).elim
+    · decide
+    · exact (composite 3 _ (by decide) (by norm_num) (by norm_num) hp).elim
+    · decide
+    · exact (composite 3 _ (by decide) (by norm_num) (by norm_num) hp).elim
+  have ranks : (mersenneRanks 20).card ≤ 7 := (Finset.card_le_card sub).trans (by decide)
+  have start := dyadic_abundance (h:=20) (by decide) hd S prime budget
+  change (∏ p ∈ S.filter (fun p => 1048576 ≤ p), ratio p) ≤
+    rootWeight 1048576 ^ (d.primeFactorsList.length + (mersenneRanks 20).card) *
+    ((1048576:ℚ)+1)/((1048576:ℚ)-3) at start
+  rw [mul_div_assoc] at start
+  have lim := pow_le_pow_right₀ (root_ge_one (by decide : 1<1048576))
+    (show d.primeFactorsList.length + (mersenneRanks 20).card ≤ 17 by omega)
+  have fin := start.trans (mul_le_mul_of_nonneg_right lim (by norm_num))
+  refine fin.trans_lt ?_
+  norm_num [rootWeight]
+
+
 end OMA.Erdos1052Abundance
