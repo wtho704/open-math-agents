@@ -7,6 +7,19 @@ EnumeratePrimeTails.lean. Primality is certified recursively using Lucas's
 criterion. SymPy supplies candidate factors and a fast preliminary primality
 decision. Products, primality certificates, and nontrivial factors are
 verified by integer arithmetic before a decision is used.
+
+Reproducible runs (core, cutoff, support count, balanced numbers):
+    (1,   31,    2091, 6, 60, 87360)
+    (25,  31,  902196, none)
+    (49,  31,   71829, none)
+    (121, 31,   96457, none)
+    (121,127,  583753, none)
+
+The roots 25 and 121 are the repeated odd prime powers 5^2 and 11^2.
+In particular an even unitary-perfect number with the latter fixed core
+must contain a simple prime congruent to 31 modulo 32 larger than 127.
+The core 49 already fails because 5^2 divides 1+49 but does not divide
+49 times any squarefree odd support. It is included as a check.
 """
 from collections import Counter, defaultdict
 from functools import cache
