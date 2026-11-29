@@ -436,34 +436,35 @@ theorem million_prime_tail {d : ℕ} (hd : 0 < d) (factors : d.primeFactorsList.
   norm_num [rootWeight]
 
 
-private def rank (N x : ℕ) : ℕ := (x.primeFactorsList.filter (fun q => q ≤ N)).length
+/-- Prime factors of x no larger than N, counted with multiplicity. -/
+def smallFactorCount (N x : ℕ) : ℕ := (x.primeFactorsList.filter (fun q => q ≤ N)).length
 
 private lemma rank_mul {N x y : ℕ} (hx : x ≠ 0) (hy : y ≠ 0) :
-    rank N (x*y) = rank N x + rank N y := by
+    smallFactorCount N (x*y) = smallFactorCount N x + smallFactorCount N y := by
   have e := ((Nat.perm_primeFactorsList_mul hx hy).filter (fun q => decide (q ≤ N))).length_eq
-  simpa [rank, List.filter_append] using e
+  simpa [smallFactorCount, List.filter_append] using e
 
-private lemma rank_dvd {N x y : ℕ} (hy : y ≠ 0) (div : x ∣ y) : rank N x ≤ rank N y := by
+private lemma rank_dvd {N x y : ℕ} (hy : y ≠ 0) (div : x ∣ y) : smallFactorCount N x ≤ smallFactorCount N y := by
   obtain ⟨k,rfl⟩ := div
   rw [rank_mul (left_ne_zero_of_mul hy) (right_ne_zero_of_mul hy)]
   omega
 
 private lemma rank_prod {N : ℕ} (S : Finset ℕ) (f : ℕ → ℕ) (pos : ∀ q∈S, 0 < f q) :
-    rank N (∏ q ∈ S, f q) = ∑ q ∈ S, rank N (f q) := by
+    smallFactorCount N (∏ q ∈ S, f q) = ∑ q ∈ S, smallFactorCount N (f q) := by
   classical
   induction S using Finset.induction_on with
-  | empty => simp [rank]
+  | empty => simp [smallFactorCount]
   | @insert q T hn ih =>
     have hp := pos q (Finset.mem_insert_self _ _)
     have ht : ∀ p∈T, 0 < f p := fun p h => pos p (Finset.mem_insert_of_mem h)
     rw [Finset.prod_insert hn, Finset.sum_insert hn, rank_mul hp.ne' (Finset.prod_pos ht).ne', ih ht]
 
 private lemma rank_prime {p N : ℕ} (hp : p.Prime) :
-    rank N p = if p ≤ N then 1 else 0 := by
-  by_cases h : p ≤ N <;> simp [rank, Nat.primeFactorsList_prime hp, h]
+    smallFactorCount N p = if p ≤ N then 1 else 0 := by
+  by_cases h : p ≤ N <;> simp [smallFactorCount, Nat.primeFactorsList_prime hp, h]
 
 private lemma rank_jump {p N : ℕ} (hp : p.Prime) (odd : p ≠ 2) (small : p ≤ 2*N)
-    (nontriv : jump p ≠ 1) : 1 ≤ rank N (jump p) := by
+    (nontriv : jump p ≠ 1) : 1 ≤ smallFactorCount N (jump p) := by
   let q := (jump p).minFac
   have qp : q.Prime := Nat.minFac_prime nontriv
   have qd : q ∣ jump p := Nat.minFac_dvd _
@@ -481,10 +482,10 @@ private lemma rank_jump {p N : ℕ} (hp : p.Prime) (odd : p ≠ 2) (small : p �
 /-- Each prime in an octave must spend one old prime occurrence, unless its
 successor is a pure power of two. This counts every simple prime in the
 octave using only the initial resource and the Mersenne primes below it. -/
-theorem octave_card {d : ℕ} (N : ℕ) (hd : 0 < d) (S : Finset ℕ)
+theorem seed_octave_card {d F : ℕ} (N : ℕ) (hd : 0 < d) (hF : 0 < F) (S : Finset ℕ)
     (prime : ∀ p ∈ S, p.Prime ∧ p ≠ 2)
-    (budget : (∏ p ∈ S, jump p) ∣ d * ∏ p ∈ S, p) :
-    (S.filter (fun p => N < p ∧ p ≤ 2*N)).card ≤ d.primeFactorsList.length +
+    (budget : F * (∏ p ∈ S, jump p) ∣ d * ∏ p ∈ S, p) :
+    smallFactorCount N F + (S.filter (fun p => N < p ∧ p ≤ 2*N)).card ≤ smallFactorCount N d +
       (S.filter (fun p => p ≤ 2*N ∧ jump p = 1)).card := by
   classical
   let indicator := fun (P : ℕ → Prop) [DecidablePred P] (p : ℕ) => if P p then 1 else (0:ℕ)
@@ -495,7 +496,7 @@ theorem octave_card {d : ℕ} (N : ℕ) (hd : 0 < d) (S : Finset ℕ)
       (∑ p∈S, indicator P p) = (S.filter P).card := by
     rw [Finset.card_eq_sum_ones,Finset.sum_filter]
   have each (p : ℕ) (hp : p∈S) : indicator low p + indicator mid p ≤
-      rank N (jump p) + indicator mers p := by
+      smallFactorCount N (jump p) + indicator mers p := by
     by_cases small : p ≤ 2*N
     · by_cases triv : jump p = 1
       · by_cases bot : p ≤ N <;> simp [indicator,low,mid,mers,small,triv,bot] <;> split_ifs <;> omega
@@ -508,15 +509,24 @@ theorem octave_card {d : ℕ} (N : ℕ) (hd : 0 < d) (S : Finset ℕ)
   have jp : ∀ p∈S, 0 < jump p := fun p _ => Nat.ordCompl_pos _ (by omega : 1+p≠0)
   have pos : 0 < ∏ p∈S, p := Finset.prod_pos fun p hp => (prime p hp).1.pos
   have bud := rank_dvd (N:=N) (Nat.mul_pos hd pos).ne' budget
-  rw [rank_prod S jump jp,rank_mul hd.ne' pos.ne',rank_prod S (fun p => p) (fun p hp => (prime p hp).1.pos)] at bud
-  have lows : (∑ p∈S, rank N p) = (S.filter low).card := by
+  rw [rank_mul hF.ne' (Finset.prod_pos jp).ne',rank_prod S jump jp,rank_mul hd.ne' pos.ne',rank_prod S (fun p => p) (fun p hp => (prime p hp).1.pos)] at bud
+  have lows : (∑ p∈S, smallFactorCount N p) = (S.filter low).card := by
     calc _ = ∑ p∈S, indicator low p :=
           Finset.sum_congr rfl fun p hp => rank_prime (prime p hp).1
          _ = _ := card_sum _
   rw [lows] at bud
-  have cap : rank N d ≤ d.primeFactorsList.length := List.length_filter_le _ _
-  change (S.filter mid).card ≤ d.primeFactorsList.length + (S.filter mers).card
+  change smallFactorCount N F + (S.filter mid).card ≤ smallFactorCount N d + (S.filter mers).card
   omega
+
+theorem octave_card {d : ℕ} (N : ℕ) (hd : 0 < d) (S : Finset ℕ)
+    (prime : ∀ p ∈ S, p.Prime ∧ p ≠ 2)
+    (budget : (∏ p ∈ S, jump p) ∣ d * ∏ p ∈ S, p) :
+    (S.filter (fun p => N < p ∧ p ≤ 2*N)).card ≤ d.primeFactorsList.length +
+      (S.filter (fun p => p ≤ 2*N ∧ jump p = 1)).card := by
+  have h := seed_octave_card (F:=1) N hd (by decide) S prime (by simpa using budget)
+  have cap : smallFactorCount N d ≤ d.primeFactorsList.length := List.length_filter_le _ _
+  simp only [smallFactorCount, Nat.primeFactorsList_one, List.filter_nil, List.length_nil, zero_add] at h
+  exact h.trans (Nat.add_le_add_right cap _)
 
 /-- A support-independent bound for the number of primes in every dyadic interval. -/
 theorem dyadic_card {d : ℕ} (h : ℕ) (hd : 0 < d) (S : Finset ℕ)
@@ -545,6 +555,31 @@ theorem at_most_seventeen {d : ℕ} (hd : 0 < d) (factors : d.primeFactorsList.l
   change (S.filter (fun p => 1048576 < p ∧ p ≤ 2097152)).card ≤
     d.primeFactorsList.length + (mersenneRanks 21).card at start
   have ranks := ranks_twenty_one
+  omega
+
+/-- Every seed prime factor requires a core occurrence or a Mersenne prime
+in the support. No bound on the exponent or on simple primes is imposed. -/
+theorem seed_factor_budget {d F : ℕ} (hd : 0 < d) (hF : 0 < F) (S : Finset ℕ)
+    (prime : ∀ p ∈ S, p.Prime ∧ p ≠ 2)
+    (budget : F * (∏ p ∈ S, jump p) ∣ d * ∏ p ∈ S, p) :
+    F.primeFactorsList.length ≤ d.primeFactorsList.length +
+      (S.filter (fun p => jump p = 1)).card := by
+  classical
+  have h := seed_octave_card F hd hF S prime budget
+  have ff : smallFactorCount F F = F.primeFactorsList.length := by
+    unfold smallFactorCount
+    have eq : F.primeFactorsList.filter (fun p => decide (p ≤ F)) = F.primeFactorsList := by
+      apply List.filter_eq_self.mpr
+      intro p hp
+      exact decide_eq_true (Nat.le_of_dvd hF (Nat.dvd_of_mem_primeFactorsList hp))
+    rw [eq]
+  have dd : smallFactorCount F d ≤ d.primeFactorsList.length := List.length_filter_le _ _
+  have cc : (S.filter (fun p => p ≤ 2*F ∧ jump p = 1)).card ≤
+      (S.filter (fun p => jump p = 1)).card := Finset.card_le_card (by
+    intro p hp
+    obtain ⟨hs,_,hm⟩ := Finset.mem_filter.mp hp
+    exact Finset.mem_filter.mpr ⟨hs,hm⟩)
+  rw [ff] at h
   omega
 
 
