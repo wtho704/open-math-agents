@@ -346,17 +346,22 @@ end OMA.Erdos1052OutsideFactors
 
 namespace OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R2_H1_R3_H3_R2
 
-/-- The small-support classification. -/
+/-- The small-support classification restricts the four-prime case to a fixed support. -/
 def H1 : Prop :=
   ∀ n : ℕ, Erdos1052.IsUnitaryPerfect n →
-    (n.primeFactors.filter (fun p => p ≠ 2 ∧ n.factorization p = 1)).card ≤ 3 →
-    n = 6 ∨ n = 60 ∨ n = 90
+    let T := n.primeFactors.filter (fun p => p ≠ 2 ∧ n.factorization p = 1)
+    T.card ≤ 4 →
+    n ≤ 87360 ∨
+      (T = {3, 5, 7, 13} ∧ 12 ≤ n.factorization 2 ∧ Even (n.factorization 2) ∧
+        n.factorization 2 % 12 ≠ 6)
 
-/-- Bound the contribution from the 2-component at rate `(6/5)^|S|` above a fixed cutoff. -/
+/-- Bound the binary contribution in the remaining cases. -/
 def H2 : Prop :=
   ∃ C K : ℕ, ∀ n : ℕ, Erdos1052.IsUnitaryPerfect n →
     ¬ Squarefree (n / 2 ^ padicValNat 2 n) →
-    4 ≤ (n.primeFactors.filter (fun p => p ≠ 2 ∧ n.factorization p = 1)).card →
+    let T := n.primeFactors.filter (fun p => p ≠ 2 ∧ n.factorization p = 1)
+    (5 ≤ T.card ∨ (T = {3, 5, 7, 13} ∧ 12 ≤ n.factorization 2 ∧ Even (n.factorization 2) ∧
+        n.factorization 2 % 12 ≠ 6)) →
     ∀ S : Finset ℕ, (∀ p, p ∈ S ↔ p.Prime ∧ p ≠ 2 ∧ p ^ 2 ∣ n) →
     ¬ ((∀ z ∈ S, 128 ≤ z ∧ S.card + 3 ≤ z) ∧
       ∏ z ∈ S, (((z : ℚ) + 1) / ((z : ℚ) - 2 - (S.card : ℚ))) ≤ 2101 / 2097) →
@@ -364,11 +369,11 @@ def H2 : Prop :=
     let d := ∏ p ∈ S, p ^ n.factorization p
     Nat.gcd d (1 + 2 ^ n.factorization 2) * 5 ^ S.card ≤ C * 6 ^ S.card
 
-/-- Bound the contribution from the simple odd components at the same rate. -/
+/-- Bound the contribution from the simple odd components when there are at least five. -/
 def H3 : Prop :=
   ∃ C K : ℕ, ∀ n : ℕ, Erdos1052.IsUnitaryPerfect n →
     ¬ Squarefree (n / 2 ^ padicValNat 2 n) →
-    4 ≤ (n.primeFactors.filter (fun p => p ≠ 2 ∧ n.factorization p = 1)).card →
+    5 ≤ (n.primeFactors.filter (fun p => p ≠ 2 ∧ n.factorization p = 1)).card →
     ∀ S : Finset ℕ, (∀ p, p ∈ S ↔ p.Prime ∧ p ≠ 2 ∧ p ^ 2 ∣ n) →
     ¬ ((∀ z ∈ S, 128 ≤ z ∧ S.card + 3 ≤ z) ∧
       ∏ z ∈ S, (((z : ℚ) + 1) / ((z : ℚ) - 2 - (S.card : ℚ))) ≤ 2101 / 2097) →
@@ -381,31 +386,83 @@ theorem main : H1 → H2 → H3 → OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R2_H1
   intro hClassify h₀ h₁ _ _
   obtain ⟨C₀, K₀, hRoot⟩ := h₀
   obtain ⟨C₁, K₁, hOdd⟩ := h₁
-  refine ⟨max 91 (max (max K₀ K₁) (4 * (C₀ * C₁))), ?_⟩
+  refine ⟨max 87361 (max (max K₀ K₁) (4 * (C₀ * max C₁ 1))), ?_⟩
   intro n hn hnonSq S hS hnonadm
+  let T := n.primeFactors.filter (fun p => p ≠ 2 ∧ n.factorization p = 1)
   have hSub : S ⊆ n.primeFactors := by
     intro p hp
     obtain ⟨hpr, _, hdvd⟩ := (hS p).mp hp
     exact Nat.mem_primeFactors.mpr ⟨hpr, (dvd_pow_self p (by decide : 2 ≠ 0)).trans hdvd, hn.2.ne'⟩
-  by_cases hSmall : (n.primeFactors.filter (fun p => p ≠ 2 ∧ n.factorization p = 1)).card ≤ 3
+  by_cases hSmall : n ≤ 87360
   · have hRange : S ⊆ Finset.range (n + 1) := by
       intro p hp
       exact Finset.mem_range.mpr (Nat.lt_succ_of_le
         (Nat.le_of_dvd hn.2 (Nat.dvd_of_mem_primeFactors (hSub hp))))
     have hSize : S.card ≤ n + 1 := by simpa using Finset.card_le_card hRange
-    have hN := hClassify n hn hSmall
-    have hBound : S.card ≤ 91 := by rcases hN with h | h | h <;> omega
-    exact hBound.trans (le_max_left _ _)
-  · by_cases hCutoff : S.card ≤ max K₀ K₁
-    · exact hCutoff.trans ((le_max_left _ _).trans (le_max_right _ _))
-    have hSimple : 4 ≤ (n.primeFactors.filter (fun p => p ≠ 2 ∧ n.factorization p = 1)).card := by omega
-    have hLarge := lt_of_not_ge hCutoff
-    have hR := hRoot n hn hnonSq hSimple S hS hnonadm ((le_max_left K₀ K₁).trans_lt hLarge)
-    have hO := hOdd n hn hnonSq hSimple S hS hnonadm ((le_max_right K₀ K₁).trans_lt hLarge)
-    have hTwo : 2 ∉ S := fun h => ((hS 2).mp h).2.1 rfl
-    have hRep (p : ℕ) (h : p ∈ S) : p ^ 2 ∣ n := ((hS p).mp h).2.2
-    have hFinal := OMA.Erdos1052OutsideFactors.count_le_of_separate_outside_bounds
-      hn hSub hTwo hRep hR hO
-    exact hFinal.trans ((le_max_right _ _).trans (le_max_right _ _))
+    exact (show S.card ≤ 87361 by omega).trans (le_max_left _ _)
+  by_cases hCutoff : S.card ≤ max K₀ K₁
+  · exact hCutoff.trans ((le_max_left _ _).trans (le_max_right _ _))
+  have hRegime : 5 ≤ T.card ∨ (T = {3, 5, 7, 13} ∧ 12 ≤ n.factorization 2 ∧
+      Even (n.factorization 2) ∧ n.factorization 2 % 12 ≠ 6) := by
+    by_cases hFour : T.card ≤ 4
+    · exact Or.inr ((hClassify n hn hFour).resolve_left hSmall)
+    · exact Or.inl (by omega)
+  have hLarge := lt_of_not_ge hCutoff
+  have hR := hRoot n hn hnonSq hRegime S hS hnonadm ((le_max_left K₀ K₁).trans_lt hLarge)
+  let d := ∏ p ∈ S, p ^ n.factorization p
+  let w := ∏ p ∈ (n.primeFactors \ S).erase 2, (1 + p ^ n.factorization p)
+  have hO : Nat.gcd d w * 5 ^ S.card ≤ max C₁ 1 * 6 ^ S.card := by
+    rcases hRegime with hMany | hFour
+    · exact (hOdd n hn hnonSq hMany S hS hnonadm ((le_max_right K₀ K₁).trans_lt hLarge)).trans
+        (Nat.mul_le_mul_right _ (le_max_left _ _))
+    have hOutside : (n.primeFactors \ S).erase 2 = T := by
+      ext p
+      simp only [T, Finset.mem_erase, Finset.mem_sdiff, Finset.mem_filter]
+      constructor
+      · rintro ⟨hp₂, hpN, hpS⟩
+        have hpP := Nat.prime_of_mem_primeFactors hpN
+        have hpos := hpP.factorization_pos_of_dvd hn.2.ne' (Nat.dvd_of_mem_primeFactors hpN)
+        have hlt : ¬ 2 ≤ n.factorization p := fun h =>
+          hpS ((hS p).mpr ⟨hpP, hp₂, (hpP.pow_dvd_iff_le_factorization hn.2.ne').mpr h⟩)
+        exact ⟨hpN, hp₂, by omega⟩
+      · rintro ⟨hpN, hp₂, he⟩
+        refine ⟨hp₂, hpN, ?_⟩
+        intro hpS
+        obtain ⟨hpP, _, hd⟩ := (hS p).mp hpS
+        have h := (hpP.pow_dvd_iff_le_factorization hn.2.ne').mp hd
+        omega
+    have hEval : w = 2688 := by
+      have hTerm (p : ℕ) (hp : p ∈ T) : 1 + p ^ n.factorization p = 1 + p := by
+        rw [(Finset.mem_filter.mp hp).2.2, pow_one]
+      dsimp only [w]
+      rw [hOutside, Finset.prod_congr rfl hTerm, hFour.1]
+      decide
+    have hCoprime : Nat.Coprime d 2688 := by
+      apply Nat.coprime_prod_left_iff.mpr
+      intro p hp
+      have hpP := ((hS p).mp hp).1
+      have hp₂ := ((hS p).mp hp).2.1
+      apply (hpP.coprime_iff_not_dvd.mpr ?_).pow_left _
+      intro hdvd
+      have hpN : p ∈ (2688 : ℕ).primeFactors :=
+        Nat.mem_primeFactors.mpr ⟨hpP, hdvd, by decide⟩
+      have hf : (2688 : ℕ).primeFactors = {2, 3, 7} := by decide +kernel
+      rw [hf] at hpN
+      simp only [Finset.mem_insert, Finset.mem_singleton] at hpN
+      have hpT : p ∉ T := by
+        rw [← hOutside]
+        intro hm
+        exact (Finset.mem_sdiff.mp (Finset.mem_erase.mp hm).2).2 hp
+      rcases hpN with h₂ | h₃ | h₇
+      · exact hp₂ h₂
+      · exact hpT (by rw [hFour.1, h₃]; decide)
+      · exact hpT (by rw [hFour.1, h₇]; decide)
+    rw [hEval, hCoprime.gcd_eq_one]
+    exact Nat.mul_le_mul (le_max_right _ _) (Nat.pow_le_pow_left (by decide) _)
+  have hTwo : 2 ∉ S := fun h => ((hS 2).mp h).2.1 rfl
+  have hRep (p : ℕ) (h : p ∈ S) : p ^ 2 ∣ n := ((hS p).mp h).2.2
+  have hFinal := OMA.Erdos1052OutsideFactors.count_le_of_separate_outside_bounds
+    hn hSub hTwo hRep hR hO
+  exact hFinal.trans ((le_max_right _ _).trans (le_max_right _ _))
 
 end OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R2_H1_R3_H3_R2
