@@ -58,7 +58,7 @@ def verify(stages, destination, checkout, jobs):
             for task in completed:
                 done.add(task.result())
                 del active[task]
-    for name in ("Classified", "ReviewedClass", "MaximumResult"):
+    for name in ("Classified", "ReviewedClass", "MaximumResult", "UnboundedApprox"):
         if name not in stages:
             continue
         print((destination / f"{name}.log").read_text(), end="")

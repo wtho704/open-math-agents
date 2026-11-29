@@ -956,3 +956,322 @@ end PrimeSeventeenMaximum
 #print axioms PrimeSeventeenMaximum.candidate_ledger
 #print axioms PrimeSeventeenMaximum.exact_value
 #print axioms PrimeSeventeenMaximum.candidate_bounds
+
+-- @seventeen-stage {"module":"Truncation","imports":["MaximumResult"],"header":"import MaximumResult\n","sha256":"1f46bc53d33dc8a2b6e9331e49d43ab3cb7d77e74aee04241fc665fe880e6dfd"}
+
+/-! A finite approximation to the unbounded separation, with the number of still available prime factors controlled by the pure powers of two. -/
+namespace PrimeSeventeenMaximum
+open Finset SeventeenClass
+
+def below (H : ℕ) (U : Finset ℕ) := U.filter (· < H)
+def loss (H e : ℕ) : ℚ := weight H ^ e * (((H:ℚ)+1)/((H:ℚ)-3))
+
+theorem loss_mono {H e f : ℕ} (hh : 5≤H) (h : e≤f) : loss H e ≤ loss H f := by
+  have hq : (5:ℚ)≤H := by exact_mod_cast hh
+  exact mul_le_mul_of_nonneg_right (pow_le_pow_right₀ (weight_one (by omega)) h)
+    (div_nonneg (by linarith) (by linarith))
+
+theorem length_drop {O F : List ℕ} {w : ℕ} (res : ∀ q ∈ O, Nat.Prime q)
+    (sp : (w,F) ∈ splits O) (ne : w ≠ 1) : F.length < O.length := by
+  obtain ⟨sub,hprod⟩ := split_resources sp
+  by_contra! ho
+  have eq := sub.eq_of_length_le ho
+  rw [eq] at hprod
+  have pos : 0 < O.prod := List.prod_pos fun q hq => (res q hq).pos
+  exact ne (Nat.eq_of_mul_eq_mul_right pos (hprod.symm.trans (one_mul O.prod).symm))
+
+theorem truncation_bound {H : ℕ} (K : Finset ℕ) (hh : 5≤H) {R : Finset ℕ} {N t : ℕ}
+    {O : List ℕ} (s : Feasible R O N (17*O.prod) (2^t))
+    (bin : ∀ p ∈ R,p < H → ∀ i : ℕ,p+1=2^i → p ∈ K) :
+    total R ≤ total (below H R) * loss H (O.length+(R∩K).card) := by
+  classical
+  induction R using Finset.strongInduction generalizing O N t with
+  | H R ih =>
+    by_cases small : ∃ p ∈ R,p < H
+    · obtain ⟨q,hq,qH⟩ := small
+      let hR : R.Nonempty := ⟨q,hq⟩
+      let p := R.min' hR
+      have hp : p ∈ R := R.min'_mem _
+      have least : ∀ z ∈ R,p≤z := fun z hz => R.min'_le z hz
+      have pH := (least q hq).trans_lt qH
+      obtain ⟨i,w,F,_,sp,eq⟩ := least_shape s hp least
+      have next := next_dyadic s hp least sp eq
+      have hr := ih (R.erase p) (Finset.erase_ssubset hp) next
+        (fun z hz lo j hj => bin z (Finset.mem_of_mem_erase hz) lo j hj)
+      have hsize : (p::F.reverse).length+((R.erase p)∩K).card ≤ O.length+(R∩K).card := by
+        have e : (R.erase p)∩K = (R∩K).erase p := by ext z; simp [and_assoc,and_left_comm,and_comm]
+        rw [e,List.length_cons,List.length_reverse]
+        by_cases one : w=1
+        · have pk := bin p hp pH i (by simpa [one] using eq)
+          have hc := Finset.card_erase_of_mem (Finset.mem_inter.mpr ⟨hp,pk⟩)
+          have l := (split_resources sp).1.length_le
+          have cp := Finset.card_pos.mpr (show (R∩K).Nonempty from ⟨p,by simp [hp,pk]⟩)
+          omega
+        · have l := length_drop s.reserves sp one
+          have hc := Finset.card_le_card (Finset.erase_subset p (R∩K))
+          omega
+      have nonneg : 0 ≤ total (below H (R.erase p)) := Finset.prod_nonneg (fun z _ => by unfold factor; positivity)
+      have last := hr.trans (mul_le_mul_of_nonneg_left (loss_mono hh hsize) nonneg)
+      have hold := Finset.mul_prod_erase R factor hp
+      have hsmall : p ∈ below H R := Finset.mem_filter.mpr ⟨hp,pH⟩
+      have he := Finset.mul_prod_erase (below H R) factor hsmall
+      have heq : below H (R.erase p) = (below H R).erase p := Finset.filter_erase _ _ _
+      have clamp := mul_le_mul_of_nonneg_left last (show 0≤factor p by unfold factor; positivity)
+      rw [heq] at clamp
+      simpa only [total,←mul_assoc,hold,he] using clamp
+    · have empty : below H R = ∅ := Finset.eq_empty_iff_forall_notMem.mpr
+          (fun q hq => small ⟨q,(Finset.mem_filter.mp hq).1,(Finset.mem_filter.mp hq).2⟩)
+      have bound := roots_bound s hh ∅ (by simp) (fun q hq hqH _ => (small ⟨q,hq,hqH⟩).elim)
+      rw [empty]
+      simpa only [total,Finset.prod_empty,one_mul] using
+        (show total R ≤ loss H (O.length+(R∩K).card) from
+          (show total R ≤ loss H O.length by simpa only [total,factor,Finset.prod_empty,one_mul,loss] using bound).trans
+            (loss_mono hh (Nat.le_add_right _ _)))
+
+theorem truncated_ledger {H : ℕ} {U : Finset ℕ}
+    (pr : ∀ p ∈ U,p.Prime ∧ 3 < p)
+    (ledger : (∏p∈U,((p+1)/2^((p+1).factorization 2))) ∣ 27*(∏p∈U,p)) :
+    (∏p∈below H U,((p+1)/2^((p+1).factorization 2))) ∣ 27*(∏p∈below H U,p) := by
+  classical
+  let V := below H U
+  let Z := U \ V
+  let odd := fun p : ℕ => (p+1)/2^((p+1).factorization 2)
+  have sub : V ⊆ U := Finset.filter_subset _ _
+  have split (f : ℕ → ℕ) : (∏p∈Z,f p)*(∏p∈V,f p) = ∏p∈U,f p := Finset.prod_sdiff (f:=f) sub
+  have dvd : (∏p∈V,odd p) ∣ 27*(∏p∈U,p) := by
+    apply Dvd.dvd.trans _ ledger
+    rw [←split odd]
+    exact dvd_mul_left _ _
+  have cop : (∏p∈V,odd p).Coprime (∏r∈Z,r) := Nat.coprime_prod_right_iff.mpr (fun r hr =>
+    Nat.coprime_prod_left_iff.mpr (fun p hp => by
+      obtain ⟨ru,rv⟩ := Finset.mem_sdiff.mp hr
+      obtain ⟨pu,pH⟩ := Finset.mem_filter.mp hp
+      have high : H≤r := by by_contra! h; exact rv (Finset.mem_filter.mpr ⟨ru,h⟩)
+      have rpr := (pr r ru).1
+      apply (rpr.coprime_iff_not_dvd.mpr ?_).symm
+      intro h
+      have odds : odd p ∣ p+1 := by
+        exact ⟨2^((p+1).factorization 2),by simpa only [odd,Nat.mul_comm] using (Nat.ordProj_mul_ordCompl_eq_self (p+1) 2).symm⟩
+      have bd := OMA.R_Erdos1052_erdos_1052_R1_H2_R1_H1_R1.two_mul_le rpr
+        (by have := (pr r ru).2; omega) (pr p pu).1 (by have := (pr p pu).2; omega) (h.trans odds)
+      omega))
+  apply cop.dvd_of_dvd_mul_right
+  rw [←split (fun p => p)] at dvd
+  simpa only [V,Nat.mul_assoc,Nat.mul_left_comm,Nat.mul_comm] using dvd
+
+def binarySeeds : Finset ℕ := ((Finset.range 129).image fun i => 2^i-1).filter
+  (fun p => 3 < p ∧ plausible p = true)
+
+theorem binary_count : binarySeeds.card = 11 := by decide +kernel
+
+theorem small_binary {p i : ℕ} (hp : p.Prime) (gt : 3<p) (lo : p<cap+1)
+    (eq : p+1=2^i) : p ∈ binarySeeds := by
+  have lim : i<129 := by
+    by_contra! h
+    have bad := Nat.pow_le_pow_right (by decide : 0<2) h
+    unfold cap at lo
+    omega
+  apply Finset.mem_filter.mpr
+  exact ⟨Finset.mem_image.mpr ⟨i,Finset.mem_range.mpr lim,by omega⟩,gt,prime_pass hp⟩
+
+end PrimeSeventeenMaximum
+
+-- @seventeen-stage {"module":"ExtendedWitness","imports":["MaximumResult"],"header":"import MaximumResult\n","sha256":"cccc6ef47be19459bc25faf0f8c5945bd5ad830b9534cf9ec8c7a24f2bfff00c"}
+/-! An admissible 40-prime improvement beyond the reviewed cutoff. -/
+namespace PrimeSeventeenMaximum
+open SeventeenCore Finset
+theorem cert1297 : Nat.Prime 1297 := by norm_num1
+theorem cert399197 : Nat.Prime 399197 := by
+  refine prime_of_certificate 399197 2 [(2,2),(7,1),(53,1),(269,1)] (by decide +kernel) ?_ (by decide +kernel) (by decide +kernel)
+  intro f hf
+  simp only [List.mem_cons,List.not_mem_nil,or_false] at hf
+  rcases hf with rfl | rfl | rfl | rfl
+  · exact cert2
+  · exact cert7
+  · exact cert53
+  · exact cert269
+theorem cert5153 : Nat.Prime 5153 := by norm_num1
+theorem cert133979 : Nat.Prime 133979 := by
+  refine prime_of_certificate 133979 2 [(2,1),(13,1),(5153,1)] (by decide +kernel) ?_ (by decide +kernel) (by decide +kernel)
+  intro f hf
+  simp only [List.mem_cons,List.not_mem_nil,or_false] at hf
+  rcases hf with rfl | rfl | rfl
+  · exact cert2
+  · exact cert13
+  · exact cert5153
+theorem cert267959 : Nat.Prime 267959 := by
+  refine prime_of_certificate 267959 17 [(2,1),(133979,1)] (by decide +kernel) ?_ (by decide +kernel) (by decide +kernel)
+  intro f hf
+  simp only [List.mem_cons,List.not_mem_nil,or_false] at hf
+  rcases hf with rfl | rfl
+  · exact cert2
+  · exact cert133979
+theorem cert1231 : Nat.Prime 1231 := by norm_num1
+theorem cert283 : Nat.Prime 283 := by norm_num1
+theorem cert195271 : Nat.Prime 195271 := by
+  refine prime_of_certificate 195271 6 [(2,1),(3,1),(5,1),(23,1),(283,1)] (by decide +kernel) ?_ (by decide +kernel) (by decide +kernel)
+  intro f hf
+  simp only [List.mem_cons,List.not_mem_nil,or_false] at hf
+  rcases hf with rfl | rfl | rfl | rfl | rfl
+  · exact cert2
+  · exact cert3
+  · exact cert5
+  · exact cert23
+  · exact cert283
+theorem cert584250833 : Nat.Prime 584250833 := by
+  refine prime_of_certificate 584250833 3 [(2,4),(11,1),(17,1),(195271,1)] (by decide +kernel) ?_ (by decide +kernel) (by decide +kernel)
+  intro f hf
+  simp only [List.mem_cons,List.not_mem_nil,or_false] at hf
+  rcases hf with rfl | rfl | rfl | rfl
+  · exact cert2
+  · exact cert11
+  · exact cert17
+  · exact cert195271
+theorem cert14022019993 : Nat.Prime 14022019993 := by
+  refine prime_of_certificate 14022019993 5 [(2,3),(3,1),(584250833,1)] (by decide +kernel) ?_ (by decide +kernel) (by decide +kernel)
+  intro f hf
+  simp only [List.mem_cons,List.not_mem_nil,or_false] at hf
+  rcases hf with rfl | rfl | rfl
+  · exact cert2
+  · exact cert3
+  · exact cert584250833
+theorem cert63797050035671569 : Nat.Prime 63797050035671569 := by
+  refine prime_of_certificate 63797050035671569 13 [(2,4),(3,1),(7,1),(11,1),(1231,1),(14022019993,1)] (by decide +kernel) ?_ (by decide +kernel) (by decide +kernel)
+  intro f hf
+  simp only [List.mem_cons,List.not_mem_nil,or_false] at hf
+  rcases hf with rfl | rfl | rfl | rfl | rfl | rfl
+  · exact cert2
+  · exact cert3
+  · exact cert7
+  · exact cert11
+  · exact cert1231
+  · exact cert14022019993
+theorem cert27252185863737824129731 : Nat.Prime 27252185863737824129731 := by
+  refine prime_of_certificate 27252185863737824129731 3 [(2,1),(3,1),(5,1),(29,1),(491,1),(63797050035671569,1)] (by decide +kernel) ?_ (by decide +kernel) (by decide +kernel)
+  intro f hf
+  simp only [List.mem_cons,List.not_mem_nil,or_false] at hf
+  rcases hf with rfl | rfl | rfl | rfl | rfl | rfl
+  · exact cert2
+  · exact cert3
+  · exact cert5
+  · exact cert29
+  · exact cert491
+  · exact cert63797050035671569
+theorem cert8955259412157311396437416359761038337 : Nat.Prime 8955259412157311396437416359761038337 := by
+  refine prime_of_certificate 8955259412157311396437416359761038337 5 [(2,10),(3,1),(399197,1),(267959,1),(27252185863737824129731,1)] (by decide +kernel) ?_ (by decide +kernel) (by decide +kernel)
+  intro f hf
+  simp only [List.mem_cons,List.not_mem_nil,or_false] at hf
+  rcases hf with rfl | rfl | rfl | rfl | rfl
+  · exact cert2
+  · exact cert3
+  · exact cert399197
+  · exact cert267959
+  · exact cert27252185863737824129731
+theorem cert348449143727040986435379870558302001692671 : Nat.Prime 348449143727040986435379870558302001692671 := by
+  refine prime_of_certificate 348449143727040986435379870558302001692671 6 [(2,1),(3,1),(5,1),(1297,1),(8955259412157311396437416359761038337,1)] (by decide +kernel) ?_ (by decide +kernel) (by decide +kernel)
+  intro f hf
+  simp only [List.mem_cons,List.not_mem_nil,or_false] at hf
+  rcases hf with rfl | rfl | rfl | rfl | rfl
+  · exact cert2
+  · exact cert3
+  · exact cert5
+  · exact cert1297
+  · exact cert8955259412157311396437416359761038337
+def extended := insert 348449143727040986435379870558302001692671 maximal
+theorem extended_admissible :
+    (∀ p ∈ extended, p.Prime ∧ 3<p ∧ p ∉ ({17,23,137,547}:Finset ℕ)) ∧
+    (∏p∈extended,((p+1)/2^((p+1).factorization 2))) ∣ 27*(∏p∈extended,p) := by
+  constructor
+  · intro p hp
+    rcases Finset.mem_insert.mp hp with rfl|hm
+    · exact ⟨cert348449143727040986435379870558302001692671,by decide,by decide⟩
+    · exact candidate_primes p hm
+  · exact (ledger_iff _ _).mpr ⟨935,by decide +kernel⟩
+
+theorem extended_value : extended.card=40 ∧ ratio maximal < ratio extended ∧ ratio extended < 1 ∧
+    (1:ℚ)/10^42 < ratio extended - ratio maximal := by decide +kernel
+end PrimeSeventeenMaximum
+
+-- @seventeen-stage {"module":"UnboundedApprox","imports":["Truncation","ExtendedWitness"],"header":"import Truncation\nimport ExtendedWitness\n","sha256":"921f09b448595cdb0e3a9fc31160abc870832da77c62a788c84b3ec4a871c38b"}
+/-! A strict finite-cutoff improvement and a uniform rational error for the unbounded extremal problem. -/
+namespace PrimeSeventeenMaximum
+open Finset SeventeenClass
+
+theorem below_one_iff {U : Finset ℕ} (pos : ∀ p ∈ U,0<p) :
+    ratio U<1 ↔ 256*(∏p∈U,(p+1)) < 459*(∏p∈U,p) := by
+  have pp : 0 < 459*(∏p∈U,p) := Nat.mul_pos (by decide) (Finset.prod_pos pos)
+  unfold ratio
+  rw [div_lt_one (by exact_mod_cast pp)]
+  exact_mod_cast Iff.rfl
+
+theorem total_mono {V U : Finset ℕ} (sub : V ⊆ U) : total V ≤ total U := by
+  have step : 1 ≤ ∏ p ∈ U \ V,factor p := Finset.one_le_prod (fun p _ => by unfold factor; exact le_add_of_nonneg_right (by positivity))
+  have nonneg : 0 ≤ total V := Finset.prod_nonneg (fun p _ => by unfold factor; positivity)
+  simpa only [total,Finset.prod_sdiff sub,one_mul] using mul_le_mul_of_nonneg_right step nonneg
+
+theorem universal_error {U : Finset ℕ}
+    (pr : ∀ p ∈ U,p.Prime ∧ 3<p ∧ p ∉ ({17,23,137,547}:Finset ℕ))
+    (ledger : (∏p∈U,((p+1)/2^((p+1).factorization 2))) ∣ 27*(∏p∈U,p))
+    (short : 256*(∏p∈U,(p+1)) < 459*(∏p∈U,p)) :
+    ratio U < ratio maximal + (1:ℚ)/10^37 := by
+  by_cases better : ratio maximal ≤ ratio U
+  · have pos : 0 < 459*(∏p∈U,p) := Nat.mul_pos (by decide) (Finset.prod_pos (fun p h => (pr p h).1.pos))
+    have low : (2:ℚ)^56/(2^56+1) ≤ ratio maximal := by decide +kernel
+    have h := (div_le_div_iff₀ (by positivity : 0<(2:ℚ)^56+1) (by exact_mod_cast pos)).mp (low.trans better)
+    have hz : 2^56*(459*(∏p∈U,p)) ≤ (256*(∏p∈U,(p+1)))*(2^56+1) := by exact_mod_cast h
+    have near : Band U := by simpa only [Band,Nat.mul_comm,Nat.mul_left_comm,Nat.mul_assoc] using hz
+    obtain ⟨e,he⟩ := (SeventeenCore.ledger_iff _ _).mp ledger
+    have he' : (∏p∈U,(p+1)) ∣ 2^e*27*(∏p∈U,p) := by simpa only [Nat.mul_assoc] using he
+    have st : Feasible U [3,3,3] 5 (17*[3,3,3].prod) (2^8) := by
+      refine ⟨fun p hp => ⟨(pr p hp).1,(pr p hp).2.1⟩,?_,?_,?_,?_,⟨e,he'⟩,short,near⟩
+      · intro q hq
+        have e : q=3 := by simpa using hq
+        exact e ▸ Nat.prime_three
+      · intro q hq hu
+        have e : q=3 := by simpa using hq
+        have := (pr q hu).2.1
+        omega
+      · intro p hq hu
+        change p ∈ insert 3 ({17,23,137,547}:Finset ℕ) at hq
+        rcases Finset.mem_insert.mp hq with eq|hm
+        · have := (pr p hu).2.1; omega
+        · exact (pr p hu).2.2 hm
+      · intro q hq
+        obtain ⟨hp,hgt,_⟩ := pr q hq
+        have ne : q ≠ 4 := fun eq => (by decide : ¬Nat.Prime 4) (eq ▸ hp)
+        omega
+    let V := below (cap+1) U
+    have sub : V ⊆ U := Finset.filter_subset _ _
+    have pv (p : ℕ) (h : p ∈ V) := pr p (sub h)
+    have prU (p : ℕ) (h : p ∈ U) := (pr p h).1.pos
+    have prV (p : ℕ) (h : p ∈ V) := (pv p h).1.pos
+    have belowV : ratio V ≤ ratio U := by
+      rw [ratio_as_product prV,ratio_as_product prU]
+      exact mul_le_mul_of_nonneg_left (total_mono sub) (by norm_num)
+    have shortV := (below_one_iff prV).mp (belowV.trans_lt ((below_one_iff prU).mpr short))
+    have bound : bounded V := by intro p hp; exact Nat.le_of_lt_succ (Finset.mem_filter.mp hp).2
+    have capped := (unique_maximum bound pv (truncated_ledger (fun p h => ⟨(pr p h).1,(pr p h).2.1⟩) ledger) shortV).1
+    have ht : 5≤cap+1 := by decide
+    have tail := truncation_bound binarySeeds ht st
+      (fun p hp pH i eq => small_binary (pr p hp).1 (pr p hp).2.1 pH eq)
+    have count := Finset.card_le_card (Finset.inter_subset_right (s₁:=U) (s₂:=binarySeeds))
+    rw [binary_count] at count
+    have totalpos : 0 ≤ total V := Finset.prod_nonneg (fun p _ => by unfold factor; positivity)
+    have order : [3,3,3].length+(U∩binarySeeds).card≤14 := by simpa using (show 3+(U∩binarySeeds).card≤14 by omega)
+    have gainB : total U ≤ total V*loss (cap+1) 14 :=
+      tail.trans (mul_le_mul_of_nonneg_left (loss_mono ht order) totalpos)
+    have posloss : 0 ≤ loss (cap+1) 14 := by decide +kernel
+    have raw : ratio U ≤ ratio maximal*loss (cap+1) 14 := calc
+      ratio U = ((256:ℚ)/459)*total U := ratio_as_product prU
+      _ ≤ ((256:ℚ)/459)*(total V*loss (cap+1) 14) := mul_le_mul_of_nonneg_left gainB (by norm_num)
+      _ = ratio V*loss (cap+1) 14 := by rw [ratio_as_product prV]; ring
+      _ ≤ ratio maximal*loss (cap+1) 14 := mul_le_mul_of_nonneg_right capped posloss
+    exact raw.trans_lt (by decide +kernel)
+  · exact (lt_of_not_ge better).trans (lt_add_of_pos_right _ (by norm_num))
+
+end PrimeSeventeenMaximum
+#print axioms PrimeSeventeenMaximum.universal_error
+#print axioms PrimeSeventeenMaximum.truncation_bound
+#print axioms PrimeSeventeenMaximum.truncated_ledger
+#print axioms PrimeSeventeenMaximum.extended_admissible
+#print axioms PrimeSeventeenMaximum.extended_value

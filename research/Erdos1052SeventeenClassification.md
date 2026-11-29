@@ -66,13 +66,23 @@ To verify optimality, any support matching this value must first cross the expon
 
 The separate feasibility certificate supplies Lucas proofs for the added primes, verifies 39 distinct entries and checks the odd-part divisibility using the power 2⁸⁵⁸. The bound and its equality case hold for every finite support satisfying the hypotheses.
 
+## How much the prime cutoff changes the optimum
+
+Let M denote the exact 39-prime maximum above. Across all finite admissible supports with R < 1 and unrestricted prime sizes, the supremum is greater than M + 10⁻⁴² and at most M + 10⁻³⁷.
+
+For the lower bound, add the prime 348449143727040986435379870558302001692671 to the unique bounded maximizer. Its successor is (2⁶¹−1) times 2⁷⁷. The factor 2⁶¹−1 is still available. A Lucas certificate, a divisibility check using 2⁹³⁵, and an exact rational comparison show that the resulting 40-prime support remains below 1 and improves M by more than 10⁻⁴².
+
+For the upper bound, truncate any support to primes below H = 2¹²⁸+1. The truncated support satisfies the same odd-part divisibility. Each odd divisor of p+1 is smaller than p when p is an odd prime, so the discarded larger primes cannot supply any required factor of the retained support.
+
+Remove retained primes in increasing order. Adding p to the unused factors while consuming the odd part of p+1 can increase the number of unused factors only when p+1 is a pure power of two. The only Mersenne primes greater than 3 below H have exponents 3, 5, 7, 13, 17, 19, 31, 61, 89, 107 and 127. Starting with three copies of 3 therefore leaves at most 14 unused factors at the cutoff. The tail increases the ratio by a factor at most ((H+1)/(H−1))¹⁴ (H+1)/(H−3), giving the stated additive error by exact rational comparison. The generic truncation lemma accepts any cutoff and any finite set covering the permitted Mersenne primes below it. No assumption on further Mersenne primes is needed.
+
 ## Independent verification
 
-The classification and maximum source files together have 65 stages. They include the chain estimates, finite certificates, independent primality certificates, the 42 numeric forest modules, and the final comparison with the reviewed declaration. The source works with the project's pinned Lean 4.33.1 and Mathlib. To reproduce the modular check, use the formal-conjectures checkout prepared by the project's setup and build the two imported OMAReductions modules named at the top of the Lean file. The command below extracts the embedded sources, verifies their SHA-256 hashes, compiles them, and prints the final axiom audits.
+The classification and maximum source files together have 68 stages. They include the chain estimates, finite certificates, independent primality certificates, the 42 numeric forest modules, and the final comparison with the reviewed declaration. The source works with the project's pinned Lean 4.33.1 and Mathlib. To reproduce the modular check, use the formal-conjectures checkout prepared by the project's setup and build the two imported OMAReductions modules named at the top of the Lean file. The command below extracts the embedded sources, verifies their SHA-256 hashes, compiles them, and prints the final axiom audits.
 
     python3 research/verify_erdos1052_seventeen.py --checkout /path/to/formal-conjectures --output /tmp/seventeen-check --jobs 2
 
-The main theorem names are `SeventeenClass.complete_gap`, `SeventeenClass.unique_prefix`, `SeventeenClass.unique_minimum`, and `OMA.solution`. The last declaration is checked against the root-qualified reviewed target. The maximizer and exact value are checked by `PrimeSeventeenMaximum.unique_maximum` and `PrimeSeventeenMaximum.exact_value`. The audited results depend only on `propext`, `Classical.choice`, and `Quot.sound`.
+The main theorem names are `SeventeenClass.complete_gap`, `SeventeenClass.unique_prefix`, `SeventeenClass.unique_minimum`, and `OMA.solution`. The last declaration is checked against the root-qualified reviewed target. The maximizer and exact value are checked by `PrimeSeventeenMaximum.unique_maximum` and `PrimeSeventeenMaximum.exact_value`. The cutoff error and 40-prime example are checked by `PrimeSeventeenMaximum.universal_error` and `PrimeSeventeenMaximum.extended_value`. The audited results depend only on `propext`, `Classical.choice`, and `Quot.sound`.
 
 ## Credits
 
