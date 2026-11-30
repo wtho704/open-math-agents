@@ -4,7 +4,7 @@ import Mathlib.RingTheory.Polynomial.Basic
 
 /-!
 Comparison between a specified integral equation and the minimal model chosen
-in the definition of Mathlib's local Euler polynomial at an odd place.
+in the definition of Mathlib's local Euler polynomial in every residue characteristic.
 -/
 /- The finite-field coordinate equivalence in this section is adapted from
 https://github.com/facebookresearch/atlas-lean at 805f71dcbadd5ebf8f380f156391fc82ded8979a, MathlibExt/AlgebraicGeometry/EllipticCurve/VariableChangePoint.lean,
@@ -176,63 +176,78 @@ private theorem scale_lift {W V : WeierstrassCurve R} {C : VariableChange K}
     _ = _ := by rw [eq]
 
 
-/-- Over an odd-residue-characteristic DVR, the coordinate change between any
-two integral unit-discriminant models is itself defined over the DVR. -/
-theorem lift_change {W V : WeierstrassCurve R} {C : VariableChange K}
-    (h : C • W.baseChange K = V.baseChange K) (hw : IsUnit W.Δ) (hv : IsUnit V.Δ)
-    (h2 : IsUnit (2 : R)) : ∃ c : VariableChange R, c.map (algebraMap R K) = C := by
-  let φ := algebraMap R K
-  obtain ⟨v,hv'⟩ := scale_lift h hw hv
-  let k : R := ↑h2.unit⁻¹
-  have fk : φ k * (2 : K) = 1 := by
-    calc _ = φ (k * (↑h2.unit : R)) := by rw [map_mul,h2.unit_spec,map_ofNat]
-         _ = 1 := by change φ ((↑h2.unit⁻¹ : R) * ↑h2.unit) = 1; rw [Units.inv_mul,map_one]
-  have fk4 : (φ k)^2 * 4 = 1 := by
-    calc _ = (φ k * 2)^2 := by ring
-         _ = _ := by rw [fk, one_pow]
-  have b6 : (C.u : K)^6 * φ V.b₆ =
-      φ W.b₆ + 2*C.r*φ W.b₄ + C.r^2*φ W.b₂ + 4*C.r^3 := by
-    have h6 := congrArg WeierstrassCurve.b₆ h
-    change (C • W.map φ).b₆ = (V.map φ).b₆ at h6
-    rw [variableChange_b₆,map_b₆,map_b₄,map_b₂,map_b₆] at h6
-    rw [← h6, Units.val_inv_eq_inv_val, inv_pow, ← mul_assoc, mul_inv_cancel₀ (pow_ne_zero _ C.u.ne_zero), one_mul]
-  let P : Polynomial R := Polynomial.X^3 + Polynomial.C (k^2*W.b₂)*Polynomial.X^2 +
-    Polynomial.C (k^2*(2*W.b₄))*Polynomial.X + Polynomial.C (k^2*(W.b₆-(v:R)^6*V.b₆))
-  have root : _root_.IsIntegral R C.r := by
+/-- Over any integrally closed domain, an admissible change between integral
+equations is integral as soon as its scale is a unit of the domain. Combining
+the b₆ and b₈ transformations gives a monic quartic for r with no division.
+This includes residue characteristics two and three and singular equations. -/
+theorem lift_change_of_scale {A L : Type*} [CommRing A] [IsDomain A] [IsIntegrallyClosed A]
+    [Field L] [Algebra A L] [IsFractionRing A L] {W V : WeierstrassCurve A}
+    {C : VariableChange L} (h : C • W.baseChange L = V.baseChange L)
+    (v : Aˣ) (hv : algebraMap A L (v:A) = (C.u:L)) :
+    ∃ c : VariableChange A, c.map (algebraMap A L) = C := by
+  let φ := algebraMap A L
+  change C • W.map φ = V.map φ at h
+  have clear (n : ℕ) {x y : L} (e : (↑C.u⁻¹:L)^n*x=y) : (C.u:L)^n*y=x := by
+    rw [← e,Units.val_inv_eq_inv_val,inv_pow,← mul_assoc,mul_inv_cancel₀ (pow_ne_zero _ C.u.ne_zero),one_mul]
+  have b6 : (C.u:L)^6 * φ V.b₆ =
+      φ W.b₆+2*C.r*φ W.b₄+C.r^2*φ W.b₂+4*C.r^3 := by
+    apply clear
+    simpa only [variableChange_b₆,map_b₆,map_b₄,map_b₂] using congrArg WeierstrassCurve.b₆ h
+  have b8 : (C.u:L)^8 * φ V.b₈ =
+      φ W.b₈+3*C.r*φ W.b₆+3*C.r^2*φ W.b₄+C.r^3*φ W.b₂+3*C.r^4 := by
+    apply clear
+    simpa only [variableChange_b₈,map_b₈,map_b₆,map_b₄,map_b₂] using congrArg WeierstrassCurve.b₈ h
+  have ir : _root_.IsIntegral A C.r := by
+    let P : Polynomial A := Polynomial.X^4 + Polynomial.C (-W.b₄)*Polynomial.X^2 +
+      Polynomial.C (-(2*W.b₆+(v:A)^6*V.b₆))*Polynomial.X + Polynomial.C ((v:A)^8*V.b₈-W.b₈)
     refine ⟨P, ?_, ?_⟩
     · dsimp [P]
       monicity <;> norm_num
-    · simp only [P,Polynomial.eval₂_add,Polynomial.eval₂_mul,
-        Polynomial.eval₂_pow,Polynomial.eval₂_X,Polynomial.eval₂_C]
-      simp only [map_mul,map_pow,map_sub,map_ofNat]
-      change C.r^3 + (φ k)^2 * φ W.b₂ * C.r^2 + (φ k)^2*(2*φ W.b₄)*C.r +
-        (φ k)^2*(φ W.b₆-(φ (v:R))^6*φ V.b₆) = 0
-      rw [show φ (v:R) = (C.u:K) from hv']
-      linear_combination -(φ k)^2*b6-C.r^3*fk4
-  obtain ⟨r,hr⟩ := IsIntegrallyClosed.isIntegral_iff.mp root
+    · simp only [P,Polynomial.eval₂_add,Polynomial.eval₂_mul,Polynomial.eval₂_pow,
+        Polynomial.eval₂_X,Polynomial.eval₂_C]
+      simp only [map_neg,map_pow,map_add,map_sub,map_mul,map_ofNat]
+      change C.r^4 + (-φ W.b₄)*C.r^2 + (-(2*φ W.b₆+(φ (v:A))^6*φ V.b₆))*C.r +
+        ((φ (v:A))^8*φ V.b₈-φ W.b₈) = 0
+      rw [show φ (v:A) = (C.u:L) from hv]
+      linear_combination b8-C.r*b6
+  obtain ⟨r,hr⟩ := IsIntegrallyClosed.isIntegral_iff.mp ir
   change φ r = C.r at hr
-  have a1 : (C.u:K)*φ V.a₁ = φ W.a₁ + 2*C.s := by
-    change (C.u:K)*(V.baseChange K).a₁ = (W.baseChange K).a₁ + 2*C.s
-    rw [← h,variableChange_a₁,← mul_assoc,Units.mul_inv,one_mul]
-  have a3 : (C.u:K)^3*φ V.a₃ = φ W.a₃ + C.r*φ W.a₁ + 2*C.t := by
-    change (C.u:K)^3*(V.baseChange K).a₃ = (W.baseChange K).a₃+C.r*(W.baseChange K).a₁+2*C.t
-    rw [← h,variableChange_a₃,Units.val_inv_eq_inv_val,inv_pow,← mul_assoc,
-      mul_inv_cancel₀ (pow_ne_zero _ C.u.ne_zero),one_mul]
-  refine ⟨⟨v,r,k*((v:R)*V.a₁-W.a₁),k*((v:R)^3*V.a₃-W.a₃-r*W.a₁)⟩, ?_⟩
-  apply VariableChange.ext
-  · exact Units.ext hv'
-  · exact hr
-  · change φ (k*((v:R)*V.a₁-W.a₁)) = C.s
-    rw [map_mul,map_sub,map_mul,show φ (v:R) = (C.u:K) from hv',a1]
-    linear_combination C.s*fk
-  · change φ (k*((v:R)^3*V.a₃-W.a₃-r*W.a₁)) = C.t
-    rw [map_mul,map_sub,map_sub,map_mul,map_pow,map_mul,hr,show φ (v:R) = (C.u:K) from hv',a3]
-    linear_combination C.t*fk
+  have quad (x : L) (a b : A) (eq : x^2+φ a*x+φ b=0) : ∃ z, φ z=x := by
+    apply IsIntegrallyClosed.isIntegral_iff.mp
+    refine ⟨Polynomial.X^2+Polynomial.C a*Polynomial.X+Polynomial.C b, ?_, ?_⟩
+    · monicity <;> norm_num
+    · simpa only [Polynomial.eval₂_add,Polynomial.eval₂_mul,Polynomial.eval₂_pow,
+        Polynomial.eval₂_X,Polynomial.eval₂_C] using eq
+  have a2 : (C.u:L)^2*φ V.a₂ = φ W.a₂-C.s*φ W.a₁+3*C.r-C.s^2 := by
+    apply clear
+    exact congrArg WeierstrassCurve.a₂ h
+  have a6 : (C.u:L)^6*φ V.a₆ = φ W.a₆+C.r*φ W.a₄+C.r^2*φ W.a₂+C.r^3 -
+      C.t*φ W.a₃-C.t^2-C.r*C.t*φ W.a₁ := by
+    apply clear
+    exact congrArg WeierstrassCurve.a₆ h
+  obtain ⟨s,hs⟩ := quad C.s W.a₁ ((v:A)^2*V.a₂-W.a₂-3*r) (by
+    simp only [map_sub,map_mul,map_pow,map_ofNat,hr,show φ (v:A) = (C.u:L) from hv]
+    linear_combination a2)
+  obtain ⟨t,ht⟩ := quad C.t (W.a₃+r*W.a₁) ((v:A)^6*V.a₆-W.a₆-r*W.a₄-r^2*W.a₂-r^3) (by
+    simp only [map_add,map_sub,map_mul,map_pow,hr,show φ (v:A) = (C.u:L) from hv]
+    linear_combination a6)
+  exact ⟨⟨v,r,s,t⟩,VariableChange.ext (Units.ext hv) hr hs ht⟩
 
+/-- A change between two smooth integral models descends over the DVR. -/
+theorem lift_change_all {W V : WeierstrassCurve R} {C : VariableChange K}
+    (h : C • W.baseChange K = V.baseChange K) (hw : IsUnit W.Δ) (hv : IsUnit V.Δ) :
+    ∃ c : VariableChange R, c.map (algebraMap R K) = C := by
+  obtain ⟨v,hu⟩ := scale_lift h hw hv
+  exact lift_change_of_scale h v hu
+
+theorem lift_change {W V : WeierstrassCurve R} {C : VariableChange K}
+    (h : C • W.baseChange K = V.baseChange K) (hw : IsUnit W.Δ) (hv : IsUnit V.Δ)
+    (_h2 : IsUnit (2:R)) : ∃ c : VariableChange R, c.map (algebraMap R K) = C :=
+  lift_change_all h hw hv
 
 /-- The reduction used by the registered local factor is related by an
 admissible change of coordinates to the coefficientwise reduction of W. -/
-theorem chosen_reduction (W : WeierstrassCurve R) (hw : IsUnit W.Δ) (h2 : IsUnit (2 : R)) :
+theorem chosen_reduction_all (W : WeierstrassCurve R) (hw : IsUnit W.Δ) :
     ∃ c : VariableChange (IsLocalRing.ResidueField R),
       ((W.baseChange K).minimal R).reduction R = c • W.map (IsLocalRing.residue R) := by
   let E := W.baseChange K
@@ -245,7 +260,7 @@ theorem chosen_reduction (W : WeierstrassCurve R) (hw : IsUnit W.Δ) (h2 : IsUni
     rw [show algebraMap R K V.Δ = M.Δ from integralModel_Δ_eq R M]
     exact good.goodReduction
   have hv : IsUnit V.Δ := IsLocalRing.notMem_maximalIdeal.mp ((valuation_eq_one_iff_notMem _).mp val)
-  obtain ⟨c,hc⟩ := lift_change eq hw hv h2
+  obtain ⟨c,hc⟩ := lift_change_all eq hw hv
   have iv : c • W = V := by
     have eq' : (c • W).map (algebraMap R K) = V.map (algebraMap R K) := by
       rw [← map_variableChange, hc]
@@ -256,19 +271,32 @@ theorem chosen_reduction (W : WeierstrassCurve R) (hw : IsUnit W.Δ) (h2 : IsUni
                     | exact congrArg WeierstrassCurve.a₆ eq'
   exact ⟨c.map (IsLocalRing.residue R), by change V.map _ = _; rw [← iv, map_variableChange]⟩
 
-/-- Explicit local Euler polynomial at an odd place with a unit-discriminant model. -/
-theorem localPolynomial_of_unit (W : WeierstrassCurve R) (hw : IsUnit W.Δ) (h2 : IsUnit (2:R))
+theorem chosen_reduction (W : WeierstrassCurve R) (hw : IsUnit W.Δ) (_h2 : IsUnit (2:R)) :
+    ∃ c : VariableChange (IsLocalRing.ResidueField R),
+      ((W.baseChange K).minimal R).reduction R = c • W.map (IsLocalRing.residue R) :=
+  chosen_reduction_all W hw
+
+/-- The registered local polynomial from any smooth integral equation, in every residue characteristic. -/
+theorem localPolynomial_of_unit_all (W : WeierstrassCurve R) (hw : IsUnit W.Δ)
     [Finite (IsLocalRing.ResidueField R)] :
     (W.baseChange K).localPolynomial R =
       1 - Polynomial.C ((Nat.card (IsLocalRing.ResidueField R):ℤ) + 1 -
         Nat.card (W.map (IsLocalRing.residue R)).toAffine.Point) * Polynomial.X +
         Polynomial.C (Nat.card (IsLocalRing.ResidueField R):ℤ) * Polynomial.X^2 := by
   classical
-  obtain ⟨c,hc⟩ := chosen_reduction (K:=K) W hw h2
+  obtain ⟨c,hc⟩ := chosen_reduction_all (K:=K) W hw
   have hred : (W.map (IsLocalRing.residue R)).IsElliptic := by
     rw [WeierstrassCurve.isElliptic_iff, map_Δ]
     exact hw.map _
   unfold WeierstrassCurve.localPolynomial
   rw [if_pos (chosen_good (K:=K) W hw), hc, ModelChange.natCard_point_eq]
+
+theorem localPolynomial_of_unit (W : WeierstrassCurve R) (hw : IsUnit W.Δ) (_h2 : IsUnit (2:R))
+    [Finite (IsLocalRing.ResidueField R)] :
+    (W.baseChange K).localPolynomial R =
+      1 - Polynomial.C ((Nat.card (IsLocalRing.ResidueField R):ℤ) + 1 -
+        Nat.card (W.map (IsLocalRing.residue R)).toAffine.Point) * Polynomial.X +
+        Polynomial.C (Nat.card (IsLocalRing.ResidueField R):ℤ) * Polynomial.X^2 :=
+  localPolynomial_of_unit_all W hw
 
 end BSDGoodModels
