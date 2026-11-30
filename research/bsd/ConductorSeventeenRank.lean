@@ -32,9 +32,17 @@ private theorem rank_change (c : VariableChange F) {W V : WeierstrassCurve F} [W
   subst V
   exact (Affine.Point.equivVariableChange W c).symm.toIntLinearEquiv.rank_eq
 
-/-- Pairwise equality of Mordell–Weil ranks over every characteristic-zero field. -/
-theorem point_rank_eq (F : Type*) [Field F] [CharZero F] [DecidableEq F] (i j : Label) :
-    Module.rank ℤ (curve F i).toAffine.Point = Module.rank ℤ (curve F j).toAffine.Point := by
+/-- The conductor-17 diagram has one hub. Each other label is reached by
+one degree-two quotient and coordinate changes. A property admitting these
+transports can therefore be checked on the hub. -/
+theorem from_hub (F : Type*) [Field F] [CharZero F]
+    (C R : WeierstrassCurve F → WeierstrassCurve F → Prop)
+    (chg : ∀ (A : Params F) (c : VariableChange F) {V}, c • A.curve = V → C A.curve V)
+    (arr : ∀ {A B : Params F}, Arrow A B → R A.curve B.curve)
+    (pad : ∀ {U V}, C U V → R U V)
+    (before : ∀ {U V W}, C U V → R V W → R U W)
+    (after : ∀ {U V W}, R U V → C V W → R U W) :
+    ∃ A : Params F, ∀ i : Label, R A.curve (curve F i) := by
   let A : Params F := ⟨-15,-16,by norm_num,by norm_num⟩
   let B : Params F := ⟨30,289,by norm_num,by norm_num⟩
   let C : Params F := ⟨33,272,by norm_num,by norm_num⟩
@@ -44,18 +52,23 @@ theorem point_rank_eq (F : Type*) [Field F] [CharZero F] [DecidableEq F] (i j : 
   let f : Arrow A B := ⟨1,one_ne_zero,by norm_num [A,B],by norm_num [A,B]⟩
   let g : Arrow C D := ⟨1,one_ne_zero,by norm_num [C,D],by norm_num [C,D]⟩
   let h : Arrow G H := ⟨1,one_ne_zero,by norm_num [G,H],by norm_num [G,H]⟩
-  let : A.curve.IsElliptic := model_elliptic (by simp) A.hb A.hd
-  let : B.curve.IsElliptic := model_elliptic (by simp) B.hb B.hd
-  let : D.curve.IsElliptic := model_elliptic (by simp) D.hb D.hd
-  let : H.curve.IsElliptic := model_elliptic (by simp) H.hb H.hd
   obtain ⟨c2,c1,c3,c4,s3,s4⟩ :=
     charts (Units.mk0 (2:F) (by norm_num)) (Units.mk0 (4:F) (by norm_num)) rfl rfl
-  have common (k : Label) : Module.rank ℤ (Pt A) = Module.rank ℤ (curve F k).toAffine.Point := by
-    cases k with
-    | a1 => exact f.rank_eq.trans (rank_change (W:=B.curve) _ c1)
-    | a2 => exact rank_change (W:=A.curve) _ c2
-    | a3 => exact (rank_change (W:=A.curve) _ s3).trans (g.rank_eq.trans (rank_change (W:=D.curve) _ c3))
-    | a4 => exact (rank_change (W:=A.curve) _ s4).trans (h.rank_eq.trans (rank_change (W:=H.curve) _ c4))
+  refine ⟨A,?_⟩
+  intro i
+  cases i with
+  | a1 => exact after (arr f) (chg B _ c1)
+  | a2 => exact pad (chg A _ c2)
+  | a3 => exact before (chg A _ s3) (after (arr g) (chg D _ c3))
+  | a4 => exact before (chg A _ s4) (after (arr h) (chg H _ c4))
+
+/-- Pairwise equality of Mordell–Weil ranks over every characteristic-zero field. -/
+theorem point_rank_eq (F : Type*) [Field F] [CharZero F] [DecidableEq F] (i j : Label) :
+    Module.rank ℤ (curve F i).toAffine.Point = Module.rank ℤ (curve F j).toAffine.Point := by
+  let R (W V : WeierstrassCurve F) := Module.rank ℤ W.toAffine.Point = Module.rank ℤ V.toAffine.Point
+  obtain ⟨_,common⟩ := from_hub F R R (fun A c V h => by
+    let : A.curve.IsElliptic := model_elliptic (by simp) A.hb A.hd
+    exact rank_change c h) (fun f => f.rank_eq) (fun h => h) (fun h k => h.trans k) (fun h k => h.trans k)
   exact (common i).symm.trans (common j)
 
 theorem point_finrank_eq (F : Type*) [Field F] [CharZero F] [DecidableEq F] (i j : Label) :
@@ -82,4 +95,5 @@ theorem weak_iff (i j : Label) :
   rw [complete_LSeries K i j,point_finrank_eq K i j]
 
 end BSDSeventeen.Class
+
 
