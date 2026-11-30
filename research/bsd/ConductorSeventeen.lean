@@ -42,26 +42,31 @@ private noncomputable def raw {F : Type*} [Field F] (W : WeierstrassCurve F) :=
 private theorem raw_smul {F : Type*} [Field F] (c : VariableChange F) (W : WeierstrassCurve F) :
     raw (c • W) = raw W := Nat.card_congr (ModelChange.affineEquationEquiv c W)
 
+def chart {F : Type*} [Field F] (k : Fˣ) (r s t : F) : VariableChange F := ⟨k,r,s,t⟩
+
+/-- The six coordinate identities relating the Cremona equations to their degree-two models. -/
+theorem charts {F : Type*} [Field F] (u v : Fˣ) (hu : (u:F)=2) (hv : (v:F)=4) :
+      chart u 4 1 4 • model (-15) (-16) = curve F .a2 ∧
+      chart u (-11) 1 4 • model 30 289 = curve F .a1 ∧
+      chart u 21 1 4 • model (-66) 1 = curve F .a3 ∧
+      chart v (-16) 2 32 • model 36 256 = curve F .a4 ∧
+      chart (F:=F) 1 16 0 0 • model (F:=F) (-15) (-16) = model (F:=F) 33 272 ∧
+      chart (F:=F) 1 (-1) 0 0 • model (F:=F) (-15) (-16) = model (F:=F) (-18) 17 := by
+    have h2 : (2:F) ≠ 0 := hu ▸ u.ne_zero
+    have h4 : (4:F) ≠ 0 := hv ▸ v.ne_zero
+    refine ⟨?_,?_,?_,?_,?_,?_⟩ <;> ext <;>
+      simp only [variableChange_a₁,variableChange_a₂,variableChange_a₃,variableChange_a₄,
+        variableChange_a₆,chart,model,curve,equation,WeierstrassCurve.map,Int.coe_castRingHom,
+        Int.cast_neg,Int.cast_ofNat,Units.val_inv_eq_inv_val,hu,hv,Units.val_one] <;>
+      (try field_simp) <;> ring
+
 private theorem raw_odd {F : Type*} [Field F] [Fintype F] [DecidableEq F]
     (hc : ringChar F ≠ 2) (i : Label) : raw (curve F .a2) = raw (curve F i) := by
   have h2 := Ring.two_ne_zero hc
   have h4 : (4:F) ≠ 0 := by convert! pow_ne_zero 2 h2 using 1; norm_num
   let u := Units.mk0 (2:F) h2
   let v := Units.mk0 (4:F) h4
-  let c (k : Fˣ) (r s t : F) : VariableChange F := ⟨k,r,s,t⟩
-  have charts :
-      c u 4 1 4 • model (-15) (-16) = curve F .a2 ∧
-      c u (-11) 1 4 • model 30 289 = curve F .a1 ∧
-      c u 21 1 4 • model (-66) 1 = curve F .a3 ∧
-      c v (-16) 2 32 • model 36 256 = curve F .a4 ∧
-      c 1 16 0 0 • model (F:=F) (-15) (-16) = model (F:=F) 33 272 ∧
-      c 1 (-1) 0 0 • model (F:=F) (-15) (-16) = model (F:=F) (-18) 17 := by
-    refine ⟨?_,?_,?_,?_,?_,?_⟩ <;> ext <;>
-      simp only [variableChange_a₁,variableChange_a₂,variableChange_a₃,variableChange_a₄,
-        variableChange_a₆,c,u,v,model,curve,equation,WeierstrassCurve.map,Int.coe_castRingHom,
-        Int.cast_neg,Int.cast_ofNat,Units.val_inv_eq_inv_val,Units.val_mk0,Units.val_one] <;>
-      (try field_simp) <;> ring
-  obtain ⟨c2,c1,c3,c4,s3,s4⟩ := charts
+  obtain ⟨c2,c1,c3,c4,s3,s4⟩ := charts u v rfl rfl
   have pair (a b : F) : raw (model a b) = raw (model (-2*a) (a^2-4*b)) :=
     affine_equation_count_eq hc a b
   cases i with
@@ -71,11 +76,11 @@ private theorem raw_odd {F : Type*} [Field F] [Fintype F] [DecidableEq F]
     convert! pair (-15:F) (-16) using 2
     norm_num [model]
   | a3 =>
-    rw [← c2,← c3,raw_smul,raw_smul,← raw_smul (c 1 16 0 0) (model (-15) (-16)),s3]
+    rw [← c2,← c3,raw_smul,raw_smul,← raw_smul (chart (F:=F) 1 16 0 0) (model (-15) (-16)),s3]
     convert! pair (33:F) 272 using 2
     norm_num [model]
   | a4 =>
-    rw [← c2,← c4,raw_smul,raw_smul,← raw_smul (c 1 (-1) 0 0) (model (-15) (-16)),s4]
+    rw [← c2,← c4,raw_smul,raw_smul,← raw_smul (chart (F:=F) 1 (-1) 0 0) (model (-15) (-16)),s4]
     convert! pair (-18:F) 17 using 2
     norm_num [model]
 
@@ -204,3 +209,4 @@ theorem continuation_agreement_iff (K : Type*) [Field K] [NumberField K] (i j : 
   rw [complete_LSeries K i j]
 
 end BSDSeventeen.Class
+
