@@ -37,21 +37,66 @@ def MordellWeilInput : Prop :=
 def ShaInput : Prop :=
   ∀ (E : WeierstrassCurve.Affine ℚ) [E.IsElliptic], Finite {x : E.tateShafarevich // 2 • x = 0}
 
+private abbrev Points (i : Class.Label) := (Class.curve ℚ i).toAffine.Point
+private noncomputable abbrev Sha (i : Class.Label) := (Class.curve ℚ i).toAffine.tateShafarevich
+
+private theorem first_finite (mw : MordellWeilInput) (sha : ShaInput) (i : Class.Label) :
+    Finite (BSDDescentTransport.Quot (Points i) 2) ∧ Finite (Tors (Sha i) 2) := by
+  let : (Class.curve ℚ i).IsElliptic := elliptic ℚ i
+  let : Module.Finite ℤ (Points i) := mw _
+  exact ⟨finite_doubles _,sha _⟩
+
 /-- Applying the two accepted global theorems removes every finiteness
 hypothesis from the conductor-17 fixed-witness equivalence. -/
 theorem rational_from_project (mw : MordellWeilInput) (sha : ShaInput) (i j : Class.Label)
     (L : ℂ → ℂ) (a : ℕ) :
     BSDEllipticTransport.curveWitness (Class.curve ℚ i) L a ↔
       BSDEllipticTransport.curveWitness (Class.curve ℚ j) L a := by
-  let : (Class.curve ℚ i).IsElliptic := elliptic ℚ i
-  let : (Class.curve ℚ j).IsElliptic := elliptic ℚ j
-  let : Module.Finite ℤ (Class.curve ℚ i).toAffine.Point := mw _
-  let : Module.Finite ℤ (Class.curve ℚ j).toAffine.Point := mw _
-  let : Finite (BSDDescentTransport.Quot (Class.curve ℚ i).toAffine.Point 2) := finite_doubles _
-  let : Finite (BSDDescentTransport.Quot (Class.curve ℚ j).toAffine.Point 2) := finite_doubles _
-  let : Finite (Tors (Class.curve ℚ i).toAffine.tateShafarevich 2) := sha _
-  let : Finite (Tors (Class.curve ℚ j).toAffine.tateShafarevich 2) := sha _
+  obtain ⟨_,_⟩ := first_finite mw sha i
+  obtain ⟨_,_⟩ := first_finite mw sha j
   exact rational_descent_iff i j L a
 
+/-- The exact project descent count at the dyadic level n. -/
+noncomputable def dyadic (i : Class.Label) (n : ℕ) := count (Points i) (Sha i) 2 n
+
+/-- Each dyadic count divides the other curve's count times its own level-two
+count. The factor is independent of n, including before stabilization. -/
+theorem dyadic_divisibility (mw : MordellWeilInput) (sha : ShaInput) (i j : Class.Label) (n : ℕ) :
+    dyadic i n ∣ dyadic j n * dyadic i 2 := by
+  obtain ⟨_,_⟩ := first_finite mw sha i
+  have := BSDDescentSlope.quotient_finite (Points i) 2 n
+  let X := (class_pair (K:=ℚ) i j).some
+  exact count_dvd (u:=1) (k:=2) (p:=2)
+    (BSDRationalDescent.pointDual 4 X.f X.g X.comp X.symm.comp) (class_sha i j) (by decide) n
+
+/-- All four actual dyadic descents eventually multiply by the same power
+of two from one level to the next, with a common threshold. This statement
+about their arithmetic groups is independent of analytic continuation and BSD. -/
+theorem dyadic_growth (mw : MordellWeilInput) (sha : ShaInput) :
+    ∃ a N : ℕ, ∀ (i : Class.Label) (n : ℕ), N ≤ n →
+      dyadic i n ≠ 0 ∧ dyadic i (n+1) = 2^a*dyadic i n := by
+  let a := BSDDescentSlope.exponent (Sha .a2) 2 (Points .a2)
+  have grow (k : Class.Label) : Grows 2 a (dyadic k) := by
+    obtain ⟨_,_⟩ := first_finite mw sha .a2
+    obtain ⟨_,_⟩ := first_finite mw sha k
+    let X := (class_pair (K:=ℚ) .a2 k).some
+    have same := BSDDescentSlope.exponent_eq_of_duals (u:=1) (k:=2) Nat.prime_two (by decide)
+      (BSDRationalDescent.pointDual 4 X.f X.g X.comp X.symm.comp) (class_sha (K:=ℚ) .a2 k)
+    change Grows 2 (BSDDescentSlope.exponent (Sha .a2) 2 (Points .a2)) _
+    rw [same]
+    exact BSDDescentSlope.count_growth (Sha k) 2 (Points k) Nat.prime_two
+  obtain ⟨a1,h1⟩ := grow .a1
+  obtain ⟨a2,h2⟩ := grow .a2
+  obtain ⟨a3,h3⟩ := grow .a3
+  obtain ⟨a4,h4⟩ := grow .a4
+  refine ⟨a,max (max a1 a2) (max a3 a4),?_⟩
+  intro i n hn
+  cases i with
+  | a1 => exact h1 n (by omega)
+  | a2 => exact h2 n (by omega)
+  | a3 => exact h3 n (by omega)
+  | a4 => exact h4 n (by omega)
+
 end BSDSeventeen.Descent
+
 
