@@ -209,4 +209,3 @@ theorem continuation_agreement_iff (K : Type*) [Field K] [NumberField K] (i j : 
   rw [complete_LSeries K i j]
 
 end BSDSeventeen.Class
-

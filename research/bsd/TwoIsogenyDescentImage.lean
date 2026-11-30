@@ -107,4 +107,3 @@ theorem surjective [IsAlgClosed F] : Function.Surjective f.hom := by
     exact (f.nonzero_image e hx).mpr (IsAlgClosed.exists_pow_nat_eq x zero_lt_two)
 
 end BSDTwoIsogeny.Maps.Arrow
-

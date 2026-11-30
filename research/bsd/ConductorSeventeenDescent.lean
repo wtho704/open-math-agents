@@ -160,4 +160,3 @@ theorem rational_descent_iff (i j : Class.Label)
 
 end
 end BSDSeventeen.Descent
-

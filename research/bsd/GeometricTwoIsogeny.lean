@@ -140,4 +140,3 @@ theorem geometric_dual (f : Arrow A B) :
 
 end
 end BSDGeometricIsogeny
-

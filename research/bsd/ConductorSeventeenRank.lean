@@ -95,5 +95,3 @@ theorem weak_iff (i j : Label) :
   rw [complete_LSeries K i j,point_finrank_eq K i j]
 
 end BSDSeventeen.Class
-
-

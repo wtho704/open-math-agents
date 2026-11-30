@@ -98,5 +98,3 @@ theorem dyadic_growth (mw : MordellWeilInput) (sha : ShaInput) :
   | a4 => exact h4 n (by omega)
 
 end BSDSeventeen.Descent
-
-

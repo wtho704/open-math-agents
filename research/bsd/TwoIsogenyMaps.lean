@@ -358,4 +358,3 @@ theorem double_mem_range (Q : Pt B) : 2 • Q ∈ f.hom.range := by
 
 end Arrow
 end BSDTwoIsogeny.Maps
-
