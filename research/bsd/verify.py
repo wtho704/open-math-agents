@@ -31,6 +31,20 @@ MODULES = {
     "EulerFactors": ("BSDEulerFactors", (
         "UnitFactor.one", "UnitFactor.mul", "UnitFactor.inv", "UnitFactor.prod", "localEulerUnit",
         "weak_iff_of_factor", "h3_iff_of_factor")),
+    "TwoIsogenyTrace": ("BSDTwoIsogeny", (
+        "character_trace", "affine_equation_count", "affine_equation_count_eq", "point_count_eq")),
+    "GoodModels": ("BSDGoodModels", (
+        "chosen_good", "lift_change_of_scale", "lift_change_all", "chosen_reduction_all",
+        "localPolynomial_of_unit_all")),
+    "TwoIsogenyEuler": ("BSDTwoIsogeny", ("localPolynomial_eq", "localEulerFactor_eq")),
+    "TwoIsogenyGlobal": ("BSDTwoIsogeny", (
+        "placeFactor_eq", "placePolynomial_mul", "incomplete_eq", "two_isogeny_incomplete_eq")),
+    "SplitModels": ("BSDGoodModels", ("chosen_model_of_unit_c4", "split_localPolynomial")),
+    "SeventeenLFunction": ("BSDSeventeen", (
+        "char_two_models", "good_point_count", "every_localPolynomial", "complete_LFunction", "complete_LSeries")),
+    "ConductorSeventeen": ("BSDSeventeen.Class", (
+        "certificates", "point_counts", "local_eq", "complete_LFunction", "complete_LSeries",
+        "match_coefficients_iff", "continuation_agreement_iff")),
 }
 ALLOWED = {"propext", "Classical.choice", "Quot.sound"}
 
@@ -66,6 +80,7 @@ def main():
                            cwd=project, env=env, check=True)
             audits.extend(namespace + "." + name for name in names)
         target = f"""import research.bsd.EulerFactors
+import research.bsd.ConductorSeventeen
 namespace HasseWeil
 variable {{K : Type*}} [Field K] [NumberField K]
 {meromorphic}
