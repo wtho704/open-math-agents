@@ -38,7 +38,9 @@ included in this product, a linear bound for the binary valuation of
 each odd component permits prime bases outside the seed. The remaining
 product may grow at any fixed exponential rate strictly below the lower
 bound on repeated prime bases, when primes below that bound have bounded
-multiplicity.
+multiplicity. A bound on the sum of positive excess binary valuations
+also permits selected primes with individual binary valuations above
+the linear bound.
 -/
 
 namespace Erdos1052SeedOrder
@@ -1453,13 +1455,27 @@ private theorem twoPowerDvdComponentMultiple {n p : ℕ} (hp : p ∈ n.primeFact
   rw [Nat.factorization_mul hExp.ne' hPos.ne', Finsupp.add_apply, Nat.add_comm]
   simpa only [component, Nat.add_comm 1] using hv
 
-private theorem exponentBoundWithLargePrimePowerGrowth (d X s R D K L J H : ℕ)
+/-- The total of the positive parts of the excess binary valuations of
+the selected odd prime-power components over J times their exponents. -/
+def twoValuationExcess (n J : ℕ) (Q : Finset ℕ) : ℕ :=
+  ∑ q ∈ Q, ((component n q).factorization 2 - J * n.factorization q)
+
+private theorem twoValuationExcessMonotone (n J : ℕ) {Q₁ Q₂ : Finset ℕ} (h : Q₁ ⊆ Q₂) :
+    twoValuationExcess n J Q₁ ≤ twoValuationExcess n J Q₂ :=
+  Finset.sum_le_sum_of_subset h
+
+private theorem twoValuationExcessEqZero {n J : ℕ} {Q : Finset ℕ}
+    (h : ∀ q ∈ Q, (component n q).factorization 2 ≤ J * n.factorization q) :
+    twoValuationExcess n J Q = 0 :=
+  Finset.sum_eq_zero (fun q hq => Nat.sub_eq_zero_of_le (h q hq))
+
+private theorem exponentBoundWithLargePrimePowerGrowth (d X s R D K L J H H₂ : ℕ)
     (hd : 0 < d) (hX : 0 < X) (hs : 1 < s) (hbase : X ^ s < (R ^ d) ^ (s - 1)) :
     ∃ A : ℕ, ∀ {n t b : ℕ} {Q : Finset ℕ}, Erdos1052.IsUnitaryPerfect n →
       padicValNat 2 n = 2 ^ t * b → 0 < t → 0 < b →
       Q ⊆ otherOddPrimes n (2 ^ t * b) →
-      (∀ q ∈ Q, 2 ^ ((d + (X.log2 + 1)) * s * (J + 1)) ≤ q ∧
-        (component n q).factorization 2 ≤ J * n.factorization q) →
+      (∀ q ∈ Q, 2 ^ ((d + (X.log2 + 1)) * (2 * s) * (J + 1)) ≤ q) →
+      2 * s * twoValuationExcess n J Q ≤ 2 ^ t * b + 1 + H₂ →
       (remainingPrimePowerProduct n (2 ^ t * b) Q) ^ d ≤ H * X ^ (2 ^ t * b + 1) →
       (∀ p ∈ n.primeFactors.erase 2, p < R → n.factorization p ≤ D) →
       ((otherOddPrimes n (2 ^ t * b)) \ Q).card ≤ K →
@@ -1472,7 +1488,8 @@ private theorem exponentBoundWithLargePrimePowerGrowth (d X s R D K L J H : ℕ)
   let v := s - 1
   let C₁ := H * (R ^ (D * K) * G ^ K) ^ d
   let C₂ := (B ^ 2) ^ K
-  let C := C₁ ^ v * C₂ ^ (z * s) * X ^ H
+  let Htotal := H + H₂
+  let C := C₁ ^ v * C₂ ^ (z * s) * X ^ Htotal
   have hv : 0 < v := Nat.sub_pos_of_lt hs
   have hXTwo : X ≤ 2 ^ z := ((Nat.log2_lt hX.ne').mp (Nat.lt_succ_self _)).le
   have hc : 0 < c := Nat.add_pos_left hd _
@@ -1484,8 +1501,8 @@ private theorem exponentBoundWithLargePrimePowerGrowth (d X s R D K L J H : ℕ)
     omega
   obtain ⟨W, hGrowth⟩ :=
     exponentialOutgrowsPolynomial (pow_pos hX s) hbase C (K * d * v + K * (z * s))
-  refine ⟨(C₂ * (W + 1) ^ K) ^ s * 2 ^ (s * W + H), ?_⟩
-  intro n t b Q h ha ht hb hQ hlarge hRemaining hLow hK hsmall
+  refine ⟨(C₂ * (W + 1) ^ K) ^ s * 2 ^ (s * W + Htotal), ?_⟩
+  intro n t b Q h ha ht hb hQ hlarge hExtra hRemaining hLow hK hsmall
   let a := 2 ^ t * b
   let U := n.primeFactors.erase 2
   let S := simpleSeed n a
@@ -1496,6 +1513,8 @@ private theorem exponentBoundWithLargePrimePowerGrowth (d X s R D K L J H : ℕ)
   let N := ∑ q ∈ Q, n.factorization q
   let V := ∑ p ∈ P, (component n p).factorization 2
   let VQ := ∑ q ∈ Q, (component n q).factorization 2
+  let E := twoValuationExcess n J Q
+  let qBudget := (J + 1) * N + E
   have ha0 : 0 < a := Nat.mul_pos (Nat.two_pow_pos _) hb
   have hB : 0 < B := by dsimp [B]; omega
   have hSsub : S ⊆ U := Finset.filter_subset _ _
@@ -1592,15 +1611,15 @@ private theorem exponentBoundWithLargePrimePowerGrowth (d X s R D K L J H : ℕ)
     _ = (B ^ 2 * (M + 1)) ^ P.card := by simp
     _ ≤ (B ^ 2 * (M + 1)) ^ K := Nat.pow_le_pow_right (by positivity) hK
     _ = _ := mul_pow _ _ _
-  have hQBudget : s * ((J + 1) * N) ≤ a + 1 + H := by
+  have hPrimeExponents : (2 * s) * ((J + 1) * N) ≤ a + 1 + H := by
     have hSeedGrowth : 2 ^ d * X ≤ 2 ^ c := by
       rw [show c = d + z from rfl, pow_add]
       exact Nat.mul_le_mul_left _ hXTwo
-    have hPow : (2 ^ (c * s * (J + 1))) ^ N ≤ 2 ^ (c * (a + 1 + H)) := calc
-      _ = ∏ q ∈ Q, (2 ^ (c * s * (J + 1))) ^ n.factorization q :=
+    have hPow : (2 ^ (c * (2 * s) * (J + 1))) ^ N ≤ 2 ^ (c * (a + 1 + H)) := calc
+      _ = ∏ q ∈ Q, (2 ^ (c * (2 * s) * (J + 1))) ^ n.factorization q :=
         (Finset.prod_pow_eq_pow_sum _ _ _).symm
       _ ≤ ∏ q ∈ Q, q ^ n.factorization q :=
-        Finset.prod_le_prod' (fun q hq => Nat.pow_le_pow_left (hlarge q hq).1 _)
+        Finset.prod_le_prod' (fun q hq => Nat.pow_le_pow_left (hlarge q hq) _)
       _ ≤ (∏ q ∈ Q, q ^ n.factorization q) ^ d := Nat.le_self_pow hd.ne' _
       _ ≤ ((2 ^ a + 1) * remaining) ^ d := Nat.pow_le_pow_left
         (Nat.le_of_dvd (Nat.mul_pos (by positivity) (remainingPrimePowerProductPos hQsub))
@@ -1619,14 +1638,26 @@ private theorem exponentBoundWithLargePrimePowerGrowth (d X s R D K L J H : ℕ)
         have hH : H ≤ c * H := Nat.le_mul_of_pos_left _ hc
         rw [Nat.mul_add c (a + 1) H, Nat.add_comm H]
         exact Nat.add_le_add_left hH _
-    rw [← pow_mul, show c * s * (J + 1) * N = c * (s * ((J + 1) * N)) by ring] at hPow
+    rw [← pow_mul,
+      show c * (2 * s) * (J + 1) * N = c * ((2 * s) * ((J + 1) * N)) by ring] at hPow
     exact Nat.le_of_mul_le_mul_left ((pow_le_pow_iff_right₀ (by decide : 1 < (2:ℕ))).mp hPow) hc
+  have hQBudget : s * qBudget ≤ a + 1 + Htotal := by
+    have hBase : 2 * (s * ((J + 1) * N)) ≤ a + 1 + H := by
+      simpa only [Nat.mul_assoc] using hPrimeExponents
+    have hExcess : 2 * (s * E) ≤ a + 1 + H₂ := by
+      simpa only [Nat.mul_assoc] using hExtra
+    dsimp only [qBudget, Htotal]
+    rw [Nat.mul_add]
+    omega
   have hSimpleCount : S.card ≤ M + N := (simpleSeedCountLe h ha ht hb).trans_eq
     (Finset.sum_sdiff hQ).symm
-  have hQTwo : VQ ≤ J * N := by
-    change (∑ q ∈ Q, (component n q).factorization 2) ≤ J * ∑ q ∈ Q, n.factorization q
-    rw [Finset.mul_sum]
-    exact Finset.sum_le_sum (fun q hq => (hlarge q hq).2)
+  have hQTwo : VQ ≤ J * N + E := by
+    change (∑ q ∈ Q, (component n q).factorization 2) ≤
+      J * (∑ q ∈ Q, n.factorization q) +
+        ∑ q ∈ Q, ((component n q).factorization 2 - J * n.factorization q)
+    rw [Finset.mul_sum, ← Finset.sum_add_distrib]
+    exact Finset.sum_le_sum (fun q _ => by omega)
+
   have hSTwo : ∑ p ∈ S, (component n p).factorization 2 = S.card := by
     calc
       _ = ∑ _p ∈ S, (1:ℕ) := Finset.sum_congr rfl (fun p hp => (simpleComponent h ha ht hb hp).1)
@@ -1637,29 +1668,30 @@ private theorem exponentBoundWithLargePrimePowerGrowth (d X s R D K L J H : ℕ)
   change (∑ p ∈ T, (component n p).factorization 2) + S.card = a + 1 at hBalance
   rw [← Finset.sum_sdiff hQ] at hBalance
   change V + VQ + S.card = a + 1 at hBalance
-  have hRest : VQ + S.card ≤ M + (J + 1) * N := by
+  have hRest : VQ + S.card ≤ M + qBudget := by
+    dsimp only [qBudget]
     rw [Nat.add_mul, one_mul]
     omega
   have hExpRaised (Z w : ℕ) (hZ : 0 < Z) (hZTwo : Z ≤ 2 ^ w) :
-      Z ^ (v * (a + 1)) ≤ ((C₂ * (M + 1) ^ K) ^ w) ^ s * Z ^ (s * M + H) := by
+      Z ^ (v * (a + 1)) ≤ ((C₂ * (M + 1) ^ K) ^ w) ^ s * Z ^ (s * M + Htotal) := by
     have hSmall : Z ^ V ≤ (C₂ * (M + 1) ^ K) ^ w := calc
       _ ≤ (2 ^ w) ^ V := Nat.pow_le_pow_left hZTwo _
       _ = (2 ^ V) ^ w := pow_right_comm _ _ _
       _ ≤ _ := Nat.pow_le_pow_left hTwoSmall _
-    have hExp : Z ^ (a + 1) ≤ (C₂ * (M + 1) ^ K) ^ w * Z ^ (M + (J + 1) * N) := calc
+    have hExp : Z ^ (a + 1) ≤ (C₂ * (M + 1) ^ K) ^ w * Z ^ (M + qBudget) := calc
       _ = Z ^ V * Z ^ (VQ + S.card) := by rw [← hBalance, Nat.add_assoc, pow_add]
       _ ≤ _ := Nat.mul_le_mul hSmall (Nat.pow_le_pow_right hZ hRest)
     have hRaised : (Z ^ (a + 1)) ^ s ≤ ((C₂ * (M + 1) ^ K) ^ w) ^ s *
-        Z ^ (s * M + H) * Z ^ (a + 1) := calc
-      _ ≤ ((C₂ * (M + 1) ^ K) ^ w * Z ^ (M + (J + 1) * N)) ^ s :=
+        Z ^ (s * M + Htotal) * Z ^ (a + 1) := calc
+      _ ≤ ((C₂ * (M + 1) ^ K) ^ w * Z ^ (M + qBudget)) ^ s :=
         Nat.pow_le_pow_left hExp _
-      _ = ((C₂ * (M + 1) ^ K) ^ w) ^ s * Z ^ (s * M + s * ((J + 1) * N)) := by
+      _ = ((C₂ * (M + 1) ^ K) ^ w) ^ s * Z ^ (s * M + s * qBudget) := by
         rw [mul_pow, ← pow_mul Z,
-          show (M + (J + 1) * N) * s = s * M + s * ((J + 1) * N) by ring]
-      _ ≤ ((C₂ * (M + 1) ^ K) ^ w) ^ s * Z ^ (s * M + H + (a + 1)) := by
+          show (M + qBudget) * s = s * M + s * qBudget by ring]
+      _ ≤ ((C₂ * (M + 1) ^ K) ^ w) ^ s * Z ^ (s * M + Htotal + (a + 1)) := by
         apply Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hZ ?_)
         omega
-      _ = _ := by rw [pow_add Z (s * M + H), Nat.mul_assoc]
+      _ = _ := by rw [pow_add Z (s * M + Htotal), Nat.mul_assoc]
     have hvS : v + 1 = s := Nat.sub_add_cancel (by omega)
     have hExpEq : (a + 1) * s = v * (a + 1) + (a + 1) := calc
       _ = (v + 1) * (a + 1) := by rw [hvS, Nat.mul_comm]
@@ -1672,23 +1704,94 @@ private theorem exponentBoundWithLargePrimePowerGrowth (d X s R D K L J H : ℕ)
     _ = (C₁ * (M + 1) ^ (K * d)) ^ v * X ^ (v * (a + 1)) := by
       rw [mul_pow, ← pow_mul X, Nat.mul_comm (a + 1) v]
     _ ≤ (C₁ * (M + 1) ^ (K * d)) ^ v *
-        (((C₂ * (M + 1) ^ K) ^ z) ^ s * X ^ (s * M + H)) :=
+        (((C₂ * (M + 1) ^ K) ^ z) ^ s * X ^ (s * M + Htotal)) :=
       Nat.mul_le_mul_left _ (hExpRaised X z hX hXTwo)
     _ = _ := by
       dsimp only [C]
       rw [← pow_mul (C₂ * (M + 1) ^ K) z s, mul_pow C₂, mul_pow C₁,
         ← pow_mul (M + 1) (K * d) v, ← pow_mul (M + 1) K (z * s),
-        pow_add X (s * M) H, pow_mul X s M, pow_add (M + 1)]
+        pow_add X (s * M) Htotal, pow_mul X s M, pow_add (M + 1)]
       ring
   have hMW := hGrowth M hComb
   have hRaisedTwo := hExpRaised 2 1 (by decide) (by decide)
   rw [pow_one] at hRaisedTwo
-  have hA : 2 ^ (v * (a + 1)) ≤ (C₂ * (W + 1) ^ K) ^ s * 2 ^ (s * W + H) :=
+  have hA : 2 ^ (v * (a + 1)) ≤ (C₂ * (W + 1) ^ K) ^ s * 2 ^ (s * W + Htotal) :=
     hRaisedTwo.trans (Nat.mul_le_mul (Nat.pow_le_pow_left (Nat.mul_le_mul_left _
       (Nat.pow_le_pow_left (Nat.add_le_add_right hMW _) _)) _)
       (Nat.pow_le_pow_right (by decide) (Nat.add_le_add_right (Nat.mul_le_mul_left _ hMW) _)))
   have haLE := (Nat.le_succ a).trans (Nat.le_mul_of_pos_left (a + 1) hv)
   exact ha ▸ haLE.trans (Nat.lt_two_pow_self.le.trans hA)
+
+/-- Bound the binary exponent when the remaining prime-power product
+grows at base X and the total excess binary valuation on Q is at most
+(a+1+H₂)/(2*s). Odd primes below R have bounded multiplicity, and odd
+prime bases outside Q and the simple seed have bounded size. -/
+theorem exponentBoundByGrowthAndTwoValuationExcess (d X s R D L J H H₂ : ℕ)
+    (hd : 0 < d) (hX : 0 < X) (hs : 1 < s) (hbase : X ^ s < (R ^ d) ^ (s - 1)) :
+    ∃ A : ℕ, ∀ (n : ℕ) (Q : Finset ℕ),
+      Erdos1052.IsUnitaryPerfect n → 0 < padicValNat 2 n → Even (padicValNat 2 n) →
+      Q ⊆ otherOddPrimes n (padicValNat 2 n) →
+      (∀ p ∈ n.primeFactors.erase 2, p < R → n.factorization p ≤ D) →
+      (∀ p ∈ otherOddPrimes n (padicValNat 2 n) \ Q, p ≤ L) →
+      2 * s * twoValuationExcess n J Q ≤ padicValNat 2 n + 1 + H₂ →
+      (remainingPrimePowerProduct n (padicValNat 2 n) Q) ^ d ≤ H * X ^ (padicValNat 2 n + 1) →
+      padicValNat 2 n ≤ A := by
+  let cutoff := 2 ^ ((d + (X.log2 + 1)) * (2 * s) * (J + 1))
+  let L' := max L cutoff
+  obtain ⟨A, hA⟩ :=
+    exponentBoundWithLargePrimePowerGrowth d X s R D (L' + 1) L' J H H₂ hd hX hs hbase
+  refine ⟨A, ?_⟩
+  intro n Q h ha0 heven hQ hLow hBound hExtra hRemaining
+  obtain ⟨t, b, hbOdd, hFact⟩ := Nat.exists_eq_two_pow_mul_odd ha0.ne'
+  have ht : 0 < t := by
+    by_contra! ht
+    have ht0 : t = 0 := by omega
+    have hd := even_iff_two_dvd.mp heven
+    exact hbOdd.not_two_dvd_nat (by simpa [hFact, ht0] using hd)
+  rw [hFact] at hQ hBound hExtra hRemaining
+  let a := 2 ^ t * b
+  let T := otherOddPrimes n a
+  let Q' := Q.filter (fun p => cutoff ≤ p)
+  let P := T \ Q'
+  have hQ' : Q' ⊆ Q := Finset.filter_subset _ _
+  have hTsub : T ⊆ n.primeFactors := Finset.sdiff_subset.trans (Finset.erase_subset _ _)
+  have hLarge (q : ℕ) (hq : q ∈ Q') : cutoff ≤ q := (Finset.mem_filter.mp hq).2
+  have hExtra' := (Nat.mul_le_mul_left (2 * s) (twoValuationExcessMonotone n J hQ')).trans hExtra
+  have hSmall (p : ℕ) (hp : p ∈ P) : p ≤ L' := by
+    obtain ⟨hpT, hnQ'⟩ := Finset.mem_sdiff.mp hp
+    by_cases hpQ : p ∈ Q
+    · have hnLarge : ¬ cutoff ≤ p := fun hle => hnQ' (Finset.mem_filter.mpr ⟨hpQ, hle⟩)
+      exact (lt_of_not_ge hnLarge).le.trans (le_max_right _ _)
+    · exact (hBound p (Finset.mem_sdiff.mpr ⟨hpT, hpQ⟩)).trans (le_max_left _ _)
+  have hPCard : P.card ≤ L' + 1 := by
+    have hSub : P ⊆ Finset.range (L' + 1) := fun p hp =>
+      Finset.mem_range.mpr (Nat.lt_succ_of_le (hSmall p hp))
+    simpa using Finset.card_le_card hSub
+  have hDvd : remainingPrimePowerProduct n a Q' ∣ remainingPrimePowerProduct n a Q :=
+    Finset.prod_dvd_prod_of_subset Q' Q _ hQ'
+  have hle := Nat.le_of_dvd (remainingPrimePowerProductPos (a := a) (hQ.trans hTsub)) hDvd
+  have hRemaining' := (Nat.pow_le_pow_left hle d).trans hRemaining
+  exact hA h hFact ht hbOdd.pos (hQ'.trans hQ) hLarge hExtra' hRemaining' hLow hPCard hSmall
+
+/-- Under the same growth and binary valuation bounds, the unitary perfect numbers
+themselves are uniformly bounded. -/
+theorem numberBoundByGrowthAndTwoValuationExcess (d X s R D L J H H₂ : ℕ)
+    (hd : 0 < d) (hX : 0 < X) (hs : 1 < s) (hbase : X ^ s < (R ^ d) ^ (s - 1)) :
+    ∃ B : ℕ, ∀ (n : ℕ) (Q : Finset ℕ),
+      Erdos1052.IsUnitaryPerfect n → 0 < padicValNat 2 n → Even (padicValNat 2 n) →
+      Q ⊆ otherOddPrimes n (padicValNat 2 n) →
+      (∀ p ∈ n.primeFactors.erase 2, p < R → n.factorization p ≤ D) →
+      (∀ p ∈ otherOddPrimes n (padicValNat 2 n) \ Q, p ≤ L) →
+      2 * s * twoValuationExcess n J Q ≤ padicValNat 2 n + 1 + H₂ →
+      (remainingPrimePowerProduct n (padicValNat 2 n) Q) ^ d ≤ H * X ^ (padicValNat 2 n + 1) →
+      n ≤ B := by
+  obtain ⟨A, hA⟩ := exponentBoundByGrowthAndTwoValuationExcess d X s R D L J H H₂ hd hX hs hbase
+  let K := A + 2
+  refine ⟨(2 * K * gapDenominator K + 1) ^ K, ?_⟩
+  intro n Q h ha0 heven hQ hLow hBound hExtra hRemaining
+  have hCount := (card_primeFactors_le h).trans
+    (Nat.add_le_add_right (hA n Q h ha0 heven hQ hLow hBound hExtra hRemaining) 2)
+  exact numberBoundWithFewPrimes h hCount
 
 /-- The remaining prime-power product to the d-th power may grow
 exponentially in the binary exponent with any base X strictly below R^d.
@@ -1706,42 +1809,11 @@ theorem exponentBoundByRemainingPrimePowerGrowth (d X R D L J H : ℕ)
       (remainingPrimePowerProduct n (padicValNat 2 n) Q) ^ d ≤ H * X ^ (padicValNat 2 n + 1) →
       padicValNat 2 n ≤ A := by
   obtain ⟨s, hs, hcompare⟩ := existsPowerComparison hX hbase
-  let cutoff := 2 ^ ((d + (X.log2 + 1)) * s * (J + 1))
-  let L' := max L cutoff
-  obtain ⟨A, hA⟩ := exponentBoundWithLargePrimePowerGrowth d X s R D (L' + 1) L' J H hd hX hs hcompare
-  refine ⟨A, ?_⟩
-  intro n Q h ha0 heven hQ hLow hBound hTwo hRemaining
-  obtain ⟨t, b, hbOdd, hFact⟩ := Nat.exists_eq_two_pow_mul_odd ha0.ne'
-  have ht : 0 < t := by
-    by_contra! ht
-    have ht0 : t = 0 := by omega
-    have hd := even_iff_two_dvd.mp heven
-    exact hbOdd.not_two_dvd_nat (by simpa [hFact, ht0] using hd)
-  rw [hFact] at hQ hBound hRemaining
-  let a := 2 ^ t * b
-  let T := otherOddPrimes n a
-  let Q' := Q.filter (fun p => cutoff ≤ p)
-  let P := T \ Q'
-  have hQ' : Q' ⊆ Q := Finset.filter_subset _ _
-  have hTsub : T ⊆ n.primeFactors := Finset.sdiff_subset.trans (Finset.erase_subset _ _)
-  have hLarge (q : ℕ) (hq : q ∈ Q') : cutoff ≤ q ∧
-      (component n q).factorization 2 ≤ J * n.factorization q :=
-    ⟨(Finset.mem_filter.mp hq).2, hTwo q (hQ' hq)⟩
-  have hSmall (p : ℕ) (hp : p ∈ P) : p ≤ L' := by
-    obtain ⟨hpT, hnQ'⟩ := Finset.mem_sdiff.mp hp
-    by_cases hpQ : p ∈ Q
-    · have hnLarge : ¬ cutoff ≤ p := fun hle => hnQ' (Finset.mem_filter.mpr ⟨hpQ, hle⟩)
-      exact (lt_of_not_ge hnLarge).le.trans (le_max_right _ _)
-    · exact (hBound p (Finset.mem_sdiff.mpr ⟨hpT, hpQ⟩)).trans (le_max_left _ _)
-  have hPCard : P.card ≤ L' + 1 := by
-    have hSub : P ⊆ Finset.range (L' + 1) := fun p hp =>
-      Finset.mem_range.mpr (Nat.lt_succ_of_le (hSmall p hp))
-    simpa using Finset.card_le_card hSub
-  have hDvd : remainingPrimePowerProduct n a Q' ∣ remainingPrimePowerProduct n a Q :=
-    Finset.prod_dvd_prod_of_subset Q' Q _ hQ'
-  have hle := Nat.le_of_dvd (remainingPrimePowerProductPos (a := a) (hQ.trans hTsub)) hDvd
-  have hRemaining' := (Nat.pow_le_pow_left hle d).trans hRemaining
-  exact hA h hFact ht hbOdd.pos (hQ'.trans hQ) hLarge hRemaining' hLow hPCard hSmall
+  obtain ⟨A, hA⟩ := exponentBoundByGrowthAndTwoValuationExcess d X s R D L J H 0 hd hX hs hcompare
+  refine ⟨A, fun n Q h ha0 heven hQ hLow hBound hTwo hRemaining =>
+    hA n Q h ha0 heven hQ hLow hBound ?_ hRemaining⟩
+  rw [twoValuationExcessEqZero hTwo, Nat.mul_zero]
+  exact Nat.zero_le _
 
 /-- Under the same aggregate product bound, the unitary perfect numbers
 themselves are uniformly bounded. -/
@@ -2058,6 +2130,27 @@ theorem numberBoundByThickRemainingPrimePowerProduct (L H : ℕ) :
   rw [pow_one]
   exact hRemaining.trans (Nat.mul_le_mul_left _ (seedPowerLeTwoPowerGrowth _ _))
 
+/-- In the thick case the remaining product can grow at base 2100
+even when the sum of excess binary valuations grows linearly with a. -/
+theorem numberBoundByThick2100GrowthAndTwoValuationExcess (L H H₂ : ℕ) :
+    ∃ B : ℕ, ∀ (n : ℕ) (Q : Finset ℕ),
+      Erdos1052.IsUnitaryPerfect n → 0 < padicValNat 2 n → Even (padicValNat 2 n) →
+      Q ⊆ otherOddPrimes n (padicValNat 2 n) →
+      (∀ p ∈ n.primeFactors.erase 2, p ^ 2 ∣ n → 2626 ≤ p) →
+      (∀ p ∈ otherOddPrimes n (padicValNat 2 n) \ Q, p ≤ L) →
+      80 * twoValuationExcess n 1 Q ≤ padicValNat 2 n + 1 + H₂ →
+      remainingPrimePowerProduct n (padicValNat 2 n) Q ≤ H * 2100 ^ (padicValNat 2 n + 1) →
+      n ≤ B := by
+  have hComparison : 2100 ^ 40 < ((2633 : ℕ) ^ 1) ^ (40 - 1) := by norm_num
+  obtain ⟨B, hB⟩ :=
+    numberBoundByGrowthAndTwoValuationExcess 1 2100 40 2633 1 L 1 H H₂
+      (by decide) (by decide) (by decide) hComparison
+  refine ⟨B, ?_⟩
+  intro n Q h ha0 heven hQ hRepeated hBound hExtra hGrowth
+  apply hB n Q h ha0 heven hQ
+    (smallOddValuationLeOne h.2.ne' (repeatedOddPrimeGe2633 hRepeated)) hBound hExtra
+  simpa only [pow_one] using hGrowth
+
 end Erdos1052SeedOrder
 
 #print axioms Erdos1052SeedOrder.seedReciprocal
@@ -2103,3 +2196,9 @@ end Erdos1052SeedOrder
 #print axioms Erdos1052SeedOrder.numberBoundByThickRemainingPrimePowerGrowth
 #print axioms Erdos1052SeedOrder.numberBoundByThick2632Growth
 #print axioms Erdos1052SeedOrder.exponentBoundByThickRationalPrimeValuationRatio
+
+#print axioms Erdos1052SeedOrder.twoValuationExcessMonotone
+#print axioms Erdos1052SeedOrder.twoValuationExcessEqZero
+#print axioms Erdos1052SeedOrder.exponentBoundByGrowthAndTwoValuationExcess
+#print axioms Erdos1052SeedOrder.numberBoundByGrowthAndTwoValuationExcess
+#print axioms Erdos1052SeedOrder.numberBoundByThick2100GrowthAndTwoValuationExcess
