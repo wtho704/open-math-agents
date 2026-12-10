@@ -1,5 +1,8 @@
 import OMAStatements.S_mo_509133
 
+-- Based on the accepted proof in https://github.com/lefttosolve2/open-math-agents/pull/174007
+-- The reconstruction identity below follows by duality from its transpose.
+
 namespace OMA.P_mo_509133
 
 open LieAlgebra LieModule LieAlgebra.IsKilling Module
@@ -96,8 +99,6 @@ noncomputable def bH : Basis (Fin (finrank ℂ H)) ℂ H := Module.finBasis ℂ 
 noncomputable def dH : Basis (Fin (finrank ℂ H)) ℂ H :=
   (traceForm ℂ H g).dualBasis (traceForm_cartan_nondegenerate ℂ g H) (bH H)
 
-theorem tf_eq (x y : H) : traceForm ℂ H g x y = killingForm ℂ g (x : g) (y : g) := rfl
-
 theorem rH1 (x : H) : ∑ i, killingForm ℂ g (x : g) (bH H i : g) • dH H i = x := by
   conv_rhs => rw [← (dH H).sum_repr x]
   refine Finset.sum_congr rfl fun i _ => ?_
@@ -127,11 +128,11 @@ theorem kf_H_wt (x : g) (hx : x ∈ H) (χ : H → ℂ) (hχ : χ ≠ 0) (y : g)
 theorem root_ne (α : H.root) : (α.1 : H → ℂ) ≠ 0 :=
   fun h => LieSubalgebra.isNonZero_coe_root α h
 
-theorem ext_cartan_root (T : g →ₗ[ℂ] g) (hH : ∀ z ∈ H, T z = z)
-    (hR : ∀ α : H.root, ∀ z ∈ rootSpace H (α.1 : H → ℂ), T z = z) (z : g) : T z = z := by
+theorem span_cartan_root (U : Submodule ℂ g) (hH : ∀ z ∈ H, z ∈ U)
+    (hR : ∀ α : H.root, ∀ z ∈ rootSpace H (α.1 : H → ℂ), z ∈ U) (z : g) : z ∈ U := by
   have htop := cartan_sup_iSup_rootSpace_eq_top (K := ℂ) (L := g) H
   have h2 : (H.toLieSubmodule ⊔ ⨆ α : Weight ℂ H g, ⨆ (_ : α.IsNonZero),
-      rootSpace H α : LieSubmodule ℂ H g).toSubmodule ≤ LinearMap.eqLocus T LinearMap.id := by
+      rootSpace H α : LieSubmodule ℂ H g).toSubmodule ≤ U := by
     simp only [LieSubmodule.sup_toSubmodule, LieSubmodule.iSup_toSubmodule]
     refine sup_le ?_ (iSup_le fun α => iSup_le fun hα => ?_)
     · intro x hx
@@ -144,10 +145,9 @@ theorem ext_cartan_root (T : g →ₗ[ℂ] g) (hH : ∀ z ∈ H, T z = z)
     trivial
   exact h2 h3
 
-noncomputable def negR (β : H.root) : H.root :=
-  ⟨-β.1, by simpa [LieSubalgebra.root] using LieSubalgebra.isNonZero_coe_root β⟩
-
-theorem negR_coe (β : H.root) : ((negR H β).1 : H → ℂ) = -(β.1 : H → ℂ) := rfl
+theorem ext_cartan_root (T : g →ₗ[ℂ] g) (hH : ∀ z ∈ H, T z = z)
+    (hR : ∀ α : H.root, ∀ z ∈ rootSpace H (α.1 : H → ℂ), T z = z) (z : g) : T z = z :=
+  span_cartan_root H (LinearMap.eqLocus T LinearMap.id) hH hR z
 
 theorem root_line (β : H.root) (x y : g) (hx : x ∈ rootSpace H (β.1 : H → ℂ))
     (hy : y ∈ rootSpace H (β.1 : H → ℂ)) (hx0 : x ≠ 0) : ∃ c : ℂ, y = c • x := by
@@ -165,54 +165,6 @@ noncomputable def YC : Fin (finrank ℂ H) ⊕ H.root → g :=
 
 theorem kf_comm (x y : g) : killingForm ℂ g x y = killingForm ℂ g y x :=
   LieModule.traceForm_comm ℂ g g x y
-
-theorem repro1 (z : g) : ∑ k, killingForm ℂ g z (XC H k) • YC H k = z := by
-  have key := ext_cartan_root H
-    (∑ k, ((killingForm ℂ g).flip (XC H k)).smulRight (YC H k)) ?_ ?_ z
-  · simpa [LinearMap.sum_apply] using key
-  · intro z hz
-    simp only [LinearMap.sum_apply, LinearMap.add_apply,
-      LinearMap.smulRight_apply, LinearMap.flip_apply, Fintype.sum_sum_type, XC, YC, Sum.elim_inl, Sum.elim_inr]
-    have a1 : ∑ i, killingForm ℂ g z (bH H i : g) • (dH H i : g) = z := by
-      have := congrArg (fun y : H => (y : g)) (rH1 H ⟨z, hz⟩)
-      simpa using this
-    have a2 : ∑ α : H.root, killingForm ℂ g z (eR H α) •
-        ((killingForm ℂ g (eR H α) (fR H α))⁻¹ • fR H α) = 0 := by
-      refine Finset.sum_eq_zero fun α _ => ?_
-      rw [kf_H_wt H z hz _ (root_ne H α) _ (eR_mem H α), zero_smul]
-    exact (congrArg₂ HAdd.hAdd a1 a2).trans (add_zero _)
-  · intro β z hz
-    simp only [LinearMap.sum_apply, LinearMap.add_apply,
-      LinearMap.smulRight_apply, LinearMap.flip_apply, Fintype.sum_sum_type, XC, YC, Sum.elim_inl, Sum.elim_inr]
-    have a1 : ∑ i, killingForm ℂ g z (bH H i : g) • (dH H i : g) = 0 := by
-      refine Finset.sum_eq_zero fun i _ => ?_
-      rw [kf_comm, kf_H_wt H _ (bH H i).2 _ (root_ne H β) _ hz, zero_smul]
-    have a2 : ∑ α : H.root, killingForm ℂ g z (eR H α) •
-        ((killingForm ℂ g (eR H α) (fR H α))⁻¹ • fR H α) = z := by
-      rw [Finset.sum_eq_single (negR H β)]
-      · have hf : fR H (negR H β) ∈ rootSpace H (β.1 : H → ℂ) := by
-          have := fR_mem H (negR H β)
-          rwa [negR_coe, neg_neg] at this
-        obtain ⟨c, hc⟩ := root_line H β _ z hf hz (trip H (negR H β)).f_ne_zero
-        have hk := kef_ne H (negR H β)
-        rw [hc, map_smul, LinearMap.smul_apply, kf_comm (fR H (negR H β)), smul_smul]
-        congr 1
-        rw [smul_eq_mul]
-        field_simp
-      · intro α _ hα
-        have : killingForm ℂ g z (eR H α) = 0 := by
-          refine killingForm_apply_eq_zero_of_mem_rootSpace_of_add_ne_zero ℂ g H hz
-            (eR_mem H α) ?_
-          intro h0
-          apply hα
-          apply Subtype.ext
-          apply DFunLike.coe_injective
-          rw [negR_coe]
-          exact eq_neg_of_add_eq_zero_right h0
-        rw [this, zero_smul]
-      · intro h
-        exact absurd (Finset.mem_univ _) h
-    exact (congrArg₂ HAdd.hAdd a1 a2).trans (zero_add _)
 
 theorem repro2 (z : g) : ∑ k, killingForm ℂ g z (YC H k) • XC H k = z := by
   have key := ext_cartan_root H
@@ -260,6 +212,15 @@ theorem repro2 (z : g) : ∑ k, killingForm ℂ g z (YC H k) • XC H k = z := b
         exact absurd (Finset.mem_univ _) h
     exact (congrArg₂ HAdd.hAdd a1 a2).trans (zero_add _)
 
+theorem repro1 (z : g) : ∑ k, killingForm ℂ g z (XC H k) • YC H k = z := by
+  apply (LinearMap.ker_eq_bot.mp (ker_killingForm_eq_bot ℂ g))
+  apply LinearMap.ext
+  intro t
+  conv_rhs => rw [← repro2 H t]
+  simp only [map_sum, LinearMap.sum_apply, map_smul, LinearMap.smul_apply, smul_eq_mul]
+  refine Finset.sum_congr rfl fun i _ => ?_
+  rw [kf_comm (YC H i) t, mul_comm]
+
 noncomputable def cas (m : V) : V := ∑ k, ⁅XC H k, ⁅YC H k, m⁆⁆
 
 theorem cas_comm (z : g) (m : V) : ⁅z, cas H m⁆ = cas H ⁅z, m⁆ :=
@@ -294,9 +255,13 @@ noncomputable def casEig (c : ℂ) : LieSubmodule ℂ g V where
     show cas H ⁅z, m⁆ = c • ⁅z, m⁆
     rw [← cas_comm, hm', lie_smul]
 
-theorem mem_casEig (c : ℂ) (m : V) : m ∈ casEig (V := V) H c ↔ cas H m = c • m := Iff.rfl
-
 variable (b : (rootSystem H).Base)
+
+abbrev HasWeight (v : V) (lam : Dual ℂ H) : Prop :=
+  ∀ h : H, ⁅(h : g), v⁆ = lam h • v
+
+abbrev KilledByPositive (v : V) : Prop :=
+  ∀ α : H.root, b.IsPos α → ∀ e ∈ rootSpace H (α.1 : H → ℂ), ⁅e, v⁆ = 0
 
 theorem neg_pos (α : H.root) (hα : ¬ b.IsPos α) :
     ∃ β : H.root, b.IsPos β ∧ (β.1 : H → ℂ) = -(α.1 : H → ℂ) := by
@@ -326,8 +291,8 @@ noncomputable def casVal (μ : Dual ℂ H) : ℂ :=
   ∑ i, μ (bH H i) * μ (dH H i) +
     ∑ α : H.root, ind H b α * ((killingForm ℂ g (eR H α) (fR H α))⁻¹ * μ (coroot α.1))
 
-theorem cas_hw (w : V) (μ : Dual ℂ H) (hw : ∀ h : H, ⁅(h : g), w⁆ = μ h • w)
-    (hpos : ∀ α : H.root, b.IsPos α → ∀ e ∈ rootSpace H (α.1 : H → ℂ), ⁅e, w⁆ = 0) :
+theorem cas_hw (w : V) (μ : Dual ℂ H) (hw : HasWeight H w μ)
+    (hpos : KilledByPositive H b w) :
     cas H w = casVal H b μ • w := by
   rw [cas, Fintype.sum_sum_type, casVal, add_smul, Finset.sum_smul, Finset.sum_smul]
   congr 1
@@ -563,35 +528,9 @@ theorem casVal_diff (lam μ : Dual ℂ H) (m : b.support → ℕ) (h : lam = μ 
     casVal H b lam - casVal H b μ =
       ∑ j, (m j : ℂ) * ((killingForm ℂ g (eR H j.1) (fR H j.1))⁻¹ *
         (lam (coroot j.1.1) + μ (coroot j.1.1) + 2)) := by
-  have q1 := LQ1 H b m lam
-  have q2 := LQ2 H b m μ
-  have q3 := Lrho H b m
-  have hx : ∀ x, lam x = μ x + sr H b m x := fun x => by rw [h]; rfl
-  simp only [casVal]
-  have s1 : ∑ i, lam (bH H i) * lam (dH H i) = ∑ i, μ (bH H i) * μ (dH H i) +
-      ∑ i, sr H b m (bH H i) * lam (dH H i) + ∑ i, μ (bH H i) * sr H b m (dH H i) := by
-    rw [← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun i _ => ?_
-    rw [hx (bH H i), hx (dH H i)]
-    ring
-  have s2 : ∑ α : H.root, ind H b α *
-        ((killingForm ℂ g (eR H α) (fR H α))⁻¹ * lam (coroot α.1)) =
-      ∑ α : H.root, ind H b α * ((killingForm ℂ g (eR H α) (fR H α))⁻¹ * μ (coroot α.1)) +
-      ∑ α : H.root, ind H b α *
-        ((killingForm ℂ g (eR H α) (fR H α))⁻¹ * sr H b m (coroot α.1)) := by
-    rw [← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun α _ => ?_
-    rw [hx]
-    ring
-  have s3 : ∑ j, (m j : ℂ) * ((killingForm ℂ g (eR H j.1) (fR H j.1))⁻¹ *
-        (lam (coroot j.1.1) + μ (coroot j.1.1) + 2)) =
-      ∑ j, (m j : ℂ) * ((killingForm ℂ g (eR H j.1) (fR H j.1))⁻¹ * lam (coroot j.1.1)) +
-      ∑ j, (m j : ℂ) * ((killingForm ℂ g (eR H j.1) (fR H j.1))⁻¹ * μ (coroot j.1.1)) +
-      ∑ j, (m j : ℂ) * ((killingForm ℂ g (eR H j.1) (fR H j.1))⁻¹ * 2) := by
-    rw [← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun j _ => ?_
-    ring
-  rw [s1, s2, q1, q2, q3, s3]
+  simp_rw [mul_add, Finset.sum_add_distrib]
+  rw [← LQ1 H b m lam, ← LQ2 H b m μ, ← Lrho H b m, h]
+  simp only [casVal, LinearMap.add_apply, add_mul, mul_add, Finset.sum_add_distrib]
   ring
 
 theorem m_zero (lam μ : Dual ℂ H) (m : b.support → ℕ) (h : lam = μ + sr H b m)
@@ -619,23 +558,6 @@ theorem m_zero (lam μ : Dual ℂ H) (m : b.support → ℕ) (h : lam = μ + sr 
   · exact_mod_cast h2
   · exact absurd h2 (ne_of_gt hpos)
 
-theorem span_cartan_root (U : Submodule ℂ g) (hH : ∀ z ∈ H, z ∈ U)
-    (hR : ∀ α : H.root, ∀ z ∈ rootSpace H (α.1 : H → ℂ), z ∈ U) (z : g) : z ∈ U := by
-  have htop := cartan_sup_iSup_rootSpace_eq_top (K := ℂ) (L := g) H
-  have h2 : (H.toLieSubmodule ⊔ ⨆ α : Weight ℂ H g, ⨆ (_ : α.IsNonZero),
-      rootSpace H α : LieSubmodule ℂ H g).toSubmodule ≤ U := by
-    simp only [LieSubmodule.sup_toSubmodule, LieSubmodule.iSup_toSubmodule]
-    refine sup_le ?_ (iSup_le fun α => iSup_le fun hα => ?_)
-    · intro x hx
-      exact hH x hx
-    · intro x hx
-      exact hR ⟨α, by simpa [LieSubalgebra.root] using hα⟩ x hx
-  have h3 : z ∈ (H.toLieSubmodule ⊔ ⨆ α : Weight ℂ H g, ⨆ (_ : α.IsNonZero),
-      rootSpace H α : LieSubmodule ℂ H g).toSubmodule := by
-    rw [htop]
-    trivial
-  exact h2 h3
-
 variable (v : V) (lam : Dual ℂ H)
 
 /-- The span of `v` plus all weight spaces of weight `lam - ∑ m_j α_j` with `m ≠ 0`. -/
@@ -643,11 +565,11 @@ noncomputable def Rsub : Submodule ℂ V :=
   Submodule.span ℂ {v} ⊔ ⨆ (m : b.support → ℕ) (_ : m ≠ 0),
     (genWeightSpace V (⇑(lam - sr H b m) : H → ℂ)).toSubmodule
 
-theorem v_mem_gws (hv : ∀ h : H, ⁅(h : g), v⁆ = lam h • v) :
+theorem v_mem_gws (hv : HasWeight H v lam) :
     v ∈ genWeightSpace V (⇑lam : H → ℂ) :=
   weightSpace_le_genWeightSpace V _ ((mem_weightSpace _ _).mpr hv)
 
-theorem Rsub_stable (hv : ∀ h : H, ⁅(h : g), v⁆ = lam h • v) (α : H.root) (hα : b.IsPos α)
+theorem Rsub_stable (hv : HasWeight H v lam) (α : H.root) (hα : b.IsPos α)
     (f : g) (hf : f ∈ rootSpace H (-(α.1 : H → ℂ))) (x : V) (hx : x ∈ Rsub H b v lam) :
     ⁅f, x⁆ ∈ Rsub H b v lam := by
   obtain ⟨c, hc0, hc⟩ := pos_eq_sr H b α hα
@@ -694,8 +616,8 @@ theorem Ssub_neg (α : H.root) (hα : b.IsPos α) (f : g)
     ⁅f, x⁆ ∈ Ssub H b v :=
   Submodule.mem_sInf.mpr fun U hU => hU.2 α hα f hf x (Submodule.mem_sInf.mp hx U hU)
 
-theorem lie_v_mem_Ssub (hv : ∀ h : H, ⁅(h : g), v⁆ = lam h • v)
-    (hpos : ∀ α : H.root, b.IsPos α → ∀ e ∈ rootSpace H (α.1 : H → ℂ), ⁅e, v⁆ = 0) (z : g) :
+theorem lie_v_mem_Ssub (hv : HasWeight H v lam)
+    (hpos : KilledByPositive H b v) (z : g) :
     ⁅z, v⁆ ∈ Ssub H b v := by
   let T : g →ₗ[ℂ] V :=
     { toFun := fun z => ⁅z, v⁆
@@ -717,8 +639,8 @@ theorem lie_v_mem_Ssub (hv : ∀ h : H, ⁅(h : g), v⁆ = lam h • v)
       rw [hβα, neg_neg]
       exact hz
 
-theorem Ssub_lie (hv : ∀ h : H, ⁅(h : g), v⁆ = lam h • v)
-    (hpos : ∀ α : H.root, b.IsPos α → ∀ e ∈ rootSpace H (α.1 : H → ℂ), ⁅e, v⁆ = 0)
+theorem Ssub_lie (hv : HasWeight H v lam)
+    (hpos : KilledByPositive H b v)
     (z : g) (x : V) (hx : x ∈ Ssub H b v) : ⁅z, x⁆ ∈ Ssub H b v := by
   let T : Submodule ℂ V :=
     { carrier := {x | x ∈ Ssub H b v ∧ ∀ z : g, ⁅z, x⁆ ∈ Ssub H b v}
@@ -741,8 +663,8 @@ theorem Ssub_lie (hv : ∀ h : H, ⁅(h : g), v⁆ = lam h • v)
   have hST : Ssub H b v ≤ T := sInf_le hT
   exact (hST hx).2 z
 
-theorem lieSpan_le_Rsub (hv : ∀ h : H, ⁅(h : g), v⁆ = lam h • v)
-    (hpos : ∀ α : H.root, b.IsPos α → ∀ e ∈ rootSpace H (α.1 : H → ℂ), ⁅e, v⁆ = 0)
+theorem lieSpan_le_Rsub (hv : HasWeight H v lam)
+    (hpos : KilledByPositive H b v)
     (x : V) (hx : x ∈ LieSubmodule.lieSpan ℂ g ({v} : Set V)) : x ∈ Rsub H b v lam := by
   let SL : LieSubmodule ℂ g V :=
     { Ssub H b v with
@@ -758,7 +680,7 @@ theorem lieSpan_le_Rsub (hv : ∀ h : H, ⁅(h : g), v⁆ = lam h • v)
       fun α hα f hf y hy => Rsub_stable H b v lam hv α hα f hf y hy⟩
   exact h2 (h1 hx)
 
-theorem Rsub_le (hv : ∀ h : H, ⁅(h : g), v⁆ = lam h • v) (χ : H → ℂ)
+theorem Rsub_le (hv : HasWeight H v lam) (χ : H → ℂ)
     (hχ : ∀ m : b.support → ℕ, (⇑(lam - sr H b m) : H → ℂ) ≠ χ) :
     Rsub H b v lam ≤ ⨆ ψ : H → ℂ, ⨆ (_ : ψ ≠ χ), (genWeightSpace V ψ).toSubmodule := by
   refine sup_le ?_ (iSup_le fun m => iSup_le fun _ => ?_)
@@ -768,7 +690,7 @@ theorem Rsub_le (hv : ∀ h : H, ⁅(h : g), v⁆ = lam h • v) (χ : H → ℂ
     exact Submodule.mem_iSup_of_mem _ (Submodule.mem_iSup_of_mem h0 (v_mem_gws H v lam hv))
   · exact le_iSup₂_of_le _ (hχ m) le_rfl
 
-theorem wt_form (hv : ∀ h : H, ⁅(h : g), v⁆ = lam h • v) (χ : H → ℂ) (x : V)
+theorem wt_form (hv : HasWeight H v lam) (χ : H → ℂ) (x : V)
     (hx : x ∈ Rsub H b v lam) (hxχ : x ∈ genWeightSpace V χ) (hx0 : x ≠ 0) :
     ∃ m : b.support → ℕ, χ = ⇑(lam - sr H b m) := by
   by_contra hcon
@@ -777,7 +699,7 @@ theorem wt_form (hv : ∀ h : H, ⁅(h : g), v⁆ = lam h • v) (χ : H → ℂ
   have hind := (LieSubmodule.iSupIndep_toSubmodule.mpr (iSupIndep_genWeightSpace ℂ H V)) χ
   exact hx0 (Submodule.disjoint_def.mp hind x hxχ h1)
 
-theorem top_wt (hv : ∀ h : H, ⁅(h : g), v⁆ = lam h • v) (x : V)
+theorem top_wt (hv : HasWeight H v lam) (x : V)
     (hx : x ∈ Rsub H b v lam) (hxl : x ∈ genWeightSpace V (⇑lam : H → ℂ)) :
     ∃ a : ℂ, x = a • v := by
   obtain ⟨y, hy, r, hr, rfl⟩ := Submodule.mem_sup.mp hx
@@ -805,13 +727,13 @@ theorem top_wt (hv : ∀ h : H, ⁅(h : g), v⁆ = lam h • v) (x : V)
   have hr0 : r = 0 := Submodule.disjoint_def.mp hind r hr2 hr3
   rw [hr0, add_zero]
 
-theorem exists_hw [FiniteDimensional ℂ V] (hv : ∀ h : H, ⁅(h : g), v⁆ = lam h • v)
-    (hpos : ∀ α : H.root, b.IsPos α → ∀ e ∈ rootSpace H (α.1 : H → ℂ), ⁅e, v⁆ = 0)
+theorem exists_hw [FiniteDimensional ℂ V] (hv : HasWeight H v lam)
+    (hpos : KilledByPositive H b v)
     (N : LieSubmodule ℂ g V) (hN : N ≠ ⊥)
     (hle : N ≤ LieSubmodule.lieSpan ℂ g ({v} : Set V)) :
     ∃ (w : V) (m : b.support → ℕ), w ∈ N ∧ w ≠ 0 ∧
       (∀ h : H, ⁅(h : g), w⁆ = (lam - sr H b m) h • w) ∧
-      ∀ α : H.root, b.IsPos α → ∀ e ∈ rootSpace H (α.1 : H → ℂ), ⁅e, w⁆ = 0 := by
+      KilledByPositive H b w := by
   have hNR : ∀ x : N, (x : V) ∈ Rsub H b v lam :=
     fun x => lieSpan_le_Rsub H b v lam hv hpos _ (hle x.2)
   have hform : ∀ χ : H → ℂ, genWeightSpace N χ ≠ ⊥ →
@@ -853,12 +775,13 @@ theorem exists_hw [FiniteDimensional ℂ V] (hv : ∀ h : H, ⁅(h : g), v⁆ = 
       intro hb
       rw [hb] at h1
       exact hne' ((LieSubmodule.mem_bot _).mp h1)
+    let raised : Weight ℂ H N := ⟨(α.1 : H → ℂ) + (⇑χ₀ : H → ℂ), hbot⟩
     obtain ⟨c, hc0, hc⟩ := pos_eq_sr H b α hα
-    have e1 : (⇑(lam - sr H b (mm ⟨(α.1 : H → ℂ) + (⇑χ₀ : H → ℂ), hbot⟩)) : H → ℂ) =
+    have e1 : (⇑(lam - sr H b (mm raised)) : H → ℂ) =
         (α.1 : H → ℂ) + ⇑(lam - sr H b (mm χ₀)) := by
-      rw [← hmm ⟨(α.1 : H → ℂ) + (⇑χ₀ : H → ℂ), hbot⟩, ← hmm χ₀]
+      rw [← hmm raised, ← hmm χ₀]
       rfl
-    have e2 : sr H b (mm χ₀) = sr H b (mm ⟨(α.1 : H → ℂ) + (⇑χ₀ : H → ℂ), hbot⟩ + c) := by
+    have e2 : sr H b (mm χ₀) = sr H b (mm raised + c) := by
       rw [sr_add, ← hc]
       ext t
       have h3 := congrFun e1 t
@@ -868,8 +791,8 @@ theorem exists_hw [FiniteDimensional ℂ V] (hv : ∀ h : H, ⁅(h : g), v⁆ = 
       rw [h4]
       linear_combination h3
     have e3 := sr_inj H b _ _ e2
-    have h5 := hmin ⟨(α.1 : H → ℂ) + (⇑χ₀ : H → ℂ), hbot⟩
-    have h6 : ∑ j, mm χ₀ j = ∑ j, mm ⟨(α.1 : H → ℂ) + (⇑χ₀ : H → ℂ), hbot⟩ j + ∑ j, c j := by
+    have h5 := hmin raised
+    have h6 : ∑ j, mm χ₀ j = ∑ j, mm raised j + ∑ j, c j := by
       rw [e3, ← Finset.sum_add_distrib]
       rfl
     have hcpos : 0 < ∑ j, c j := by
@@ -878,11 +801,11 @@ theorem exists_hw [FiniteDimensional ℂ V] (hv : ∀ h : H, ⁅(h : g), v⁆ = 
       apply hc0
       funext j
       exact (Finset.sum_eq_zero_iff.mp h0) j (Finset.mem_univ j)
-    have h7 : ∑ j, mm χ₀ j ≤ ∑ j, mm ⟨(α.1 : H → ℂ) + (⇑χ₀ : H → ℂ), hbot⟩ j := h5
+    have h7 : ∑ j, mm χ₀ j ≤ ∑ j, mm raised j := h5
     omega
 
-theorem core [FiniteDimensional ℂ V] (hv0 : v ≠ 0) (hv : ∀ h : H, ⁅(h : g), v⁆ = lam h • v)
-    (hpos : ∀ α : H.root, b.IsPos α → ∀ e ∈ rootSpace H (α.1 : H → ℂ), ⁅e, v⁆ = 0)
+theorem core [FiniteDimensional ℂ V] (hv0 : v ≠ 0) (hv : HasWeight H v lam)
+    (hpos : KilledByPositive H b v)
     (N : LieSubmodule ℂ g V) (hN : N ≠ ⊥)
     (hle : N ≤ LieSubmodule.lieSpan ℂ g ({v} : Set V)) : v ∈ N := by
   obtain ⟨w, m, hwN, hw0, hw, hwpos⟩ := exists_hw H b v lam hv hpos N hN hle
@@ -898,8 +821,8 @@ theorem core [FiniteDimensional ℂ V] (hv0 : v ≠ 0) (hv : ∀ h : H, ⁅(h : 
     have h1 : cas H w = casVal H b lam • w := hspan (hle hwN)
     rw [hcw] at h1
     exact (smul_left_injective ℂ hw0 h1).symm
-  have dom : ∀ (u : V) (μ : Dual ℂ H), u ≠ 0 → (∀ h : H, ⁅(h : g), u⁆ = μ h • u) →
-      (∀ α : H.root, b.IsPos α → ∀ e ∈ rootSpace H (α.1 : H → ℂ), ⁅e, u⁆ = 0) →
+  have dom : ∀ (u : V) (μ : Dual ℂ H), u ≠ 0 → (HasWeight H u μ) →
+      (KilledByPositive H b u) →
       ∀ j : b.support, ∃ n : ℕ, μ (coroot j.1.1) = n := by
     intro u μ hu0 hu hupos j
     have hP : IsSl2Triple.HasPrimitiveVectorWith (trip H j.1) u (μ (coroot j.1.1)) :=
