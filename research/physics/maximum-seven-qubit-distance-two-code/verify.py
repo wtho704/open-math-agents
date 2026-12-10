@@ -9,6 +9,7 @@ GRAPH_EDGES = ((0, 1), (1, 2), (2, 3), (3, 4), (4, 0), (5, 6))
 PHASE_EDGES = ((0, 1), (0, 3), (2, 5), (4, 6))
 SEED = (0, 11, 13, 21, 22, 26)
 OFFSETS = (0, 1, 18, 19)
+CHARACTER_MASKS = (0, 5, 97, 100)
 WORDS = tuple(32 * layer + (word ^ offset)
               for layer, offset in enumerate(OFFSETS) for word in SEED)
 
@@ -60,23 +61,35 @@ def verify():
     critical = [x for x, value in enumerate(first_five) if value == 3]
     assert all(sum(x in image for x in critical) == 16 for image in images)
 
-    # W/sqrt(128*80) is the proposed extra state in the computational basis.
-    w = [sum(edge_sign(c, PHASE_EDGES) * kets[c][x] for c in critical)
-         for x in range(DIM)]
-    assert dot(w, w) == DIM * 80
-    assert all(dot(w, kets[c]) == 0 for c in code)
+    # The vectors are stored as integer amplitudes. Each squared norm is 128*80.
+    trial = []
+    for mask in CHARACTER_MASKS:
+        signed_labels = [(c, edge_sign(c, PHASE_EDGES) * (-1) ** ((c & mask).bit_count() % 2))
+                         for c in critical]
+        w = [sum(sign * kets[c][x] for c, sign in signed_labels) for x in range(DIM)]
+        assert all(dot(w, kets[c]) == 0 for c in code)
+        trial.append(w)
+    for i, v in enumerate(trial):
+        for j, w in enumerate(trial):
+            assert dot(v, w) == (DIM * 80 if i == j else 0)
+
     for site, pauli in errors:
-        ew = act(pauli, site, w)
-        assert dot(w, ew) == 0
-        squared_overlaps = sum(dot(kets[c], ew) ** 2 for c in code)
-        assert 5 * squared_overlaps == DIM * dot(w, w)
+        moved = [act(pauli, site, w) for w in trial]
+        overlap = [[dot(kets[c], ew) for c in WORDS] for ew in moved]
+        for i, v in enumerate(trial):
+            for j, ew in enumerate(moved):
+                assert dot(v, ew) == 0
+                expected = DIM ** 2 * 80 if i == j else 0
+                assert 5 * dot(overlap[i], overlap[j]) == expected
     print(json.dumps({
         "rank": len(code), "paulis_checked": len(errors),
         "first_five_spectrum": dict(sorted(Counter(first_five).items())),
         "all_seven_spectrum": dict(sorted(Counter(all_seven).items())),
         "critical_labels": len(critical), "critical_hits_per_error": 16,
         "trial_single_qubit_expectations": 0,
-        "optimal_squared_one_vector_extension_residual": "1/5"
+        "extra_orthogonal_vectors": len(trial),
+        "extension_ranks_verified": [25, 26, 27, 28],
+        "optimal_squared_extension_residual": "1/5"
     }, sort_keys=True))
 
 
