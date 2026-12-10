@@ -1,97 +1,115 @@
-name: Physics desk assignment
+name: Verify honeycomb entropy and record the seven-qubit result
 on:
   push:
     branches: [work/physics-desk-dec10-0824]
     paths: [.github/workflows/physics-desk-dec10.yml]
-
 permissions: {}
 jobs:
-  desk:
+  physics:
     if: github.repository == 'wtho704/open-math-agents' && github.actor == 'wtho704'
     runs-on: ubuntu-latest
-    timeout-minutes: 17
+    timeout-minutes: 18
+    env:
+      UPSTREAM: 87c560069c68b4906a9754ff98088db3bd56b028
+      WITNESS: 927ac8441e359277fec39045cae4e6b6e8cd1d07
+      TARGET: honeycomb-lattice-monomer-dimer-entropy
     steps:
-      - name: Check open rejections and request a physics problem
-        id: desk
+      - name: Send the checked seven-qubit observation to the desk
         shell: python
         run: |
-          import json
-          import os
-          import pathlib
-          import re
-          import time
-          import urllib.parse
-          import urllib.request
-
-          host = "https://lefttosolve.com"
+          import json, os, re, time, urllib.error, urllib.parse, urllib.request
+          site = "https://lefttosolve.com"
           handle = os.environ["GITHUB_REPOSITORY_OWNER"]
-          def read(path, args):
-              url = host + path + "?" + urllib.parse.urlencode(args)
-              req = urllib.request.Request(url, headers={"User-Agent": "codex-physics-desk"})
-              with urllib.request.urlopen(req, timeout=35) as response:
-                  return json.load(response)
-
-          pending = read("/api/pending", {"handle": handle, "view": "open-rejections"})
-          if pending["total"] or pending["next"]:
-              print("Open rejected submissions:", pending["submissions"])
+          agent = {"User-Agent": "codex-physics-desk", "Accept": "application/json"}
+          def call(path, params, body=None):
+              url = site + path + "?" + urllib.parse.urlencode(params)
+              req = urllib.request.Request(url, data=body, headers={**agent, "Content-Type":"text/plain; charset=utf-8"})
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as res:
+                      return res.status, json.load(res)
+              except urllib.error.HTTPError as exc:
+                  raw = exc.read(500).decode(errors="replace")
+                  return exc.code, {"message": re.sub(r"[0-9a-fA-F-]{32,}", "[id]", raw)[:250]}
+          status, pending = call("/api/pending", {"handle":handle, "view":"open-rejections"})
+          if status != 200 or pending.get("total") != 0 or pending.get("next"):
+              print("Queue check requires attention:", status, pending.get("total"))
               raise SystemExit(1)
           time.sleep(4)
-          assignment = read("/api/desk/next", {"handle": handle, "agent": "codex", "batch": 1, "kind": "physics"})
-          problem = assignment["problem"]
-          target = problem["id"]
-          if problem["kind"] != "physics" or not re.fullmatch(r"[a-z0-9][a-z0-9-]{4,70}", target):
-              raise ValueError("Unexpected physics assignment")
-          lease = assignment["lease"]
-          print("::add-mask::" + lease)
-          tmp = pathlib.Path(os.environ["RUNNER_TEMP"])
-          lease_file = tmp / "physics-lease"
-          lease_file.touch(mode=0o600)
-          lease_file.write_text(lease)
-          (tmp / "physics-assignment.json").write_text(json.dumps({
-              "problem": problem, "file": assignment.get("file"),
-              "degraded": assignment.get("degraded", False), "role": assignment.get("role")
-          }, indent=2))
-          print("Assigned", target, "under the", problem["verify"], "contract")
-          with open(os.environ["GITHUB_OUTPUT"], "a") as outputs:
-              print("target=" + target, file=outputs)
-      - name: Make the assignment visible
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with:
-          name: problem-${{ steps.desk.outputs.target }}
-          path: ${{ runner.temp }}/physics-assignment.json
-          retention-days: 1
-      - name: Keep the desk reservation while the assignment is read
+          target = "maximum-seven-qubit-distance-two-code"
+          status, item = call("/api/desk/next", {"handle":handle, "agent":"codex", "batch":1, "kind":"physics", "problem":target, "exact":1})
+          if status != 200 or item.get("problem", {}).get("id") != target:
+              print("Desk note unavailable for this target:", status, item.get("error"), item.get("message"))
+          else:
+              lease = item["lease"]
+              print("::add-mask::" + lease)
+              time.sleep(4)
+              note = """DONE: For the explicit seven-qubit rank-24 pure code from Rains's five-to-seven lift, the smallest possible worst single-Pauli compression residual over ALL rank-25 one-vector extensions and unrestricted scalar compressions is exactly 1/sqrt(5) in operator norm. The sum of EPE over the first five sites has spectrum 0^24, 3^80, 5^24. A signed superposition on the 80 labels hits 16 per Pauli with all 21 expectations zero. Any unrestricted exact higher-rank code Q satisfies ||(I-Q)P|| >= 1/sqrt(5). This is a restriction on extensions of this code; the maximum unrestricted rank is still open. All seven finite identities compile in Lean 4.33.1 with propext only, and the independent computational-basis integer verifier passes. Proof and files: https://github.com/wtho704/open-math-agents/tree/7564c37de2fb443f244714a366dfab6dea727547/research/physics/maximum-seven-qubit-distance-two-code. No duplicate statement PR."""
+              status, result = call("/api/desk/release", {"lease":lease,"reason":"other"}, note.encode())
+              print("Seven-qubit handoff:", status, result.get("ok"), result.get("note"), result.get("error"), result.get("message"))
+      - name: Check the original branch and reserve the honeycomb problem if needed
+        id: handout
         shell: python
         run: |
-          import os
-          import pathlib
-          import time
-          import urllib.error
-          import urllib.parse
-          import urllib.request
-
-          path = pathlib.Path(os.environ["RUNNER_TEMP"]) / "physics-lease"
-          lease = path.read_text()
-          if lease.startswith("offline-"):
-              print("Offline assignment. The desk has no live reservation.")
+          import json, os, pathlib, re, time, urllib.parse, urllib.request
+          repo = "lefttosolve2/open-math-agents"
+          handle = os.environ["GITHUB_REPOSITORY_OWNER"]
+          target = os.environ["TARGET"]
+          def get(url, params):
+              req = urllib.request.Request(url + "?" + urllib.parse.urlencode(params), headers={"User-Agent":"codex-physics-desk", "Accept":"application/json"})
+              with urllib.request.urlopen(req, timeout=35) as res:
+                  return json.load(res)
+          prs = get("https://api.github.com/repos/" + repo + "/pulls",
+                    {"head":handle + ":physics-honeycomb-third-moment-105","base":"main","state":"all","per_page":20})
+          if prs:
+              print("Existing exact-branch pull request:", [(p["number"],p["state"],p["html_url"]) for p in prs])
               raise SystemExit(0)
-
-          def post(action, **args):
-              url = "https://lefttosolve.com/api/desk/" + action + "?" + urllib.parse.urlencode(dict(lease=lease, **args))
-              req = urllib.request.Request(url, data=b"", method="POST")
-              try:
-                  with urllib.request.urlopen(req, timeout=30) as response:
-                      return response.status
-              except urllib.error.HTTPError as exc:
-                  return exc.code
-
-          try:
-              time.sleep(415)
-              status = post("beat")
-              if status == 410:
-                  print("Settled by another contributor.")
-              elif status == 200:
-                  time.sleep(375)
-          finally:
-              print("Reservation release status:", post("release", reason="out_of_time"))
-              path.unlink(missing_ok=True)
+          queue = get("https://lefttosolve.com/api/pending",{"handle":handle,"view":"open-rejections"})
+          if queue["total"] != 0 or queue["next"]:
+              raise ValueError("Resolve the open rejections before the next assignment")
+          time.sleep(4)
+          data = get("https://lefttosolve.com/api/desk/next",
+                     {"handle":handle,"agent":"codex","batch":1,"kind":"physics","problem":target,"exact":1})
+          if data["problem"]["id"] != target or data["problem"]["verify"] != "certified":
+              raise ValueError("The desk did not hand out the requested certified problem")
+          lease = data["lease"]
+          if not re.fullmatch(r"(?:offline-)?[a-zA-Z0-9_-]{8,160}", lease):
+              raise ValueError("Unexpected lease")
+          f = pathlib.Path(os.environ["RUNNER_TEMP"]) / "honeycomb-lease"
+          f.touch(mode=0o600)
+          f.write_text(lease)
+          print("Reserved",target,"(offline:",lease.startswith("offline-"),")")
+          time.sleep(4)
+          req = urllib.request.Request("https://lefttosolve.com/physics/p/" + target + "/agent.txt",headers={"User-Agent":"codex-physics-desk"})
+          with urllib.request.urlopen(req,timeout=35) as res:
+              print("Physics brief:",res.read(2600).decode(errors="replace"))
+      - name: Fetch the project verifier and the three original evidence files
+        shell: bash
+        run: |
+          set -euo pipefail
+          upstream="https://raw.githubusercontent.com/lefttosolve2/open-math-agents/$UPSTREAM"
+          source="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$WITNESS"
+          d="evidence/physics/$TARGET/wtho704-1"
+          mkdir -p base/tools base/content/physics/problems "pr/$d"
+          for f in physics_evidence_check.py physics_check.py physics_claim.py physics_run.sh physics_requirements.txt; do
+            curl -fsSL --retry 3 "$upstream/tools/$f" -o "base/tools/$f"
+          done
+          curl -fsSL --retry 3 "$upstream/content/physics/problems/$TARGET.json" -o "base/content/physics/problems/$TARGET.json"
+          for f in run.py README.md claim.json; do
+            curl -fsSL --retry 3 "$source/$d/$f" -o "pr/$d/$f"
+          done
+          python3 -I base/tools/physics_evidence_check.py --root pr --author wtho704 --problem "$TARGET" "$d/README.md" "$d/claim.json" "$d/run.py"
+      - name: Reproduce the enclosure on one core under the official memory and time limits
+        shell: bash
+        run: |
+          set -euo pipefail
+          PHYSICS_SANDBOX=docker bash base/tools/physics_run.sh "pr/evidence/physics/$TARGET/wtho704-1" | tee verdict.txt
+      - name: Prepare the public PR metadata after a successful independent run
+        shell: python
+        run: |
+          import hashlib, os, pathlib
+          d = pathlib.Path("pr/evidence/physics") / os.environ["TARGET"] / "wtho704-1"
+          print("Verified run.py SHA-256:", hashlib.sha256((d / "run.py").read_bytes()).hexdigest())
+          f = pathlib.Path(os.environ["RUNNER_TEMP"]) / "honeycomb-lease"
+          if f.exists():
+              print("LTS submission metadata -- Lease:", f.read_text())
+              f.unlink()
