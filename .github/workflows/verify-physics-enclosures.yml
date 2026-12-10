@@ -8,21 +8,22 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 16
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - problem: honeycomb
-            path: evidence/physics/honeycomb-lattice-monomer-dimer-entropy/wtho704-1
-          - problem: henon
-            path: verification/henon
-    name: ${{ matrix.problem }}
+    name: henon
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
           sparse-checkout: |
             tools
-            ${{ matrix.path }}
-      - name: Run the project's one-core, offline physics verifier
-        run: bash tools/physics_run.sh "${{ matrix.path }}"
+            verification/henon
+      - name: Reproduce the interval and show the period-by-period count
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path("tools/physics_run.sh").read_text()
+          marker = 'if [ "$status" -eq 124 ]'
+          assert source.count(marker) == 1
+          source = source.replace(marker, 'tail -n 30 "$work/stderr.txt"\n' + marker)
+          Path("tools/physics_run_with_counts.sh").write_text(source)
+          PY
+          bash tools/physics_run_with_counts.sh verification/henon

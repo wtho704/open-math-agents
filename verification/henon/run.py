@@ -1076,6 +1076,76 @@ def balanced_trace_excludes(lower, upper, scale):
     return a[0] + d[0] >= threshold or a[1] + d[1] <= -threshold
 
 
+def returning_trace_possible(lower, upper):
+    """Test the necessary trace inequality with outward binary64 interval products."""
+    period, count = lower.shape
+    neg_inf, pos_inf = -np.inf, np.inf
+    initial = np.ones_like(lower)
+    zero = np.zeros_like(lower)
+    a = (np.nextafter(-28.0*upper, neg_inf), np.nextafter(-28.0*lower, pos_inf))
+    b = (3.0*initial, 3.0*initial)
+    c = (10.0*initial, 10.0*initial)
+    d = (zero, zero)
+    blocks = (a,b,c,d)
+
+    def dot_intervals(a,b,c,d):
+        def product(x,y):
+            l,h = x
+            r,s = y
+            v0,v1,v2,v3 = l*r,l*s,h*r,h*s
+            lo = np.minimum(np.minimum(v0,v1),np.minimum(v2,v3))
+            hi = np.maximum(np.maximum(v0,v1),np.maximum(v2,v3))
+            return np.nextafter(lo,neg_inf),np.nextafter(hi,pos_inf)
+        al,ah = product(a,b)
+        cl,ch = product(c,d)
+        return np.nextafter(al+cl,neg_inf),np.nextafter(ah+ch,pos_inf)
+
+    length = period
+    while length>1:
+        even = length - length%2
+        earlier = [(l[:even:2],h[:even:2]) for l,h in blocks]
+        later = [(l[1:even:2],h[1:even:2]) for l,h in blocks]
+        a,b,c,d = later
+        e,f,g,h = earlier
+        merged = (dot_intervals(a,e,b,g),dot_intervals(a,f,b,h),
+                  dot_intervals(c,e,d,g),dot_intervals(c,f,d,h))
+        if length%2:
+            merged = tuple((np.concatenate((l,old_l[-1:])),np.concatenate((h,old_h[-1:])))
+                           for (l,h),(old_l,old_h) in zip(merged,blocks))
+        blocks = merged
+        length = (length+1)//2
+    lower_trace = np.nextafter(blocks[0][0][0] + blocks[3][0][0], neg_inf)
+    upper_trace = np.nextafter(blocks[0][1][0] + blocks[3][1][0], pos_inf)
+    cutoff = np.nextafter(float(10**period + (-3)**period),pos_inf)
+    excluded = np.isfinite(lower_trace) & np.isfinite(upper_trace)
+    excluded &= (lower_trace >= cutoff) | (upper_trace <= -cutoff)
+    return ~excluded
+
+
+def tighten_cyclic_endpoints(lower, upper, scale):
+    """Transport exact strips around two copies of the same closed orbit."""
+    grid = 1 << 64
+    lift = scale // grid
+    if lift*grid != scale:
+        raise ArithmeticError("dyadic grids do not nest")
+    lo = [x//lift for x in lower]
+    hi = [-(-x//lift) for x in upper]
+    period = len(lo)
+    for direction, coefficients in [(1,(10,3,10,-14)),(-1,(3,10,-10,14))]:
+        path = [(direction*k)%period for k in range(2*period+1)]
+        l = [lo[k] for k in path]
+        h = [hi[k] for k in path]
+        if not contract_affine(l,h,1,coefficients):
+            return None
+        for i,k in enumerate(path):
+            lo[k] = max(lo[k],l[i])
+            hi[k] = min(hi[k],h[i])
+        if any(a>b for a,b in zip(lo,hi)):
+            return None
+    return ([max(x,l*lift) for x,l in zip(lower,lo)],
+            [min(x,h*lift) for x,h in zip(upper,hi)])
+
+
 def dyadic_excludes(bl, bh, max_nodes=512):
     """Discard boxes only by exact interval arithmetic on a fixed binary grid.
 
@@ -1152,6 +1222,12 @@ def dyadic_excludes(bl, bh, max_nodes=512):
         visited += 1
         if visited > max_nodes:
             return False
+        refined = tighten_cyclic_endpoints(lower,upper,scale)
+        if refined is None:
+            continue
+        lower,upper = refined
+        if any(l>h for l,h in zip(lower,upper)):
+            continue
         for _ in range(8):
             if trace_excludes(lower, upper):
                 break
@@ -1255,6 +1331,13 @@ def eliminate_batch_union(fl: np.ndarray, fh: np.ndarray, bs: np.ndarray, inA: n
             bb = np.ascontiguousarray(bb[:, ok])
         depth = 0
         while bf_l.shape[1] > 0 and depth < 8 and bf_l.shape[1] < 2048:
+            if bf_l.shape[1] < 512:
+                keep = returning_trace_possible(bf_l,bf_h)
+                bf_l = np.ascontiguousarray(bf_l[:,keep])
+                bf_h = np.ascontiguousarray(bf_h[:,keep])
+                bb = np.ascontiguousarray(bb[:,keep])
+                if not bf_l.shape[1]:
+                    break
             # Hand boxes already near float64 floor (< 1e-8) straight to 144-bit dyadics!
             max_ws = np.max(bf_h - bf_l, axis=0)
             tiny = max_ws < 1e-8
@@ -1462,7 +1545,10 @@ def check_control_orbits():
                 corners.append(a+d)
             limit=grid**n*(10**n+(-3)**n)
             reject=balanced_trace_excludes([l]*n,[h]*n,grid)
-            if reject and not (min(corners)>=limit or max(corners)<=-limit):
+            box_l = np.full((n,1),l/grid)
+            box_h = np.full((n,1),h/grid)
+            float_reject = not bool(returning_trace_possible(box_l,box_h)[0])
+            if (reject or float_reject) and not (min(corners)>=limit or max(corners)<=-limit):
                 raise ArithmeticError("trace bound on a sign box failed its exact corner check")
 
 
