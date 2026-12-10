@@ -76,6 +76,15 @@ $$
 
 The first term uses $\|P(I-Q)\|=\|(I-Q)P\|$ and $\|Ev\|=1$. The frame bound gives $\delta+\epsilon\ge1/\sqrt5$. In particular an exact code has $\epsilon=0$. The witness above gives equality when $\delta=0$. The same exact-code separation applies after any product of single-qubit unitaries and any relabeling of sites, since single-site errors span the same local operator spaces under these changes.
 
+For an exact rank-26 code the same argument controls two principal angles at once. More generally, put $s=\operatorname{rank}Q-24>0$ and take an isometry $U$ with $s$ columns in $\operatorname{ran}Q\cap\ker P$. Write $\sigma_1\ge\sigma_2\ge\cdots$ for the singular values of $P(I-Q)$, and $QEQ=c_EQ$. The columns of $(I-Q)EU$ are orthogonal with common squared norm $1-|c_E|^2$. Also $PEU=P(I-Q)EU$. The variational principle for the sum of the largest $s$ squared singular values gives
+
+$
+3s\ \le\ \sum_{E\in\mathcal E_5}\|PEU\|_{\rm HS}^2
+\ \le\ \left(15-\sum_{E\in\mathcal E_5}|c_E|^2\right)\sum_{i=1}^s\sigma_i^2 .
+$
+
+In particular, if $\operatorname{rank}Q=26$, the two largest squared sine principal angles sum to at least $2/5$.
+
 ## Reproduction
 
 Run *verify.py* with Python 3.10 or later. It constructs all 128 graph kets as real integer arrays in the computational basis, checks their full Gram matrix, applies the physical $X,Y,Z$ matrices, verifies every frame multiplicity, and checks the full Gram and compression matrices for the four trial vectors. It removes the common phase $i$ when applying $Y$. No floating-point arithmetic is used.
