@@ -1,6 +1,6 @@
 import Std
 
-/-! Finite certificate for adding one vector to the specified rank-24 seven-qubit code.
+/-! Finite certificate for extending the specified rank-24 seven-qubit code.
 A graph label is a seven-bit integer with qubit 0 in the least significant bit.
 All arithmetic in the checks is natural-number or integer arithmetic. -/
 
@@ -38,12 +38,20 @@ def amplitude (x : Nat) : Int :=
     if phase % 2 == 0 then 1 else -1
   else 0
 
-def expectation (err : Nat × Option Nat) : Int :=
+/-- Real Walsh character of a seven-bit graph label. -/
+def character (mask x : Nat) : Int :=
+  let inner := ((List.range 7).map (fun j => bit mask j * bit x j)).sum
+  if inner % 2 == 0 then 1 else -1
+
+def charMasks : List Nat := [0, 5, 97, 100]
+def nontrivialMasks : List Nat := [5, 97, 100]
+
+def twistedExpectation (mask : Nat) (err : Nat × Option Nat) : Int :=
   (labels.map fun x =>
     let sign : Int := match err.2 with
       | none => 1
       | some j => if bit x j == 0 then 1 else -1
-    sign * amplitude x * amplitude (x ^^^ err.1)).sum
+    sign * amplitude x * amplitude (x ^^^ err.1) * character mask x).sum
 
 set_option maxRecDepth 32768
 set_option maxHeartbeats 8000000
@@ -64,7 +72,20 @@ theorem trial_hits : errors.all (fun err =>
     ((labels.filter critical).filter (fun x => code (x ^^^ err.1))).length == 16) = true := by
   decide
 
-theorem trial_moments : errors.all (fun err => expectation err == 0) = true := by decide
+theorem trial_moments : errors.all (fun err => twistedExpectation 0 err == 0) = true := by decide
+
+theorem character_differences : charMasks.all (fun a =>
+    charMasks.all (fun b => a == b || nontrivialMasks.contains (a ^^^ b))) = true := by decide
+
+theorem trials_orthogonal : nontrivialMasks.all (fun k =>
+    ((labels.filter critical).map (character k)).sum == 0) = true := by decide
+
+theorem projected_columns_orthogonal : nontrivialMasks.all (fun k =>
+    errors.all (fun err => (((labels.filter critical).filter
+      (fun x => code (x ^^^ err.1))).map (character k)).sum == 0)) = true := by decide
+
+theorem trials_mutually_detect : nontrivialMasks.all (fun k =>
+    errors.all (fun err => twistedExpectation k err == 0)) = true := by decide
 
 #print axioms code_dimension
 #print axioms pure
@@ -73,5 +94,9 @@ theorem trial_moments : errors.all (fun err => expectation err == 0) = true := b
 #print axioms trial_outside
 #print axioms trial_hits
 #print axioms trial_moments
+#print axioms character_differences
+#print axioms trials_orthogonal
+#print axioms projected_columns_orthogonal
+#print axioms trials_mutually_detect
 
 end SevenQubitExtension
