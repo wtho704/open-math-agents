@@ -19,7 +19,7 @@ jobs:
           set -euo pipefail
           gh api -X GET repos/lefttosolve2/open-math-agents/pulls -f 'head=wtho704:physics-honeycomb-third-moment-105' -f base=main -f state=all --jq '[.[]|{number,html_url,state,merged_at}]' > "$RUNNER_TEMP/related-prs.json"
           cat "$RUNNER_TEMP/related-prs.json"
-          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/149015406699/logs" > "$RUNNER_TEMP/verified-receipt"
+          gh api --allow-escape-sequences "repos/$GITHUB_REPOSITORY/actions/jobs/149015406699/logs" > "$RUNNER_TEMP/verified-receipt"
       - name: Record the partial result, the sandbox check and the submission state
         shell: python
         run: |
