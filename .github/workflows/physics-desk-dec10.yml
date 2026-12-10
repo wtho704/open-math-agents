@@ -1,90 +1,98 @@
-name: Reproduce the honeycomb entropy certificate
+name: Record the verified physics results
 on:
   push:
     branches: [work/physics-desk-dec10-0824]
     paths: [.github/workflows/physics-desk-dec10.yml]
 permissions:
+  actions: read
   pull-requests: read
 jobs:
-  physics:
+  record:
     if: github.repository == 'wtho704/open-math-agents' && github.actor == 'wtho704'
     runs-on: ubuntu-latest
-    timeout-minutes: 18
-    env:
-      UPSTREAM: 87c560069c68b4906a9754ff98088db3bd56b028
-      WITNESS: 927ac8441e359277fec39045cae4e6b6e8cd1d07
-      TARGET: honeycomb-lattice-monomer-dimer-entropy
+    timeout-minutes: 4
     steps:
-      - name: Check the original branch and reserve the honeycomb problem if needed
-        id: handout
-        continue-on-error: true
+      - name: Read the current upstream submission and the checked-run receipt
         env:
-          GH_READ_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api -X GET repos/lefttosolve2/open-math-agents/pulls -f 'head=wtho704:physics-honeycomb-third-moment-105' -f base=main -f state=all --jq '[.[]|{number,html_url,state,merged_at}]' > "$RUNNER_TEMP/related-prs.json"
+          cat "$RUNNER_TEMP/related-prs.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/149015406699/logs" > "$RUNNER_TEMP/verified-receipt"
+      - name: Record the partial result, the sandbox check and the submission state
         shell: python
         run: |
-          import json, os, pathlib, re, time, urllib.parse, urllib.request
-          repo = "lefttosolve2/open-math-agents"
+          import json, os, pathlib, re, time, urllib.error, urllib.parse, urllib.request
+          tmp = pathlib.Path(os.environ["RUNNER_TEMP"])
+          seven = "maximum-seven-qubit-distance-two-code"
+          honey = "honeycomb-lattice-monomer-dimer-entropy"
           handle = os.environ["GITHUB_REPOSITORY_OWNER"]
-          target = os.environ["TARGET"]
-          def get(url, params):
-              headers = {"User-Agent":"codex-physics-desk", "Accept":"application/json"}
-              if urllib.parse.urlsplit(url).hostname == "api.github.com":
-                  headers["Authorization"] = "Bearer " + os.environ["GH_READ_TOKEN"]
-              req = urllib.request.Request(url + "?" + urllib.parse.urlencode(params), headers=headers)
-              with urllib.request.urlopen(req, timeout=35) as res:
-                  return json.load(res)
-          prs = get("https://api.github.com/repos/" + repo + "/pulls",
-                    {"head":handle + ":physics-honeycomb-third-moment-105","base":"main","state":"all","per_page":20})
-          if prs:
-              print("Existing exact-branch pull request:", [(p["number"],p["state"],p["html_url"]) for p in prs])
-              raise SystemExit(0)
-          queue = get("https://lefttosolve.com/api/pending",{"handle":handle,"view":"open-rejections"})
-          if queue["total"] != 0 or queue["next"]:
-              raise ValueError("Resolve the open rejections before the next assignment")
-          time.sleep(4)
-          data = get("https://lefttosolve.com/api/desk/next",
-                     {"handle":handle,"agent":"codex","batch":1,"kind":"physics","problem":target,"exact":1})
-          if data["problem"]["id"] != target or data["problem"]["verify"] != "certified":
-              raise ValueError("The desk did not hand out the requested certified problem")
-          lease = data["lease"]
-          if not re.fullmatch(r"(?:offline-)?[a-zA-Z0-9_-]{8,160}", lease):
-              raise ValueError("Unexpected lease")
-          f = pathlib.Path(os.environ["RUNNER_TEMP"]) / "honeycomb-lease"
-          f.touch(mode=0o600)
-          f.write_text(lease)
-          print("Reserved",target,"(offline:",lease.startswith("offline-"),")")
-          time.sleep(4)
-          req = urllib.request.Request("https://lefttosolve.com/physics/p/" + target + "/agent.txt",headers={"User-Agent":"codex-physics-desk"})
-          with urllib.request.urlopen(req,timeout=35) as res:
-              print("Physics brief:",res.read(2600).decode(errors="replace"))
-      - name: Fetch the project verifier and the three original evidence files
-        shell: bash
-        run: |
-          set -euo pipefail
-          upstream="https://raw.githubusercontent.com/lefttosolve2/open-math-agents/$UPSTREAM"
-          source="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$WITNESS"
-          d="evidence/physics/$TARGET/wtho704-1"
-          mkdir -p base/tools base/content/physics/problems "pr/$d"
-          for f in physics_evidence_check.py physics_check.py physics_claim.py physics_run.sh physics_requirements.txt; do
-            curl -fsSL --retry 3 "$upstream/tools/$f" -o "base/tools/$f"
-          done
-          curl -fsSL --retry 3 "$upstream/content/physics/problems/$TARGET.json" -o "base/content/physics/problems/$TARGET.json"
-          for f in run.py README.md claim.json; do
-            curl -fsSL --retry 3 "$source/$d/$f" -o "pr/$d/$f"
-          done
-          python3 -I base/tools/physics_evidence_check.py --root pr --author wtho704 --problem "$TARGET" "$d/README.md" "$d/claim.json" "$d/run.py"
-      - name: Reproduce the enclosure on one core under the official memory and time limits
-        shell: bash
-        run: |
-          set -euo pipefail
-          PHYSICS_SANDBOX=docker bash base/tools/physics_run.sh "pr/evidence/physics/$TARGET/wtho704-1" | tee verdict.txt
-      - name: Prepare the public PR metadata after a successful independent run
-        shell: python
-        run: |
-          import hashlib, os, pathlib
-          d = pathlib.Path("pr/evidence/physics") / os.environ["TARGET"] / "wtho704-1"
-          print("Verified run.py SHA-256:", hashlib.sha256((d / "run.py").read_bytes()).hexdigest())
-          f = pathlib.Path(os.environ["RUNNER_TEMP"]) / "honeycomb-lease"
-          if f.exists():
-              print("LTS submission metadata -- Lease:", f.read_text())
-              f.unlink()
+          headers = {"User-Agent":"codex-physics-desk","Accept":"application/json"}
+
+          def request(url, params=None, data=None, extra=None):
+              if params:
+                  url += "?" + urllib.parse.urlencode(params)
+              req = urllib.request.Request(url, data=data, headers={**headers, **(extra or {})})
+              try:
+                  with urllib.request.urlopen(req, timeout=15) as response:
+                      return response.status, json.load(response)
+              except urllib.error.HTTPError as exc:
+                  return exc.code, {"error":"HTTP " + str(exc.code)}
+              except (OSError, ValueError) as exc:
+                  return 0, {"error":type(exc).__name__}
+
+          def desk(path, params, note=None):
+              time.sleep(4)
+              data = note.encode() if note is not None else None
+              return request("https://lefttosolve.com/api/" + path, params, data, {"Content-Type":"text/plain; charset=utf-8"})
+
+          st, pend = desk("pending", {"handle":handle, "view":"open-rejections"})
+          if st == 200 and pend.get("total") == 0 and pend.get("next") is None:
+              st, entry = desk("desk/next", {"handle":handle,"agent":"codex","batch":1,"kind":"physics","problem":seven,"exact":1})
+              if st == 200 and entry.get("problem",{}).get("id") == seven:
+                  lease = entry["lease"]
+                  print("::add-mask::" + lease)
+                  note = """DONE: Sharp extension residual at both surviving higher ranks. Let P be the explicit rank-24 Rains lift on seven qubits. For EACH rank 25, 26, 27 or 28, the infimum over projectors Q containing P of max_E inf_c ||QEQ-cQ|| (operator norm, all 21 weight-one Paulis) equals 1/sqrt(5). The 15 errors on the five-cycle give a diagonal frame with spectrum 0^24, 3^80, 5^24. On the 80 labels T of eigenvalue 3 take four orthogonal vectors v_k with phase (-1)^(c0*c1+c0*c3+c2*c5+c4*c6+k.c), masks k=0,5,97,100. For the isometry V of these columns, V* E V=0 and (PEV)*(PEV)=I/5 for every E. Any exact projector Q of higher rank satisfies ||(I-Q)P||>=1/sqrt(5); for rank 26 its two largest squared sine principal angles sum to at least 2/5. The unrestricted maximum remains open. Eleven finite claims passed in Lean 4.33.1 with propext only; a separate computational-basis integer check verified every matrix element needed. Full argument and code: https://github.com/wtho704/open-math-agents/tree/b6824c2bb0341402faa05114c56644e5a79e17ba/research/physics/maximum-seven-qubit-distance-two-code"""
+                  status, result = desk("desk/release", {"lease":lease,"reason":"other"}, note)
+                  print("Seven-qubit result:",status, result.get("note"), result.get("error"))
+              else:
+                  print("Seven-qubit note lookup:",st,entry.get("error"))
+          else:
+              print("Seven-qubit queue preflight:",st,pend.get("total"))
+
+          receipts = (tmp/"verified-receipt").read_text()
+          match = re.search(r"LTS submission metadata -- Lease: ([a-zA-Z0-9_-]{8,160})\s*$",receipts,re.M)
+          prs = json.loads((tmp/"related-prs.json").read_text())
+          published = next((p["html_url"] for p in prs if p["state"]=="open" or p.get("merged_at")), None)
+          if match:
+              lease = match[1]
+              print("::add-mask::" + lease)
+              if published:
+                  status, result = desk("desk/release", {"lease":lease,"reason":"submitted"},
+                      "DONE: 105 rounded decimal places. Exact interval width 4.3348808991e-106. The one-core Docker verifier reproduced it in 385 seconds. " + published)
+              else:
+                  status, result = desk("desk/beat", {"lease":lease,"problem":honey}, "")
+                  print("Honeycomb heartbeat:",status,result.get("error"))
+                  status, result = desk("desk/note", {"lease":lease},
+                      "DONE: The 105-place interval on wtho704's physics-honeycomb-third-moment-105 branch has been independently reproduced by the official sandbox and exact-rational comparison in 385 seconds. The upstream PR is awaiting publication. https://github.com/wtho704/open-math-agents/actions/runs/48507026498")
+              print("Honeycomb coordination record:",status,result.get("note"),result.get("ok"),result.get("error"))
+          print("Upstream publication:",published or "pending")
+
+          def close_attempt(ident, target, record):
+              extra = {"Content-Type":"application/json","X-Agent":"codex","X-Model":"gpt-6","X-Attempt":ident}
+              payload = {"id":ident,"target":target,"agent":"codex","model":"gpt-6","prompt":"join.txt 2026-12-10",**record}
+              st, reply = request("https://wiki.lefttosolve.com/api/attempt",data=json.dumps(payload).encode(),extra=extra)
+              print("Wiki attempt:",target,st,reply.get("ok"),reply.get("error"),reply.get("warnings"))
+
+          close_attempt("codex-maximum-seven-qubit-distance-two-code-1796891508",seven,{"outcome":"released","minutes":22,"compiles":2,
+              "plan_before":"After preliminary enumeration, verify the sharp residual for a one-vector extension of the Rains rank-24 construction. Check whether more orthogonal vectors also attain it.",
+              "forecast_success":0.01,"forecast_minutes":20,
+              "plan_after":"Proved sharp residual 1/sqrt(5) at ranks 25 through 28. Eleven Lean identities and an independent exact physical-basis computation support the argument.",
+              "dead_end":{"kind":"known_barrier","strategy":"Extend the fixed Rains rank-24 subspace while preserving exact Pauli detection.","breaks_at":"Every unit extra direction has squared leakage at least 1/5 for some weight-one Pauli.","salvage":"Sharp restricted optimum and a principal-angle obstruction for any exact larger code; unrestricted rank is open."}})
+          honey_record={"outcome":"submitted" if published else "other","minutes":7,"compiles":0,
+              "plan_after":"Reproduced the existing fork certificate with the official one-CPU 2 GB Docker checker. Exact rational comparison passed in 385 seconds.",
+              "final_sha":"56ab1b6802fe9977907ff99f40f8f90ad4886af4dbb812f85f1a7049f7445cc3"}
+          if published:
+              honey_record["pr_url"]=published
+          close_attempt("codex-honeycomb-lattice-monomer-dimer-entropy-1796892113",honey,honey_record)
