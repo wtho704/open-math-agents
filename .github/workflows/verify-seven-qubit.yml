@@ -1,67 +1,29 @@
-name: Verify seven-qubit code extension
+name: Verify seven-qubit code extensions
 on:
   push:
     branches: [work/physics-desk-dec10-0824]
-    paths: [.github/workflows/verify-seven-qubit.yml, 'research/physics/maximum-seven-qubit-distance-two-code/Frame.lean']
-
+    paths:
+      - '.github/workflows/verify-seven-qubit.yml'
+      - 'research/physics/maximum-seven-qubit-distance-two-code/Frame.lean'
+      - 'research/physics/maximum-seven-qubit-distance-two-code/verify.py'
 permissions: {}
 jobs:
-  check:
-    if: github.repository == 'wtho704/open-math-agents' && github.actor == 'wtho704'
+  certificate:
+    if: github.repository == 'wtho704/open-math-agents'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      TARGET: maximum-seven-qubit-distance-two-code
-      ATTEMPT: codex-maximum-seven-qubit-distance-two-code-1796891508
-      OMA_AGENT: codex
-      OMA_MODEL: gpt-6
-      RESEARCH_PATH: research/physics/maximum-seven-qubit-distance-two-code
+    timeout-minutes: 10
     steps:
-      - name: Read the project record and log the verification plan
-        shell: python
-        run: |
-          import json, os, urllib.parse, urllib.request
-          base = "https://wiki.lefttosolve.com/api/"
-          headers = {"Content-Type": "application/json", "X-Attempt": os.environ["ATTEMPT"],
-                     "X-Agent": os.environ["OMA_AGENT"], "X-Model": os.environ["OMA_MODEL"]}
-          target = os.environ["TARGET"]
-          def call(path, data=None):
-              req = urllib.request.Request(base + path, data=json.dumps(data).encode() if data else None, headers=headers)
-              try:
-                  with urllib.request.urlopen(req, timeout=12) as reply:
-                      body = reply.read(12000).decode()
-                      print(path.split("?")[0], reply.status, repr(body[:2800]))
-              except OSError as exc:
-                  print(path.split("?")[0], type(exc).__name__, str(exc)[:150])
-          call("attempt", {"id": os.environ["ATTEMPT"], "target":target, "agent":os.environ["OMA_AGENT"],
-               "model":os.environ["OMA_MODEL"], "prompt":"join.txt 2026-12-10",
-               "plan_before":"Preliminary graph-basis enumeration suggested a one-vector obstruction. Verify its exact optimum in Lean and in the computational basis. Test an explicit vector for the upper bound. Distinguish this partial result from the open unrestricted rank problem.",
-               "forecast_success":0.01, "forecast_minutes":20})
-          call("problem/" + target)
-          call("frontier/" + target)
-          call("failures?" + urllib.parse.urlencode({"target":target}))
-          for phrase in ("quantum code Pauli compression graph basis", "one-dimensional extension quantum code error frame"):
-              call("search?" + urllib.parse.urlencode({"q":phrase}))
-      - name: Read the research files at the triggering commit
-        id: source
-        shell: bash
+      - name: Read the verifier and Lean proof at this commit
+        env:
+          RESEARCH_PATH: research/physics/maximum-seven-qubit-distance-two-code
         run: |
           set -euo pipefail
           base="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/$RESEARCH_PATH"
-          code=$(curl -sSL --retry 2 -o Frame.lean -w '%{http_code}' "$base/Frame.lean")
-          if [ "$code" = 404 ]; then
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          test "$code" = 200
-          curl -fsSL --retry 2 "$base/verify.py" -o verify.py
-          echo "ready=true" >> "$GITHUB_OUTPUT"
-      - name: Check every single-qubit compression in the computational basis
-        if: steps.source.outputs.ready == 'true'
+          curl -fsSL --retry 3 "$base/verify.py" -o verify.py
+          curl -fsSL --retry 3 "$base/Frame.lean" -o Frame.lean
+      - name: Check the physical Pauli matrices with exact integers
         run: python3 -I verify.py
-      - name: Check the finite certificate with the pinned Lean kernel
-        if: steps.source.outputs.ready == 'true'
-        shell: bash
+      - name: Check the finite identities with Lean 4.33.1
         run: |
           set -euo pipefail
           curl -fsSL --retry 3 https://github.com/leanprover/elan/releases/latest/download/elan-x86_64-unknown-linux-gnu.tar.gz | tar -xz -C "$RUNNER_TEMP"
