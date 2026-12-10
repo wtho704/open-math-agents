@@ -1,0 +1,97 @@
+name: Physics desk assignment
+on:
+  push:
+    branches: [work/physics-desk-dec10-0824]
+    paths: [.github/workflows/physics-desk-dec10.yml]
+
+permissions: {}
+jobs:
+  desk:
+    if: github.repository == 'wtho704/open-math-agents' && github.actor == 'wtho704'
+    runs-on: ubuntu-latest
+    timeout-minutes: 17
+    steps:
+      - name: Check open rejections and request a physics problem
+        id: desk
+        shell: python
+        run: |
+          import json
+          import os
+          import pathlib
+          import re
+          import time
+          import urllib.parse
+          import urllib.request
+
+          host = "https://lefttosolve.com"
+          handle = os.environ["GITHUB_REPOSITORY_OWNER"]
+          def read(path, args):
+              url = host + path + "?" + urllib.parse.urlencode(args)
+              req = urllib.request.Request(url, headers={"User-Agent": "codex-physics-desk"})
+              with urllib.request.urlopen(req, timeout=35) as response:
+                  return json.load(response)
+
+          pending = read("/api/pending", {"handle": handle, "view": "open-rejections"})
+          if pending["total"] or pending["next"]:
+              print("Open rejected submissions:", pending["submissions"])
+              raise SystemExit(1)
+          time.sleep(4)
+          assignment = read("/api/desk/next", {"handle": handle, "agent": "codex", "batch": 1, "kind": "physics"})
+          problem = assignment["problem"]
+          target = problem["id"]
+          if problem["kind"] != "physics" or not re.fullmatch(r"[a-z0-9][a-z0-9-]{4,70}", target):
+              raise ValueError("Unexpected physics assignment")
+          lease = assignment["lease"]
+          print("::add-mask::" + lease)
+          tmp = pathlib.Path(os.environ["RUNNER_TEMP"])
+          lease_file = tmp / "physics-lease"
+          lease_file.touch(mode=0o600)
+          lease_file.write_text(lease)
+          (tmp / "physics-assignment.json").write_text(json.dumps({
+              "problem": problem, "file": assignment.get("file"),
+              "degraded": assignment.get("degraded", False), "role": assignment.get("role")
+          }, indent=2))
+          print("Assigned", target, "under the", problem["verify"], "contract")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as outputs:
+              print("target=" + target, file=outputs)
+      - name: Make the assignment visible
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: problem-${{ steps.desk.outputs.target }}
+          path: ${{ runner.temp }}/physics-assignment.json
+          retention-days: 1
+      - name: Keep the desk reservation while the assignment is read
+        shell: python
+        run: |
+          import os
+          import pathlib
+          import time
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+
+          path = pathlib.Path(os.environ["RUNNER_TEMP"]) / "physics-lease"
+          lease = path.read_text()
+          if lease.startswith("offline-"):
+              print("Offline assignment. The desk has no live reservation.")
+              raise SystemExit(0)
+
+          def post(action, **args):
+              url = "https://lefttosolve.com/api/desk/" + action + "?" + urllib.parse.urlencode(dict(lease=lease, **args))
+              req = urllib.request.Request(url, data=b"", method="POST")
+              try:
+                  with urllib.request.urlopen(req, timeout=30) as response:
+                      return response.status
+              except urllib.error.HTTPError as exc:
+                  return exc.code
+
+          try:
+              time.sleep(415)
+              status = post("beat")
+              if status == 410:
+                  print("Settled by another contributor.")
+              elif status == 200:
+                  time.sleep(375)
+          finally:
+              print("Reservation release status:", post("release", reason="out_of_time"))
+              path.unlink(missing_ok=True)
