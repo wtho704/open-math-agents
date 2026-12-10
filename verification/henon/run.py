@@ -1146,7 +1146,7 @@ def tighten_cyclic_endpoints(lower, upper, scale):
             [min(x,h*lift) for x,h in zip(upper,hi)])
 
 
-def dyadic_excludes(bl, bh, max_nodes=512):
+def _prove_dyadic_exclusion(bl, bh, max_nodes=512):
     """Discard boxes only by exact interval arithmetic on a fixed binary grid.
 
     The incoming endpoints are binary64 enclosures. Floating point is used to
@@ -1257,6 +1257,48 @@ def dyadic_excludes(bl, bh, max_nodes=512):
     return True
 
 
+# Each cache hit requires coordinatewise inclusion in a box already proved empty
+# of sinks. Sign words only index possible matches. A cache miss has no effect.
+_checked_envelopes = {}
+_expanded_attempts = set()
+
+
+def dyadic_excludes(bl, bh, max_nodes=512):
+    bl = np.asarray(bl)
+    bh = np.asarray(bh)
+    itinerary = (len(bl), np.packbits(bl+bh >= 0).tobytes())
+    saved = _checked_envelopes.get(itinerary, [])
+    if any(np.all(bl>=l) and np.all(bh<=h) for l,h in saved):
+        return True
+
+    def remember(l,h):
+        if len(_checked_envelopes)>=8192:
+            _checked_envelopes.clear()
+        boxes = _checked_envelopes.setdefault(itinerary,[])
+        boxes[:] = [(x,y) for x,y in boxes if not (np.all(x>=l) and np.all(y<=h))]
+        boxes.append((l.copy(),h.copy()))
+        if len(boxes)>12:
+            del boxes[0]
+
+    if np.max(bh-bl) <= 1e-4:
+        grid = 1 << 21
+        ql = np.floor(bl*grid).astype(np.int32) - 1
+        qh = np.ceil(bh*grid).astype(np.int32) + 1
+        slot = (itinerary,ql.tobytes(),qh.tobytes())
+        if slot not in _expanded_attempts:
+            if len(_expanded_attempts)>=8192:
+                _expanded_attempts.clear()
+            _expanded_attempts.add(slot)
+            l,h = ql/grid,qh/grid
+            if np.all(l<=bl) and np.all(bh<=h) and _prove_dyadic_exclusion(l,h,max_nodes=2):
+                remember(l,h)
+                return True
+    if _prove_dyadic_exclusion(bl,bh,max_nodes):
+        remember(bl,bh)
+        return True
+    return False
+
+
 def eliminate_batch_union(fl: np.ndarray, fh: np.ndarray, bs: np.ndarray, inA: np.ndarray, inB: np.ndarray, idx0: int):
     """Eliminate a batch of period-p union boxes down to ZERO, returning (remaining, iv_calls)."""
     p, N = fl.shape
@@ -1336,6 +1378,19 @@ def eliminate_batch_union(fl: np.ndarray, fh: np.ndarray, bs: np.ndarray, inA: n
                 bf_l = np.ascontiguousarray(bf_l[:,keep])
                 bf_h = np.ascontiguousarray(bf_h[:,keep])
                 bb = np.ascontiguousarray(bb[:,keep])
+                if not bf_l.shape[1]:
+                    break
+            # Try the exact test on each parent before producing up to 256 children.
+            # If it exhausts its small node allowance the ordinary subdivision continues.
+            if depth in (0,2,5) and bf_l.shape[1] <= 64:
+                parent_width = np.max(bf_h-bf_l,axis=0)
+                kept = np.ones(len(parent_width),dtype=bool)
+                for j in np.flatnonzero(parent_width < 0.10):
+                    iv_calls += 1
+                    kept[j] = not dyadic_excludes(bf_l[:,j],bf_h[:,j],max_nodes=3)
+                bf_l = np.ascontiguousarray(bf_l[:,kept])
+                bf_h = np.ascontiguousarray(bf_h[:,kept])
+                bb = np.ascontiguousarray(bb[:,kept])
                 if not bf_l.shape[1]:
                     break
             # Hand boxes already near float64 floor (< 1e-8) straight to 144-bit dyadics!
