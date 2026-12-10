@@ -46,6 +46,10 @@ import sys
 import time
 from fractions import Fraction
 
+import os
+for variable in ("OPENBLAS_NUM_THREADS","VECLIB_MAXIMUM_THREADS","OMP_NUM_THREADS","MKL_NUM_THREADS"):
+    os.environ[variable] = "1"
+
 import numpy as np
 
 # Target maximum excluded period (certifies theta in [0, 1/(P_MAX + 1)])
@@ -1416,7 +1420,54 @@ def tighten_marked(lo, hi):
             np.array(new_hi,dtype=np.int64).reshape(-1,hi.shape[1]))
 
 
+def check_control_orbits():
+    """Check exact outward contraction against independently enclosed trajectories."""
+    from itertools import product
+    from math import isqrt
+
+    fine = 1 << 600
+    def check_path(intervals):
+        lo = [(l*D)//fine - 4 for l, h in intervals]
+        hi = [-((-h*D)//fine) + 4 for l, h in intervals]
+        kept, lower, upper = tighten_marked(np.array([lo],dtype=np.int64),
+                                           np.array([hi],dtype=np.int64))
+        if len(kept) != 1:
+            raise ArithmeticError("marked contractor removed a control orbit")
+        for k, (l, h) in enumerate(intervals):
+            if not int(lower[0,k])*fine <= l*D <= h*D <= int(upper[0,k])*fine:
+                raise ArithmeticError("marked contractor clipped a control orbit")
+
+    radical = isqrt(609*fine*fine)
+    for numer_l, numer_u in [(-7*fine+radical,-7*fine+radical+1),
+                             (-7*fine-radical-1,-7*fine-radical)]:
+        check_path([(numer_l//28,-(-numer_u//28))]*49)
+    for a, b in [(0,0),(1,1),(-1,1),(1,2),(-2,-3)]:
+        path = [(a*fine//16,)*2,(b*fine//16,)*2]
+        for _ in range(47):
+            (p,q),(l,h) = path[-2:]
+            near, far = max(0,l,-h), max(abs(l),abs(h))
+            low = 10*fine*fine + 3*fine*p - 14*far*far
+            high = 10*fine*fine + 3*fine*q - 14*near*near
+            path.append((low//(10*fine),-(-high//(10*fine))))
+        check_path(path)
+
+    grid=16
+    for n in range(1,7):
+        for l,h in [(-15,-12),(-7,2),(0,1),(12,15)]:
+            corners=[]
+            for xs in product((l,h), repeat=n):
+                a,b,c,d=1,0,0,1
+                for x in xs:
+                    a,b,c,d=-28*x*a+3*grid*c,-28*x*b+3*grid*d,10*grid*a,10*grid*b
+                corners.append(a+d)
+            limit=grid**n*(10**n+(-3)**n)
+            reject=balanced_trace_excludes([l]*n,[h]*n,grid)
+            if reject and not (min(corners)>=limit or max(corners)<=-limit):
+                raise ArithmeticError("trace bound on a sign box failed its exact corner check")
+
+
 def main():
+    check_control_orbits()
     if not __debug__:
         raise RuntimeError("Run with assertions enabled")
     t0 = time.time()
