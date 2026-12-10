@@ -1,0 +1,28 @@
+name: Reproduce physics enclosures
+on:
+  push:
+    branches: [verify-honeycomb-and-henon-dec10]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - problem: honeycomb
+            path: evidence/physics/honeycomb-lattice-monomer-dimer-entropy/wtho704-1
+          - problem: henon
+            path: verification/henon
+    name: ${{ matrix.problem }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools
+            ${{ matrix.path }}
+      - name: Run the project's one-core, offline physics verifier
+        run: bash tools/physics_run.sh "${{ matrix.path }}"
