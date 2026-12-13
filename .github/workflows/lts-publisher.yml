@@ -42,7 +42,8 @@ jobs:
     timeout-minutes: 15
     environment:
       name: lts-publisher
-      deployment: false
+      # A manual check can initialize the environment. Polling creates no deployments.
+      deployment: ${{ inputs.mode == 'check' }}
     steps:
       - name: Check math batches and publish eligible work
         env:
