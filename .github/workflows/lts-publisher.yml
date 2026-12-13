@@ -87,6 +87,10 @@ jobs:
               pass
 
 
+          class Unavailable(Stop):
+              """A read request timed out or GitHub returned a temporary server error."""
+
+
           def require(test, reason):
               if not test:
                   raise Stop(reason)
@@ -111,16 +115,21 @@ jobs:
               if data is not None:
                   headers["Content-Type"] = "application/json"
               req = urllib.request.Request("https://api.github.com/" + path, data, headers)
-              for attempt in range(3):
+              attempts = 1 if writing or "/compare/" in path else 3
+              for attempt in range(attempts):
                   try:
                       with http.open(req, timeout=75) as r:
                           return json.load(r), r.headers
                   except urllib.error.HTTPError as e:
-                      if writing or attempt == 2 or e.code not in (500, 502, 503, 504):
+                      if writing or e.code not in (500, 502, 503, 504):
                           raise Stop(f"GitHub HTTP {e.code} for {path.split('?')[0]}. Check access and PR history.") from None
+                      if attempt + 1 == attempts:
+                          raise Unavailable(f"GitHub HTTP {e.code} while reading {path.split('?')[0]}.") from None
                   except (OSError, ValueError):
-                      if writing or attempt == 2:
+                      if writing:
                           raise Stop("No confirmed response from GitHub. Recheck branch and PR history.") from None
+                      if attempt + 1 == attempts:
+                          raise Unavailable("GitHub did not return a complete response.") from None
                   time.sleep(3 * (attempt + 1))
 
 
@@ -128,15 +137,28 @@ jobs:
               return request(path)[0]
 
 
-          def graphql(query, **variables):
+          def query_data(query, **variables):
               result = request("graphql", {"query": query, "variables": variables})[0]
-              require("data" in result and not result.get("errors"), "GitHub could not confirm the branch history.")
-              return result["data"]["repository"]
+              require(result.get("data") and not result.get("errors"), "GitHub could not confirm the requested data.")
+              return result["data"]
+
+
+          def graphql(query, **variables):
+              return query_data(query, **variables)["repository"]
+
+
+          def summary(text):
+              if os.environ.get("GITHUB_STEP_SUMMARY"):
+                  with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as out:
+                      print(text + "\n", file=out)
 
 
           def credential():
               if not TOKEN:
-                  print("::notice::Setup pending. Configure the lts-publisher environment and its LTS_GITHUB_TOKEN secret.")
+                  print("::warning::Publishing is off. The lts-publisher environment needs its LTS_GITHUB_TOKEN secret.")
+                  summary("**Publishing is off.** In [repository environments](https://github.com/" + FORK +
+                          "/settings/environments), restrict `lts-publisher` to the `main` branch and add the "
+                          "`LTS_GITHUB_TOKEN` environment secret. A successful read-only check only validates the batch.")
                   return False
               identity, headers = request("user", user=True)
               require(identity.get("login") == OWNER, "Expected a personal token for wtho704.")
@@ -150,6 +172,7 @@ jobs:
                       and rules["branch_policies"][0].get("type", "branch") == "branch",
                       "The only lts-publisher deployment rule should allow the main branch.")
               print("Credential verified for wtho704. Environment restricted to main.")
+              summary("GitHub authenticated **wtho704**. The publishing environment is restricted to `main`.")
               return True
 
 
@@ -185,6 +208,61 @@ jobs:
               return rows[0]["number"] if rows else None
 
 
+          def pending_paths():
+              """Other chats may have opened a PR since this branch was pushed."""
+              paths = {}
+              after = None
+              while True:
+                  page = query_data("""
+                  query($after:String) {
+                    search(query:"repo:lefttosolve2/open-math-agents is:pr is:open author:wtho704",
+                           type:ISSUE, first:40, after:$after) {
+                      issueCount pageInfo {hasNextPage endCursor}
+                      nodes { ... on PullRequest {number headRefName headRepository{nameWithOwner} changedFiles} }
+                    }
+                  }""", after=after)["search"]
+                  require(page["issueCount"] <= 1000, "Too many open PRs to check for overlaps.")
+                  for pr in page["nodes"]:
+                      require(pr and pr.get("number"), "Incomplete open PR inventory.")
+                      if (pr.get("headRepository") or {}).get("nameWithOwner") != FORK:
+                          continue
+                      if not pr["headRefName"].startswith("oma/batch-"):
+                          continue
+                      number, count = int(pr["number"]), pr["changedFiles"]
+                      require(0 < count <= 200, "Unexpected size for an open math batch.")
+                      files = set()
+                      for i in range(1, (count+99)//100 + 1):
+                          rows = get(f"repos/{BASE}/pulls/{number}/files?per_page=100&page={i}")
+                          files.update(r["filename"] for r in rows if PATH.fullmatch(r["filename"]))
+                      require(len(files) == count, f"Incomplete file list for PR #{number}.")
+                      paths.update({f: number for f in files})
+                  if not page["pageInfo"]["hasNextPage"]:
+                      return paths
+                  after = page["pageInfo"]["endCursor"]
+
+
+          def compare_separately(branch, sha, n):
+              # Rendering the comparison times out on long histories. Check ancestry
+              # separately and paginate immutable commit files. Keep the same guarantees.
+              repo = graphql("""
+              query($head:String!) {
+                repository(owner:"lefttosolve2", name:"open-math-agents") {
+                  ref(qualifiedName:"refs/heads/main") {
+                    compare(headRef:$head) {aheadBy commits(first:1){nodes{oid}}}
+                  }
+                }
+              }""", head=OWNER + ":" + branch)
+              comparison = (repo["ref"] or {}).get("compare")
+              require(comparison and comparison["aheadBy"] == 1 and
+                      comparison["commits"]["nodes"] == [{"oid": sha}], "Could not confirm the batch parent on main.")
+              files = []
+              for i in range(1, (n+99)//100 + 1):
+                  result = get(f"repos/{FORK}/commits/{sha}?per_page=100&page={i}")
+                  require(result["sha"] == sha, "Unexpected commit on file page.")
+                  files.extend(result.get("files", []))
+              return files
+
+
           def verify(branch, tip):
               sha = tip["oid"]
               require(re.fullmatch("[0-9a-f]{40}", sha), "Invalid commit ID.")
@@ -194,10 +272,14 @@ jobs:
               msg = re.fullmatch(r"\[batch\] ([1-9][0-9]{0,2}) files", tip["messageHeadline"])
               require(msg and int(msg[1]) <= 200 and tip["parents"]["totalCount"] == 1, "Not a standard batch.")
               n = int(msg[1])
-              diff = get(f"repos/{BASE}/compare/main...{OWNER}:{branch}?per_page=1")
-              require(diff["ahead_by"] == 1 and [c["sha"] for c in diff["commits"]] == [sha],
-                      "The upstream comparison changed or contains multiple commits.")
-              files = diff.get("files", [])
+              try:
+                  diff = get(f"repos/{BASE}/compare/main...{OWNER}:{branch}?per_page=1")
+                  require(diff["ahead_by"] == 1 and [c["sha"] for c in diff["commits"]] == [sha],
+                          "The upstream comparison changed or contains multiple commits.")
+                  files = diff.get("files", [])
+              except Unavailable:
+                  print("Retrying the comparison with separate history and file checks.")
+                  files = compare_separately(branch, sha, n)
               require(len(files) == n and len({f["filename"] for f in files}) == n, "Incomplete or unexpected file list.")
               paths = []
               for f in files:
@@ -223,6 +305,7 @@ jobs:
               print(f"https://github.com/{BASE}/pull/{int(pr['number'])}", flush=True)
               require(pr["head"]["sha"] == current and pr["user"]["login"] == OWNER,
                       "Created PR needs review. Unexpected revision or account.")
+              summary(f"[Opened PR #{int(pr['number'])}](https://github.com/{BASE}/pull/{int(pr['number'])}) for `{branch}`.")
 
 
           def run():
@@ -244,10 +327,11 @@ jobs:
               ready = credential()
               if MODE == "check":
                   print("Read-only check. No pull requests will be created.")
+                  summary("**Read-only check.** This run cannot create a pull request.")
               elif not ready:
                   require(not names and MODE == "scan", "Waiting for the GitHub environment secret.")
                   return
-              failed, sent = False, set()
+              failed, sent, pending = False, set(), None
               for b in names:
                   try:
                       previous = prior(b)
@@ -255,11 +339,17 @@ jobs:
                           print(f"{b} already filed as PR #{previous}.")
                           continue
                       paths = verify(b, rows[b])
+                      if pending is None:
+                          pending = pending_paths()
+                      overlap = next((pending[p] for p in paths if p in pending), None)
+                      require(not overlap, f"File overlap with open PR #{overlap}.")
                       print(f"{b} passed structural checks for {len(paths)} files.")
+                      if MODE == "check":
+                          summary(f"`{b}` passed the branch and file checks for {len(paths)} files.")
                       if MODE != "check":
                           require(not sent.intersection(paths), "A file was already sent in this run.")
-                          publish(b, rows[b], paths, agent, model)
                           sent.update(paths)
+                          publish(b, rows[b], paths, agent, model)
                   except Stop as e:
                       print(f"::warning::{b} held. {e}")
                       failed = True
